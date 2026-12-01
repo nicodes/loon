@@ -49,9 +49,13 @@ jobs:
             "https://github.com/aardappel/goose/releases/download/$tag/$package.$GOOSE_ARCHIVE" \
             --output "$archive"
           if command -v sha256sum >/dev/null; then
-            printf '%s  %s\n' "$GOOSE_DIGEST" "$archive" | sha256sum -c
+            checksum=$(sha256sum "$archive")
           else
-            printf '%s  %s\n' "$GOOSE_DIGEST" "$archive" | shasum -a 256 -c
+            checksum=$(shasum -a 256 "$archive")
+          fi
+          if [[ "${checksum%% *}" != "$GOOSE_DIGEST" ]]; then
+            echo "Goose archive SHA-256 mismatch" >&2
+            exit 1
           fi
           if [[ "$GOOSE_ARCHIVE" == zip ]]; then
             unzip -q "$archive" -d "$staging"
