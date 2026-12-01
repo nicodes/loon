@@ -4,7 +4,7 @@ import std;
 import .style;
 
 // Material Design 2014 and Tailwind RGB tables adapted from Ratatui 0.30.2.
-// See licenses/ratatui.txt for the source license.
+// See Third-party notices in README.md for the source license.
 
 enum Palette { Material, Tailwind }
 
