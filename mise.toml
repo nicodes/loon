@@ -1,0 +1,75 @@
+[tools]
+"github:aardappel/goose" = "2026.4"
+
+[settings]
+lockfile = true
+lockfile_platforms = ["linux-x64", "macos-arm64", "macos-x64", "windows-x64"]
+
+[tasks.lint]
+description = "Check Goose formatting"
+run = "goose format --check ."
+
+[tasks.test]
+description = "Run the tests and examples for this platform"
+shell = "bash -c"
+run = '''
+set -euo pipefail
+
+case "$(uname -s)" in
+  Linux) platform=linux ;;
+  Darwin) platform=macos ;;
+  MINGW*|MSYS*|CYGWIN*) platform=windows ;;
+  *) printf 'Unsupported test platform: %s\n' "$(uname -s)" >&2; exit 1 ;;
+esac
+
+goose --version
+for suite in tests/*.goose; do
+  case "$platform:$suite" in
+    windows:tests/terminal_posix.goose|linux:tests/terminal_windows.goose|macos:tests/terminal_windows.goose)
+      continue ;;
+  esac
+  goose run --debug "$suite"
+done
+
+for example in examples/*.goose; do
+  goose run "$example"
+done
+goose run examples/widget_tour.goose -- calendar
+goose run examples/widget_tour.goose -- map
+for launcher in tools/examples/{posix,windows}.goose; do
+  goose check "$launcher"
+done
+for example in dashboard search widgets; do
+  mise run "example:$example" -- --help
+done
+
+if [[ "$platform" == linux ]]; then
+  staging=$(mktemp -d)
+  trap 'rm -rf -- "$staging"' EXIT
+  goose run examples/operations_dashboard.goose > "$staging/dashboard.jit.txt"
+  goose build examples/operations_dashboard.goose -o "$staging/loon-example"
+  "$staging/loon-example" > "$staging/dashboard.aot.txt"
+  cmp "$staging/dashboard.jit.txt" "$staging/dashboard.aot.txt"
+  goose build tests/terminal_posix.goose -o "$staging/loon-pty-test"
+  "$staging/loon-pty-test"
+fi
+'''
+
+[tasks.check]
+description = "Run the same formatting and test checks as CI"
+run = [{ task = "lint" }, { task = "test" }]
+
+[tasks."example:dashboard"]
+description = "Open the operations dashboard example"
+run = "goose run tools/examples/posix.goose -- dashboard"
+run_windows = "goose run tools/examples/windows.goose -- dashboard"
+
+[tasks."example:search"]
+description = "Open the incident search example"
+run = "goose run tools/examples/posix.goose -- search"
+run_windows = "goose run tools/examples/windows.goose -- search"
+
+[tasks."example:widgets"]
+description = "Open the widget tour example"
+run = "goose run tools/examples/posix.goose -- widgets"
+run_windows = "goose run tools/examples/windows.goose -- widgets"

@@ -1,0 +1,2 @@
+*.goose text eol=lf
+*.build text eol=lf
