@@ -1,4 +1,4 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 53638119f6b4aac5bc04c3df1654db1e18e01cdabfa6b541e112693da924e17f -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: d493b93dd90ca2aef80f0e2fc731069fa1939606dad4b2c69dd75a7a475cbd11 -->
 
 # Loon
 
@@ -18,9 +18,9 @@ After [installing the locked toolchain](#run-checks), run any of the examples in
 
 | Example source | Live command | Controls |
 | --- | --- | --- |
-| [Operations dashboard](examples/operations_dashboard.goose) | `mise run dashboard` | Left and Right switch views. Up, Down, or the mouse wheel select a service. Space pauses or resumes the metrics. `q` quits. |
-| [Incident search](examples/incident_search.goose) | `mise run search` | Type or paste to filter. Up, Down, or the mouse wheel select a result. Enter opens details. Escape goes back or quits. |
-| [Widget tour](examples/widget_tour.goose) | `mise run widgets` | Tab switches among the tree, release calendar, and probe map. The footer shows the controls for each panel. `q` quits. |
+| [Operations dashboard](examples/operations_dashboard.goose) | `mise run example:dashboard` | Left and Right switch views. Up, Down, or the mouse wheel select a service. Space pauses or resumes the metrics. `q` quits. |
+| [Incident search](examples/incident_search.goose) | `mise run example:search` | Type or paste to filter. Up, Down, or the mouse wheel select a result. Enter opens details. Escape goes back or quits. |
+| [Widget tour](examples/widget_tour.goose) | `mise run example:widgets` | Tab switches among the tree, release calendar, and probe map. The footer shows the controls for each panel. `q` quits. |
 
 Each source file also runs with `goose run` to print a preview. Pass `-- --ansi` for colors. The widget tour previews the tree by default. Run `goose run examples/widget_tour.goose -- calendar` or `goose run examples/widget_tour.goose -- map` to preview either of its other panels.
 
@@ -71,7 +71,7 @@ Use `loon_terminal::draw` to render a frame at the current viewport size and `lo
 
 The default viewport uses the alternate screen. Choose `loon::fixed_viewport(rect)` to draw into an existing rectangle or `loon::inline_viewport(height)` to reserve rows in the normal screen. Pass the viewport and a `ColorProfile` through `TerminalOptions`. Sessions require a terminal on standard input and output.
 
-Windows reads the visible console dimensions through the Win32 console API. On POSIX, `refresh_size` waits up to 75 milliseconds for an XTerm text-area-size report. Use `TerminalOptions.size` to supply a fallback and `loon_posix::set_size` when your application obtains a new size elsewhere. To supply fallback dimensions for an example, run `mise run dashboard 100 30`.
+Windows reads the visible console dimensions through the Win32 console API. On POSIX, `refresh_size` waits up to 75 milliseconds for an XTerm text-area-size report. Use `TerminalOptions.size` to supply a fallback and `loon_posix::set_size` when your application obtains a new size elsewhere. To supply fallback dimensions for an example, run `mise run example:dashboard 100 30`.
 
 Use `loon_terminal::insert_before(session, display, height)` with a drawing block to print styled rows above an inline UI and repaint its last frame. `loon_terminal::scroll_region` scrolls a half-open range of rows in a fullscreen session, with positive counts scrolling up. Use `try_draw` when your draw callback can fail before presentation.
 

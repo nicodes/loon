@@ -40,7 +40,7 @@ for launcher in tools/examples/{posix,windows}.goose; do
   goose check "$launcher"
 done
 for example in dashboard search widgets; do
-  mise run "$example" -- --help
+  mise run "example:$example" -- --help
 done
 
 if [[ "$platform" == linux ]]; then
@@ -59,17 +59,17 @@ fi
 description = "Run the same formatting and test checks as CI"
 run = [{ task = "lint" }, { task = "test" }]
 
-[tasks.dashboard]
+[tasks."example:dashboard"]
 description = "Open the operations dashboard example"
 run = "goose run tools/examples/posix.goose -- dashboard"
 run_windows = "goose run tools/examples/windows.goose -- dashboard"
 
-[tasks.search]
+[tasks."example:search"]
 description = "Open the incident search example"
 run = "goose run tools/examples/posix.goose -- search"
 run_windows = "goose run tools/examples/windows.goose -- search"
 
-[tasks.widgets]
+[tasks."example:widgets"]
 description = "Open the widget tour example"
 run = "goose run tools/examples/posix.goose -- widgets"
 run_windows = "goose run tools/examples/windows.goose -- widgets"

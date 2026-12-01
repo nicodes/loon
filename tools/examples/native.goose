@@ -10,10 +10,10 @@ fn run<Session>(profile: loon::ColorProfile) {
     let values = args();
     let name = if values.len > 1 { values[1] } else { "" };
     if name != "dashboard" && name != "search" && name != "widgets" {
-        write_stderr("Run one of: mise run dashboard, mise run search, or mise run widgets.\n");
+        write_stderr("Run one of: mise run example:dashboard, mise run example:search, or mise run example:widgets.\n");
         exit(2);
     }
-    let usage = str("Usage: mise run ", name, " [width height]\n");
+    let usage = str("Usage: mise run example:", name, " [width height]\n");
     if values.len == 3 && (values[2] == "--help" || values[2] == "-h") {
         write_stdout(usage);
         return;
