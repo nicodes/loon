@@ -1,10 +1,10 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 83817e4b1ba24c8ac9b2c2200e7de8a287db360cfc7aad1e780e80d12c3b8855 -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 23feeeb29b551549612e1f6ae1eae68c47d5014d7fa60740aad78af5385648a0 -->
 
 # Loon
 
 Loon is a terminal UI library written in Goose. Build terminal layouts, draw styled text, widgets, and graphics into a cell grid, then inspect or compare frames. Present frames in a terminal or inspect them in memory. The package uses the Goose standard library and calls operating system APIs through Goose declarations.
 
-## Run the example
+## Run the examples
 
 Install [Goose v2026.4](https://github.com/aardappel/goose/releases/tag/v2026.4), then run an example from the checkout.
 
@@ -16,11 +16,20 @@ goose run examples/operations_dashboard.goose
 
 | Example | What it draws |
 | --- | --- |
-| [Operations dashboard](examples/operations_dashboard.goose) | Deployment table, incident list, resource gauges, and a request chart |
+| [Operations dashboard](examples/operations_dashboard.goose) | Colored service states, resource gauges, and a request chart |
 | [Release planner](examples/release_planner.goose) | Month view, maintenance dates, wrapped release notes, and progress |
 | [Site map](examples/site_map.goose) | A world map, network routes, and latency bars |
 | [Selectable list](examples/list.goose) | A compact example of frame drawing and presentation |
-| [Incident search](examples/incident_search.goose) | A preview of an editable search field and fuzzy-filtered results |
+| [Incident search](examples/incident_search.goose) | Severity colors, fuzzy-filtered results, and an incident detail pane |
+
+Pass `-- --ansi` to either preview to include colors. The live versions use sample data and adapt to the terminal size.
+
+| Live demo | Linux and macOS | Windows | Controls |
+| --- | --- | --- | --- |
+| Operations dashboard | `goose run examples/terminal_dashboard_posix.goose` | `goose run examples/terminal_dashboard_windows.goose` | Left and Right switch views. Up, Down, or the mouse wheel select a service. Space pauses or resumes the metrics. `q` quits. |
+| Incident search | `goose run examples/terminal_search_posix.goose` | `goose run examples/terminal_search_windows.goose` | Type or paste to filter. Up, Down, or the mouse wheel select a result. Enter opens details. Escape goes back or quits. |
+
+The dashboard updates its charts and resource usage on a timer. Incident search redraws when the query or selection changes. Both demos use `loon_terminal::run_loop`.
 
 ## Use Loon in an application
 
@@ -83,15 +92,6 @@ Use `loon_terminal::insert_before(session, display, height)` with a drawing bloc
 Create an `EventDecoder` and pass it with a byte array to `loon_terminal::read_event`. Keep the decoder across calls so it can assemble split UTF-8 and terminal sequences across timeouts. Escape waits briefly for a possible sequence. A key event contains a key code, modifiers, and an action when the terminal supplies it. Paste events write their text into the byte array. Enable mouse, focus, bracketed paste, or extended key reporting through `TerminalOptions.input` as supported by the terminal. Pair `detect_color_profile()` with `TerminalOptions.profile` to select colors using the environment.
 
 `loon_terminal::run_loop` draws a model, dispatches events to an update callback, and redraws when requested. Use `post` to queue a message and `set_timer` to schedule one-shot or repeating ticks. `Editor` and `editor_handle` support single-line and multiline editing, masking, and whole-grapheme deletion. Compose interactive screens with `fuzzy_filter`, `tree`, `file_picker`, `scroll_view`, `paginator`, `key_help`, `spinner`, and `clock_display`.
-
-The incident-search example filters an operations queue as you type. Press Escape to quit.
-
-```sh
-# Linux or macOS
-goose run examples/terminal_search_posix.goose
-# Windows
-goose run examples/terminal_search_windows.goose
-```
 
 ## Inspect frames
 
