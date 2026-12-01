@@ -144,7 +144,8 @@ fn paint(model: const Model&, frame: loon::Frame&) {
         divider:   "  ", ..
     });
     let playback = if model.paused { "resume" } else { "pause" };
-    let controls: u8[>..] = if frame.area.width >= 55 { str("←/→ view  ·  ↑/↓ service  ·  Space ", playback, "  ·  q quit") } else { "←/→  ↑/↓  Space  q" };
+    let controls: u8[>..] = if frame.area.width >= 66 { str("←/→ view  ·  ↑/↓ service  ·  Space ", playback, "  ·  F1 demos  ·  q quit") }
+                           else { "←/→  ↑/↓  Space  F1  q" };
     example_ui::bar(frame, example_ui::row(frame.area, frame.area.height - 1), controls, "Simulated data", example_ui::MUTED);
     let body = loon::inner(frame.area, loon::Insets { top: 2, bottom: 1, .. });
     var columns: loon::Rect[>..] = [];
@@ -172,12 +173,4 @@ fn paint(model: const Model&, frame: loon::Frame&) {
         deployments(frame, rows[0], model.selected);
         traffic(frame, rows[1], model);
     } else { deployments(frame, body, model.selected); }
-}
-
-fn app<Session>(session: Session&) -> bool {
-    loon_terminal::refresh_size(session);
-    var model = Model { .. };
-    var context = loon_terminal::EventLoop { .. };
-    if !loon_terminal::set_timer(context, REFRESH_TIMER, 800, true) { return false; }
-    return loon_terminal::run_loop(session, model, context, update, paint);
 }

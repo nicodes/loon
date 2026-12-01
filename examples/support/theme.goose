@@ -1,6 +1,7 @@
 namespace example_ui;
 
 import std;
+import os;
 
 const BACKGROUND: u32 = 0x0b1220;
 const PANEL:      u32 = 0x111d2e;
@@ -49,4 +50,12 @@ fn bar(frame: loon::Frame&, area: loon::Rect, left: const u8[:], right: const u8
     if tail > 0 && title + tail + 2 <= content.width {
         loon::text(frame, content, content.x + content.width - tail as i32, content.y, right, style(right_color, BAR, true));
     }
+}
+
+fn print_preview(frame: const loon::Frame&) {
+    let values = args();
+    var output: u8[>..] = [];
+    if values.len == 2 && values[1] == "--ansi" { loon::ansi_snapshot(frame, output, loon::detect_color_profile()); }
+    else { loon::snapshot(frame, output); }
+    write_stdout(output);
 }

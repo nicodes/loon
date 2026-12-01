@@ -128,17 +128,18 @@ fn detail(frame: loon::Frame&, area: loon::Rect, result: i64) {
 fn paint(model: const Model&, frame: loon::Frame&) {
     loon::hide_cursor(frame);
     loon::fill(frame, frame.area, example_ui::style(example_ui::TEXT, example_ui::BACKGROUND));
-    example_ui::bar(frame, example_ui::row(frame.area, 0), "Incident search", "Sample incidents", example_ui::CYAN);
-    if frame.area.height < 4 { return; }
+    let header = example_ui::row(frame.area, 0);
+    if frame.area.height < 4 { example_ui::bar(frame, header, "Incident search", "", example_ui::CYAN); return; }
     var results: loon::FuzzyMatch[>..] = [];
     matches(model, results);
     let selected = clamp(model.selected, 0, max(0, results.len - 1));
     let incident = if results.len == 0 { -1 } else { results[selected].index };
     let count = str(results.len, if results.len == 1 { " result" } else { " results" });
-    let hints = if model.detail { "↑/↓ select  ·  Enter / Esc back" } else { "Type to filter  ·  ↑/↓ select  ·  Enter details  ·  Esc quit" };
-    let compact = if model.detail { "Esc back" } else { "↑/↓  Enter  Esc" };
-    example_ui::bar(frame, example_ui::row(frame.area, frame.area.height - 1), if frame.area.width >= 65 { hints } else { compact }, count,
-                    example_ui::MUTED, example_ui::CYAN);
+    example_ui::bar(frame, header, "Incident search", count, example_ui::CYAN);
+    let hints = if model.detail { "↑/↓ select  ·  Esc back  ·  F1 demos" } else { "Type to filter  ·  ↑/↓ select  ·  Enter details  ·  F1 demos  ·  Esc quit" };
+    let compact = if model.detail { "Esc back  ·  F1 demos" } else { "↑/↓  Enter  F1  Esc" };
+    example_ui::bar(frame, example_ui::row(frame.area, frame.area.height - 1), if frame.area.width >= 75 { hints } else { compact }, "",
+                    example_ui::MUTED);
     let body = loon::inner(frame.area, loon::Insets { top: 1, bottom: 1, .. });
     if model.detail { detail(frame, body, incident); return; }
     let filter_height: i32 = if body.height >= 6 { 3 } else { 1 };
@@ -159,12 +160,4 @@ fn paint(model: const Model&, frame: loon::Frame&) {
         result_list(frame, columns[0], results, selected);
         detail(frame, columns[1], incident);
     } else { result_list(frame, content, results, selected); }
-}
-
-fn app<Session>(session: Session&) -> bool {
-    loon_terminal::refresh_size(session);
-    var filter = loon::Editor { .. };
-    var model = Model { query: filter, .. };
-    var context = loon_terminal::EventLoop { .. };
-    return loon_terminal::run_loop(session, model, context, update, paint);
 }

@@ -1,4 +1,5 @@
 import loon from "..";
+import loon.examples.support.demos;
 import loon.examples.support.incident_search;
 import loon.examples.support.operations_dashboard;
 import loon.examples.support.theme;
@@ -67,8 +68,51 @@ fn search_updates() {
     assert(!model.detail && incident_search::update(model, context, key(loon_terminal::KeyCode.Escape), "") == loon_terminal::LoopAction.Quit);
 }
 
+fn chooser_and_widget_tour() {
+    var query = loon::Editor { .. };
+    var model = terminal_demos::Model { search: incident_search::Model { query: query, .. }, .. };
+    var context = loon_terminal::EventLoop { .. };
+    var frame = loon::Frame { .. };
+    var snapshot: u8[>..] = [];
+    assert(loon::begin(frame, 88, 22));
+    terminal_demos::paint(model, frame);
+    loon::snapshot(frame, snapshot);
+    assert(find(snapshot, "Choose a demo") >= 0 && find(snapshot, "Widget tour") >= 0);
+
+    let down = key(loon_terminal::KeyCode.Down);
+    assert(terminal_demos::update(model, context, down, "") == loon_terminal::LoopAction.Draw);
+    assert(terminal_demos::update(model, context, down, "") == loon_terminal::LoopAction.Draw);
+    assert(terminal_demos::update(model, context, key(loon_terminal::KeyCode.Enter), "") == loon_terminal::LoopAction.Draw);
+    assert(model.demo == terminal_demos::Demo.Widgets);
+    assert(terminal_demos::update(model, context, key(loon_terminal::KeyCode.Left), "") == loon_terminal::LoopAction.Draw);
+    terminal_demos::paint(model, frame);
+    loon::snapshot(frame, snapshot);
+    assert(find(snapshot, "Environments") >= 0 && find(snapshot, "API gateway") < 0);
+
+    let tab = key(loon_terminal::KeyCode.Tab);
+    assert(terminal_demos::update(model, context, tab, "") == loon_terminal::LoopAction.Draw);
+    assert(terminal_demos::update(model, context, key(loon_terminal::KeyCode.Right), "") == loon_terminal::LoopAction.Draw);
+    terminal_demos::paint(model, frame);
+    loon::snapshot(frame, snapshot);
+    assert(find(snapshot, "January 2027") >= 0 && find(snapshot, "No changes are scheduled") >= 0);
+
+    assert(terminal_demos::update(model, context, tab, "") == loon_terminal::LoopAction.Draw);
+    assert(terminal_demos::update(model, context, key(loon_terminal::KeyCode.Enter), "") == loon_terminal::LoopAction.Draw);
+    assert(terminal_demos::update(model, context, key(loon_terminal::KeyCode.Character, ' '), "") == loon_terminal::LoopAction.Draw);
+    terminal_demos::paint(model, frame);
+    loon::snapshot(frame, snapshot);
+    assert(!model.widgets.show_routes && find(snapshot, "Probe map · low detail") >= 0);
+
+    let back: loon_terminal::Event = loon_terminal::Event.Key {
+        loon_terminal::Key { code: loon_terminal::KeyCode.Function, number: 1, .. },
+    };
+    assert(terminal_demos::update(model, context, back, "") == loon_terminal::LoopAction.Draw);
+    assert(model.demo == terminal_demos::Demo.Menu && model.choice.selected == 2);
+}
+
 fn main() {
     dashboard_updates();
     search_updates();
+    chooser_and_widget_tour();
     print("Reactive terminal example checks passed");
 }

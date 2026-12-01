@@ -115,6 +115,11 @@ fn main() {
                                  action: loon_terminal::KeyAction.Release, .. },
         };
         assert(loon_terminal::read_event(active, decoder, keys, 500) == expected_release);
+        send_record(stdin, loon_windows::ConsoleRecord { kind: 1, down: 1, repeat: 1, key: 0x70, .. });
+        let expected_f1: loon_terminal::Event = loon_terminal::Event.Key {
+            loon_terminal::Key { code: loon_terminal::KeyCode.Function, number: 1, .. },
+        };
+        assert(loon_terminal::read_event(active, decoder, keys, 500) == expected_f1);
         assert(loon_windows::GetConsoleScreenBufferInfo(stdout, info) != 0);
         let position = ((info.window.top as i32) << 16) | info.window.left;
         send_record(stdin, loon_windows::ConsoleRecord { kind: 2, down: position, repeat: 1, scan: 16, .. });
