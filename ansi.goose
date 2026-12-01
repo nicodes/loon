@@ -1,0 +1,285 @@
+namespace loon;
+
+import std;
+import .frame;
+import .layout;
+import .style;
+
+struct TerminalSize { width: i32, height: i32 }
+enum ViewportMode { Fullscreen, Fixed, Inline }
+enum ColorProfile { Monochrome, Ansi16, Ansi256, TrueColor }
+enum Input { Data, Timeout, Resized, Closed, Error }
+
+struct Viewport {
+    mode: ViewportMode = ViewportMode.Fullscreen,
+    area: Rect         = Rect { .. },
+}
+
+struct TerminalOptions {
+    viewport: Viewport     = Viewport { .. },
+    size:     TerminalSize = TerminalSize { 80, 24 },
+    profile:  ColorProfile = ColorProfile.TrueColor,
+}
+
+struct Presentation {
+    area:    Rect         = Rect { .. },
+    known:   bool         = false,
+    profile: ColorProfile = ColorProfile.TrueColor,
+}
+
+fn fixed_viewport(area: Rect) -> Viewport { Viewport { ViewportMode.Fixed, area } }
+fn inline_viewport(height: i32) -> Viewport { Viewport { ViewportMode.Inline, Rect { height: height, .. } } }
+
+fn valid_terminal_size(size: TerminalSize) -> bool {
+    size.width > 0 && size.height > 0 && size.width <= MAX_FRAME_DIMENSION && size.height <= MAX_FRAME_DIMENSION
+        && (size.width as i64) * size.height <= MAX_FRAME_CELLS
+}
+
+fn viewport_area(viewport: Viewport, size: TerminalSize) -> Rect {
+    if !valid_terminal_size(size) { return Rect { .. }; }
+    let display = Rect { 0, 0, size.width, size.height };
+    if viewport.mode == ViewportMode.Fixed {
+        let area = intersect(display, viewport.area);
+        if area.width == 0 || area.height == 0 { return Rect { .. }; }
+        return area;
+    }
+    if viewport.mode == ViewportMode.Inline {
+        return Rect { 0, 0, size.width, clamp(viewport.area.height, 1, size.height) };
+    }
+    return display;
+}
+
+fn detail_number(out: u8[>..]&, value: i64) {
+    format_uint(out, value as u64, 10, 0, '0');
+}
+
+fn detail_motion(out: u8[>..]&, count: i32, command: u8) {
+    if count > 0 {
+        out.append("\x1b[");
+        detail_number(out, count);
+        out.push(command);
+    }
+}
+
+fn detail_position(out: u8[>..]&, mode: ViewportMode, x: i32, y: i32) {
+    if mode == ViewportMode.Inline {
+        out.append("\x1b8");
+        detail_motion(out, y, 'B');
+        detail_motion(out, x, 'C');
+    } else {
+        out.append("\x1b[");
+        detail_number(out, (y as i64) + 1);
+        out.push(';');
+        detail_number(out, (x as i64) + 1);
+        out.push('H');
+    }
+}
+
+fn ansi_begin(view: Viewport, size: TerminalSize, out: u8[>..]&) -> bool {
+    out.clear();
+    let area = viewport_area(view, size);
+    if area.width == 0 || area.height == 0 { return false; }
+    if view.mode == ViewportMode.Fullscreen { out.append("\x1b[?1049h"); }
+    out.append("\x1b[0m\x1b[?25l");
+    if view.mode == ViewportMode.Inline {
+        out.push('\r');
+        for row in area.height - 1 { out.append("\r\n"); }
+        detail_motion(out, area.height - 1, 'A');
+        out.append("\x1b7");
+    }
+    return true;
+}
+
+fn ansi_end(view: Viewport, size: TerminalSize, out: u8[>..]&) {
+    out.clear();
+    if view.mode == ViewportMode.Fullscreen { out.append("\x1b[?1049l"); }
+    if view.mode == ViewportMode.Inline {
+        detail_position(out, view.mode, 0, viewport_area(view, size).height - 1);
+        out.append("\r\n");
+    }
+    out.append("\x1b[0m\x1b[?25h");
+}
+
+const ANSI16: u32[16] = [0x000000, 0x800000, 0x008000, 0x808000, 0x000080, 0x800080, 0x008080, 0xc0c0c0,
+                        0x808080, 0xff0000, 0x00ff00, 0xffff00, 0x0000ff, 0xff00ff, 0x00ffff, 0xffffff];
+
+fn detail_ansi_rgb(index: i32) -> u32 {
+    if index < 16 { return ANSI16[index]; }
+    if index >= 232 {
+        let level = (8 + 10 * (index - 232)) as u32;
+        return (level << 16) | (level << 8) | level;
+    }
+    let steps: u32[6] = [0, 95, 135, 175, 215, 255];
+    let i = index - 16;
+    return (steps[i / 36] << 16) | (steps[(i / 6) % 6] << 8) | steps[i % 6];
+}
+
+fn detail_color_distance(a: u32, b: u32) -> i32 {
+    let r = ((a >> 16) & 255) as i32 - ((b >> 16) & 255) as i32;
+    let g = ((a >> 8) & 255) as i32 - ((b >> 8) & 255) as i32;
+    let blue = (a & 255) as i32 - (b & 255) as i32;
+    return r * r + g * g + blue * blue;
+}
+
+fn detail_nearest_color(color: u32, count: i32) -> i32 {
+    var result: i32 = 0;
+    var best = detail_color_distance(color, detail_ansi_rgb(0));
+    for i in 1..count {
+        let difference = detail_color_distance(color, detail_ansi_rgb(i));
+        if difference < best { best = difference; result = i; }
+    }
+    return result;
+}
+
+fn detail_sgr_param(out: u8[>..]&, param: i64) {
+    out.push(';');
+    detail_number(out, param);
+}
+
+fn detail_ansi_index(out: u8[>..]&, index: i32, param: i32) {
+    if index < 16 && param != 58 {
+        let base = if param == 48 { 40 } else { 30 };
+        detail_sgr_param(out, base + index + (if index >= 8 { 52 } else { 0 }));
+    } else {
+        detail_sgr_param(out, param);
+        detail_sgr_param(out, 5);
+        detail_sgr_param(out, index);
+    }
+}
+
+fn detail_ansi_color(out: u8[>..]&, color: Color, param: i32, profile: ColorProfile) {
+    if profile == ColorProfile.Monochrome || (param == 58 && profile == ColorProfile.Ansi16) { return; }
+    match color {
+        Default => {},
+        Indexed index => {
+            let at = if profile == ColorProfile.Ansi16 && index.index >= 16 {
+                detail_nearest_color(detail_ansi_rgb(index.index), 16)
+            } else { index.index as i32 };
+            detail_ansi_index(out, at, param);
+        },
+        Rgb color => {
+            if profile == ColorProfile.TrueColor {
+                detail_sgr_param(out, param);
+                detail_sgr_param(out, 2);
+                detail_sgr_param(out, color.red);
+                detail_sgr_param(out, color.green);
+                detail_sgr_param(out, color.blue);
+            } else {
+                let rgb = ((color.red as u32) << 16) | ((color.green as u32) << 8) | color.blue;
+                let count: i32 = if profile == ColorProfile.Ansi16 { 16 } else { 256 };
+                detail_ansi_index(out, detail_nearest_color(rgb, count), param);
+            }
+        },
+    }
+}
+
+fn detail_ansi_style(out: u8[>..]&, style: Style, profile: ColorProfile) {
+    out.append("\x1b[0");
+    if style.bold { detail_sgr_param(out, 1); }
+    if style.dim { detail_sgr_param(out, 2); }
+    if style.italic { detail_sgr_param(out, 3); }
+    if style.underline { detail_sgr_param(out, 4); }
+    if style.slow_blink { detail_sgr_param(out, 5); }
+    if style.rapid_blink { detail_sgr_param(out, 6); }
+    if style.reverse { detail_sgr_param(out, 7); }
+    if style.hidden { detail_sgr_param(out, 8); }
+    if style.crossed_out { detail_sgr_param(out, 9); }
+    detail_ansi_color(out, style.fg, 38, profile);
+    detail_ansi_color(out, style.bg, 48, profile);
+    detail_ansi_color(out, style.underline_color, 58, profile);
+    out.push('m');
+}
+
+// A frame is staged independently of the write. Commit the memory display
+// only once the caller has successfully sent the entire output buffer.
+fn encode_frame(before: const Frame&, after: const Frame&, area: Rect, mode: ViewportMode,
+                out: u8[>..]&, force: bool = false, profile: ColorProfile = ColorProfile.TrueColor) -> bool {
+    out.clear();
+    if area.x < 0 || area.y < 0 || area.width != after.area.width || area.height != after.area.height
+        || detail_right(area) > MAX_FRAME_DIMENSION || detail_bottom(area) > MAX_FRAME_DIMENSION { return false; }
+    let full = force || before.area != after.area;
+    if full && mode == ViewportMode.Fullscreen { out.append("\x1b[0m\x1b[2J"); }
+    var active = Style { .. };
+    var has_style = false;
+    var painted = false;
+    for row in area.height {
+        var next = -1;
+        for col in area.width {
+            let index = detail_index(after.area, col, row);
+            let cell = after.cells[index];
+            if cell.width == 0 || (!full && detail_same_cell(before, after, index)) { continue; }
+            if !painted {
+                out.append("\x1b[?25l");
+                painted = true;
+            }
+            if col != next {
+                detail_position(out, mode, area.x + col, area.y + row);
+                if mode == ViewportMode.Inline { has_style = false; }
+            }
+            if !has_style || cell.style != active {
+                detail_ansi_style(out, cell.style, profile);
+                active = cell.style;
+                has_style = true;
+            }
+            out.append(glyph_at(after, col, row));
+            next = col + cell.width;
+        }
+    }
+    if painted { out.append("\x1b[0m"); }
+    if after.cursor.visible && (painted || full || before.cursor != after.cursor) {
+        detail_position(out, mode, area.x + after.cursor.x, area.y + after.cursor.y);
+        if mode == ViewportMode.Inline { out.append("\x1b[0m"); }
+        out.append("\x1b[?25h");
+    } else if !painted && !after.cursor.visible && (force || before.cursor.visible) {
+        out.append("\x1b[?25l");
+    }
+    return true;
+}
+
+fn stage_frame(presentation: const Presentation&, display: const Frame&, frame: const Frame&,
+               options: TerminalOptions, out: u8[>..]&) -> bool {
+    let area = viewport_area(options.viewport, options.size);
+    return encode_frame(display, frame, area, options.viewport.mode, out,
+                        !presentation.known || presentation.area != area || presentation.profile != options.profile, options.profile);
+}
+
+fn commit_frame(presentation: Presentation&, display: Frame&, frame: const Frame&, options: TerminalOptions) {
+    detail_copy_frame(display, frame);
+    presentation.area = viewport_area(options.viewport, options.size);
+    presentation.known = true;
+    presentation.profile = options.profile;
+}
+
+struct SizeReport {
+    size:  TerminalSize = TerminalSize { 0, 0 },
+    start: i64          = 0,
+    end:   i64          = 0,
+}
+
+fn detail_read_number(data: const u8[:], at: i64&) -> i32 {
+    let start = at;
+    var value: i32 = 0;
+    while at < data.len && data[at] >= '0' && data[at] <= '9' {
+        if value > MAX_FRAME_DIMENSION { return 0; }
+        value = value * 10 + (data[at] - '0');
+        at += 1;
+    }
+    if at == start { return 0; }
+    return value;
+}
+
+// XTerm's text-area-size response is CSI 8 ; rows ; columns t.
+fn size_report(data: const u8[:]) -> SizeReport {
+    for start in data.len {
+        if start + 4 >= data.len || data[start..start + 4] != "\x1b[8;" { continue; }
+        var at = start + 4;
+        let height = detail_read_number(data, at);
+        if height <= 0 || at >= data.len || data[at] != ';' { continue; }
+        at += 1;
+        let width = detail_read_number(data, at);
+        if width <= 0 || at >= data.len || data[at] != 't' { continue; }
+        let size = TerminalSize { width, height };
+        if valid_terminal_size(size) { return SizeReport { size, start, at + 1 }; }
+    }
+    return SizeReport { .. };
+}

@@ -67,10 +67,17 @@ jobs:
           "$goose" --version
           "$goose" format --check .
           for suite in tests/*.goose; do
+            case "$RUNNER_OS:$suite" in
+              Windows:tests/terminal_posix.goose|Linux:tests/terminal_windows.goose|macOS:tests/terminal_windows.goose)
+                continue ;;
+            esac
             "$goose" run --debug "$suite"
           done
           for example in examples/*.goose; do
-            "$goose" run "$example"
+            case "$example" in
+              examples/terminal_*.goose) "$goose" check "$example" ;;
+              *) "$goose" run "$example" ;;
+            esac
           done
           if [[ "$RUNNER_OS" == Linux ]]; then
             "$goose" run examples/operations_dashboard.goose > "$staging/dashboard.jit.txt"

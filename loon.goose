@@ -14,3 +14,4 @@ import .widgets;
 import .canvas;
 import .chart;
 import .memory;
+import .ansi;
