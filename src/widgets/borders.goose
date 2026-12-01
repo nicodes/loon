@@ -1,11 +1,11 @@
 namespace loon;
 
 import std;
-import .layout;
-import .frame;
-import .style;
-import .paragraph;
-import .text;
+import src.core.layout;
+import src.core.frame;
+import src.core.style;
+import src.core.paragraph;
+import src.core.text;
 
 enum BorderKind { Plain, Rounded, Double, Heavy, Ascii, QuadrantInside, QuadrantOutside, Empty }
 
@@ -188,4 +188,13 @@ fn shadow(frame: Frame&, area: Rect, offset: Point = Point { 1, 1 },
             style_area(frame, Rect { displaced.x + right, at, displaced.width - right, 1 }, style);
         }
     }
+}
+
+fn border(frame: Frame&, area: Rect, style: Style = Style { .. }) {
+    draw_border(frame, area, Border { style, .. });
+}
+
+fn panel(frame: Frame&, area: Rect, title: const u8[:] = "", style: Style = Style { .. }) -> Rect {
+    return draw_block(frame, area, Block { style: style, border: Border { style, .. }, .. },
+                 [Title { text: title, style: style, .. }]);
 }

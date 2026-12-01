@@ -1,9 +1,9 @@
 namespace loon;
 
 import std;
-import .frame;
-import .layout;
-import .style;
+import src.core.frame;
+import src.core.layout;
+import src.core.style;
 
 struct TerminalSize { width: i32, height: i32 }
 enum ViewportMode { Fullscreen, Fixed, Inline }

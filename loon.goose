@@ -1,17 +1,20 @@
 namespace loon;
 
-import .layout;
-import .style;
-import .palettes;
-import .paragraph;
-import .text;
-import .frame;
-import .borders;
-import .table;
-import .indicators;
-import .calendar;
-import .widgets;
-import .canvas;
-import .chart;
-import .memory;
-import .ansi;
+import .src.core.frame;
+import .src.core.layout;
+import .src.core.memory;
+import .src.core.palettes;
+import .src.core.paragraph;
+import .src.core.style;
+import .src.core.text;
+
+import .src.widgets.borders;
+import .src.widgets.calendar;
+import .src.widgets.canvas;
+import .src.widgets.chart;
+import .src.widgets.indicators;
+import .src.widgets.list;
+import .src.widgets.sprite;
+import .src.widgets.table;
+
+import .src.terminal.ansi;

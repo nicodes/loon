@@ -1,11 +1,11 @@
 namespace loon;
 
 import std;
-import .frame;
-import .layout;
-import .paragraph;
-import .style;
-import .text;
+import src.core.frame;
+import src.core.layout;
+import src.core.paragraph;
+import src.core.style;
+import src.core.text;
 
 struct Date { year: i32, month: u8, day: u8 }
 

@@ -1,24 +1,14 @@
 namespace loon;
 
 import std;
-import .frame;
-import .layout;
-import .style;
-import .borders;
-import .paragraph;
+import src.core.frame;
+import src.core.layout;
+import src.core.style;
+import src.core.paragraph;
 
 struct ListState {
     selected: i64 = -1,
     offset:   i64 = 0,
-}
-
-fn border(frame: Frame&, area: Rect, style: Style = Style { .. }) {
-    draw_border(frame, area, Border { style, .. });
-}
-
-fn panel(frame: Frame&, area: Rect, title: const u8[:] = "", style: Style = Style { .. }) -> Rect {
-    return draw_block(frame, area, Block { style: style, border: Border { style, .. }, .. },
-                 [Title { text: title, style: style, .. }]);
 }
 
 fn list_move(state: ListState&, count: i64, delta: i64) {

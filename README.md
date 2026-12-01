@@ -1,4 +1,4 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: ded33a46f8ee1faee2a26eb39ee250cd1046d86253a270e3f307574fb50606a1 -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: a206b0b086f11943d69398c5057864ec14859c6588298bee64775716d77ce99f -->
 
 # Loon
 
@@ -54,9 +54,9 @@ fn main() {
 | Show data | `gauge`, `line_gauge`, `sparkline`, `bar_chart`, and `chart`. Charts support line, scatter, bar, and area datasets with axes, ticks, and legends. |
 | Draw shapes and maps | `Canvas` supports dots, blocks, bars, half blocks, and braille. Add points, lines, rectangles, circles, coastline maps, and labels. Use `canvas_layer` to render and clear a layer before drawing the next one. |
 
-`text` draws one row. It clips whole grapheme clusters, treats East Asian ambiguous characters as one cell, and replaces controls and malformed UTF-8. `text_width` uses the same width rules. Unicode segmentation data is pinned to 17.0.0. Emoji widths can vary across terminal emulators. [Unicode data license](LICENSE-UNICODE)
+`text` draws one row. It clips whole grapheme clusters, treats East Asian ambiguous characters as one cell, and replaces controls and malformed UTF-8. `text_width` uses the same width rules. Unicode segmentation data is pinned to 17.0.0. Emoji widths can vary across terminal emulators. [Unicode data license](licenses/unicode.txt)
 
-The included coastlines use [Natural Earth public domain data](https://www.naturalearthdata.com/about/terms-of-use/). The Material Design and Tailwind palette data include their [source license](LICENSE-RATATUI).
+The included coastlines use [Natural Earth public domain data](https://www.naturalearthdata.com/about/terms-of-use/). The Material Design and Tailwind palette data include their [source license](licenses/ratatui.txt).
 
 ## Open a terminal session
 

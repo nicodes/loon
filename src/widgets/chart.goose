@@ -3,11 +3,11 @@ namespace loon;
 import std;
 import math;
 import .canvas;
-import .frame;
-import .layout;
-import .paragraph;
-import .style;
-import .text;
+import src.core.frame;
+import src.core.layout;
+import src.core.paragraph;
+import src.core.style;
+import src.core.text;
 
 enum GraphType { Scatter, Line, Bar, Area }
 enum Legend { None, TopLeft, Top, TopRight, Left, Right, BottomLeft, Bottom, BottomRight }

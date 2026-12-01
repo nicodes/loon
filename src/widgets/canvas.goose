@@ -4,9 +4,9 @@ import std;
 import math;
 import base64;
 import .coastline_data;
-import .frame;
-import .layout;
-import .style;
+import src.core.frame;
+import src.core.layout;
+import src.core.style;
 
 struct PlotPoint { x: f64, y: f64 }
 struct PlotBounds { x_min: f64, x_max: f64, y_min: f64, y_max: f64 }
