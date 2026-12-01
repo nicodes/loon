@@ -66,10 +66,15 @@ jobs:
           fi
           "$goose" --version
           "$goose" format --check .
-          "$goose" run --debug tests/headless.goose
-          "$goose" run --debug tests/unicode.goose
-          "$goose" run examples/list.goose
+          for suite in tests/*.goose; do
+            "$goose" run --debug "$suite"
+          done
+          for example in examples/*.goose; do
+            "$goose" run "$example"
+          done
           if [[ "$RUNNER_OS" == Linux ]]; then
-            "$goose" build examples/list.goose -o "$staging/loon-example"
-            "$staging/loon-example"
+            "$goose" run examples/operations_dashboard.goose > "$staging/dashboard.jit.txt"
+            "$goose" build examples/operations_dashboard.goose -o "$staging/loon-example"
+            "$staging/loon-example" > "$staging/dashboard.aot.txt"
+            cmp "$staging/dashboard.jit.txt" "$staging/dashboard.aot.txt"
           fi

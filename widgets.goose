@@ -3,6 +3,9 @@ namespace loon;
 import std;
 import .frame;
 import .layout;
+import .style;
+import .borders;
+import .paragraph;
 
 struct ListState {
     selected: i64 = -1,
@@ -10,38 +13,12 @@ struct ListState {
 }
 
 fn border(frame: Frame&, area: Rect, style: Style = Style { .. }) {
-    let clipped = intersect(frame.area, area);
-    let right = detail_right(area) - 1;
-    let bottom = detail_bottom(area) - 1;
-    for row in clipped.height {
-        let y = clipped.y + row;
-        if y == area.y || y == bottom {
-            for col in clipped.width {
-                let x = clipped.x + col;
-                var glyph = "─";
-                if x == area.x { glyph = if y == area.y { "┌" } else { "└" }; }
-                else if x == right { glyph = if y == area.y { "┐" } else { "┘" }; }
-                detail_put(frame, detail_index(frame.area, x, y), glyph, 1, style);
-            }
-        } else {
-            if contains(clipped, area.x, y) {
-                detail_put(frame, detail_index(frame.area, area.x, y), "│", 1, style);
-            }
-            if right != area.x && right >= clipped.x && right < detail_right(clipped) {
-                detail_put(frame, detail_index(frame.area, right as i32, y), "│", 1, style);
-            }
-        }
-    }
+    draw_border(frame, area, Border { style, .. });
 }
 
 fn panel(frame: Frame&, area: Rect, title: const u8[:] = "", style: Style = Style { .. }) -> Rect {
-    fill(frame, area, style);
-    border(frame, area, style);
-    if area.width > 2 && area.height > 0 && area.x < MAX_COORDINATE {
-        let title_area = Rect { area.x + 1, area.y, area.width - 2, 1 };
-        text(frame, title_area, title_area.x, title_area.y, title, style);
-    }
-    return inset(area);
+    return draw_block(frame, area, Block { style: style, border: Border { style, .. }, .. },
+                 [Title { text: title, style: style, .. }]);
 }
 
 fn list_move(state: ListState&, count: i64, delta: i64) {
@@ -82,5 +59,76 @@ fn list(frame: Frame&, area: Rect, items: const u8[:][:], state: ListState&,
         let line = Rect { area.x, y, area.width, 1 };
         if index == state.selected { fill(frame, line, style); }
         text(frame, line, area.x, y, items[index], style);
+    }
+}
+
+enum ListDirection { Down, Up }
+
+struct ListItem {
+    text:  const u8[:]   = "",
+    lines: const Line[:] = EMPTY_LINES[..],
+    style: StylePatch    = StylePatch { .. },
+}
+
+struct ListOptions {
+    style:          Style         = Style { .. },
+    highlight:      StylePatch    = StylePatch { reverse: Toggle.On, .. },
+    marker:         const u8[:]   = "",
+    reserve_marker: bool          = true,
+    repeat_marker:  bool          = false,
+    direction:      ListDirection = ListDirection.Down,
+    scroll_padding: i32           = 0,
+}
+
+fn detail_item_height(item: ListItem) -> i64 {
+    if item.lines.len > 0 { return item.lines.len; }
+    var rows = 1;
+    for ch in item.text { if ch == '\n' { rows += 1; } }
+    return rows;
+}
+
+fn list(frame: Frame&, area: Rect, items: const ListItem[:], state: ListState&,
+        options: ListOptions = ListOptions { .. }) {
+    let viewport = max(area.height, 0) as i64;
+    state.selected = clamp(state.selected, -1, items.len - 1);
+    state.offset = clamp(state.offset, 0, max(0, items.len - 1));
+    fill(frame, area, options.style);
+    if viewport == 0 || area.width <= 0 || items.len == 0 { return; }
+    if state.selected >= 0 {
+        let padding = min(max(options.scroll_padding, 0) as i64, (viewport - 1) / 2);
+        let first = max(0, state.selected - padding);
+        let last = state.selected + min(padding, items.len - 1 - state.selected);
+        state.offset = min(state.offset, first);
+        var used = 0;
+        for index in state.offset..last + 1 { used += detail_item_height(items[index]); }
+        while state.offset < state.selected && used > viewport {
+            used -= detail_item_height(items[state.offset]);
+            state.offset += 1;
+        }
+    }
+    let marker_width = min(text_width(options.marker), max(0, area.width));
+    var rows = 0;
+    for index in state.offset..items.len {
+        if rows >= viewport { break; }
+        let item = items[index];
+        let height = min(detail_item_height(item), viewport - rows);
+        let offset = if options.direction == ListDirection.Down { rows } else { viewport - rows - height };
+        let y = min(MAX_COORDINATE, area.y + offset) as i32;
+        let selected = state.selected == index;
+        var style = patch_style(options.style, item.style);
+        if selected { style = patch_style(style, options.highlight); }
+        let row_area = Rect { area.x, y, area.width, height as i32 };
+        fill(frame, row_area, style);
+        let prefix = if selected || options.reserve_marker { marker_width as i32 } else { 0 };
+        let content = inner(row_area, Insets { left: prefix, .. });
+        let layout = Paragraph { style: style, .. };
+        if item.lines.len > 0 { paragraph(frame, content, item.lines, layout); }
+        else { paragraph(frame, content, item.text, layout); }
+        if selected && prefix > 0 {
+            let marker = Rect { area.x, y, prefix, if options.repeat_marker { height as i32 } else { 1 } };
+            let clip = intersect(frame.area, marker);
+            for i in clip.height { text(frame, marker, marker.x, clip.y + i, options.marker, style); }
+        }
+        rows += height;
     }
 }

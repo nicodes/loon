@@ -2,26 +2,11 @@ namespace loon;
 
 import std;
 import .layout;
+import .style;
 import .text;
 
 const MAX_FRAME_CELLS = 1048576;
 const MAX_FRAME_DIMENSION = 4096;
-
-enum Color {
-    Default,
-    Indexed { index: u8 },
-    Rgb { red: u8, green: u8, blue: u8 },
-}
-
-struct Style {
-    fg:        Color = Color.Default,
-    bg:        Color = Color.Default,
-    bold:      bool  = false,
-    dim:       bool  = false,
-    italic:    bool  = false,
-    underline: bool  = false,
-    reverse:   bool  = false,
-}
 
 struct Cursor {
     x:       i32  = 0,
@@ -168,16 +153,106 @@ fn diff(before: const Frame&, after: const Frame&, changed: Point[>..]&) -> Dama
     return Damage { full, before.cursor != after.cursor };
 }
 
+fn detail_copy_frame(display: Frame&, frame: const Frame&) {
+    display.area = frame.area;
+    display.cells.clear();
+    display.cells.append(frame.cells);
+    display.glyphs.clear();
+    display.glyphs.append(frame.glyphs);
+    display.cursor = frame.cursor;
+}
+
 // Present to an in-memory display. Changes use the new frame's coordinates.
 fn present(display: Frame&, frame: const Frame&, changed: Point[>..]&) -> Damage {
     let damage = diff(display, frame, changed);
-    if damage.full || changed.len != 0 {
-        display.area = frame.area;
-        display.cells.clear();
-        display.cells.append(frame.cells);
-        display.glyphs.clear();
-        display.glyphs.append(frame.glyphs);
-    }
-    display.cursor = frame.cursor;
+    if damage.full || changed.len != 0 { detail_copy_frame(display, frame); }
+    else { display.cursor = frame.cursor; }
     return damage;
+}
+
+fn clear(frame: Frame&, area: Rect) { fill(frame, area, Style { .. }); }
+
+fn style_area(frame: Frame&, area: Rect, patch: StylePatch) {
+    let clipped = intersect(frame.area, area);
+    for row in clipped.height {
+        let y = clipped.y + row;
+        var index = detail_index(frame.area, clipped.x, y);
+        let end = index + clipped.width;
+        if index < end && frame.cells[index].width == 0 { index -= 1; }
+        while index < end {
+            let width = frame.cells[index].width;
+            let style = patch_style(frame.cells[index].style, patch);
+            frame.cells[index].style = style;
+            if width == 2 { frame.cells[index + 1].style = style; }
+            index += width;
+        }
+    }
+}
+
+// Copy whole glyphs only. Cells excluded by either edge of a wide glyph are blanked.
+fn blit(frame: Frame&, source: const Frame&, area: Rect, at: Point) {
+    let clip = intersect(source.area, area);
+    for row in clip.height {
+        let source_y = clip.y + row;
+        let y = (at.y as i64) + source_y - area.y;
+        if y < 0 || y >= frame.area.height { continue; }
+        for col in clip.width {
+            let source_x = clip.x + col;
+            let x = (at.x as i64) + source_x - area.x;
+            if x < 0 || x >= frame.area.width { continue; }
+            let cell = source.cells[detail_index(source.area, source_x, source_y)];
+            if cell.width == 0 && source_x > clip.x && x > 0 { continue; }
+            let index = detail_index(frame.area, x as i32, y as i32);
+            if cell.width == 0 || cell.length == 0 || (cell.width == 2
+                    && (source_x + 1 >= detail_right(clip) || x + 1 >= frame.area.width)) {
+                detail_erase(frame, index);
+                frame.cells[index] = Cell { style: cell.style, .. };
+            } else {
+                detail_put(frame, index, glyph_at(source, source_x, source_y), cell.width, cell.style);
+            }
+        }
+    }
+}
+
+fn resize(frame: Frame&, width: i32, height: i32) -> bool {
+    if width == frame.area.width && height == frame.area.height { return true; }
+    var next = Frame { .. };
+    if !begin(next, width, height) { return false; }
+    blit(next, frame, frame.area, Point { 0, 0 });
+    if frame.cursor.visible { set_cursor(next, frame.cursor.x, frame.cursor.y); }
+    detail_copy_frame(frame, next);
+    return true;
+}
+
+fn draw<Paint: fn(Frame&)>(display: Frame&, frame: Frame&, width: i32, height: i32,
+                           changed: Point[>..]&) -> Damage, bool {
+    if !begin(frame, width, height) { return Damage { false, false }, false; }
+    Paint(frame);
+    return present(display, frame, changed), true;
+}
+
+fn detail_cell(frame: Frame&, x: i32, y: i32, glyph: const u8[:], style: Style) {
+    text(frame, Rect { x, y, 1, 1 }, x, y, glyph, style);
+}
+
+// A repeating glyph starts at the logical area's left edge. Partial glyphs are
+// left blank when a clip cuts either cell of a wide glyph.
+fn fill(frame: Frame&, area: Rect, value: const u8[:], style: Style = Style { .. }) -> bool {
+    if value == "" { return false; }
+    let glyph = detail_grapheme(value, 0);
+    if glyph.end != value.len || glyph.replace { return false; }
+    let clip = intersect(frame.area, area);
+    fill(frame, area, style);
+    let width = glyph.width;
+    let shift = ((clip.x as i64) - area.x) % width;
+    let first = clip.x + ((width - shift) % width) as i32;
+    for row in clip.height {
+        let y = clip.y + row;
+        var x = first;
+        while x + width <= detail_right(clip) {
+            detail_put(frame, detail_index(frame.area, x, y), value, width, style);
+            x += width;
+        }
+    }
+    return true;
 }
