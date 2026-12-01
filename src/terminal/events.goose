@@ -77,7 +77,7 @@ fn detail_character(bytes: const u8[:], at: i64, alt: bool, flush: bool) -> Even
     return Event.Key { key }, rune.end;
 }
 
-fn detail_navigation(final: u8, parameter: i32, modifiers: Modifiers) -> Event {
+fn detail_navigation(final: u8, parameter: i32, modifiers: Modifiers, action: KeyAction) -> Event {
     let code = match final {
         'A' => KeyCode.Up, 'B' => KeyCode.Down, 'C' => KeyCode.Right, 'D' => KeyCode.Left,
         'H' => KeyCode.Home, 'F' => KeyCode.End, 'Z' => KeyCode.Tab,
@@ -91,7 +91,7 @@ fn detail_navigation(final: u8, parameter: i32, modifiers: Modifiers) -> Event {
         _ => KeyCode.Character,
     };
     if code == KeyCode.Character { return Event.Unknown; }
-    var key = Key { code: code, modifiers: modifiers, .. };
+    var key = Key { code: code, modifiers: modifiers, action: action, .. };
     if final == 'Z' { key.modifiers.shift = true; }
     if code == KeyCode.Function {
         key.number = if final != '~' { final - 'P' + 1 } else {
@@ -122,7 +122,7 @@ fn detail_sequence(bytes: const u8[:], final: u8) -> Event {
     var count = 0;
     var modifiers_event = false;
     for byte in bytes[if is_mouse { 1 } else { 0 }..] {
-        if byte == ';' || (byte == ':' && final == 'u' && count == 1) {
+        if byte == ';' || (byte == ':' && !is_mouse && count == 1) {
             if count == 3 { return Event.Unknown; }
             if byte == ':' { modifiers_event = true; }
             count += 1;
@@ -136,16 +136,17 @@ fn detail_sequence(bytes: const u8[:], final: u8) -> Event {
         return if loon::valid_terminal_size(size) { Event.Resize { size } } else { Event.Unknown };
     }
     let modifiers = detail_modifiers(max(0, values[1] - 1));
-    if final == 'u' {
-        let scalar = values[0];
+    let action = if modifiers_event {
+        match values[2] { 2 => KeyAction.Repeat, 3 => KeyAction.Release, _ => KeyAction.Press }
+    } else { KeyAction.Press };
+    if final == 'u' || (final == '~' && !modifiers_event && count == 2 && values[0] == 27) {
+        let scalar = if final == 'u' { values[0] } else { values[2] };
         if scalar <= 0 || scalar > 0x10ffff || (scalar >= 0xd800 && scalar <= 0xdfff) { return Event.Unknown; }
         var key = detail_codepoint(scalar, modifiers);
-        if modifiers_event {
-            key.action = match values[2] { 2 => KeyAction.Repeat, 3 => KeyAction.Release, _ => KeyAction.Press };
-        }
+        key.action = action;
         return Event.Key { key };
     }
-    return detail_navigation(final, values[0], modifiers);
+    return detail_navigation(final, values[0], modifiers, action);
 }
 
 fn detail_escape(bytes: const u8[:], flush: bool) -> Event, i64 {

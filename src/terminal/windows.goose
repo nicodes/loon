@@ -157,9 +157,36 @@ fn detail_modifiers(controls: u32) -> i32 {
            | (if (controls & 12) != 0 { 4 } else { 0 });
 }
 
+fn detail_extended_key(record: ConsoleRecord, parameter: i64, final: u8, out: u8[>..]&) {
+    let repeat = clamp(record.repeat, 1, 256);
+    for i in repeat {
+        out.append("\x1b[");
+        loon::detail_number(out, parameter);
+        out.push(';');
+        loon::detail_number(out, detail_modifiers(record.controls) + 1);
+        if record.down == 0 { out.append(":3"); }
+        else if i > 0 { out.append(":2"); }
+        out.push(final);
+    }
+}
+
+fn detail_extended_navigation(record: ConsoleRecord, out: u8[>..]&) {
+    let direct: u8 = match record.key {
+        0x23 => 'F', 0x24 => 'H', 0x25 => 'D', 0x26 => 'A', 0x27 => 'C', 0x28 => 'B',
+        0x70 => 'P', 0x71 => 'Q', 0x72 => 'R', 0x73 => 'S', _ => 0,
+    };
+    if direct != 0 { detail_extended_key(record, 1, direct, out); return; }
+    let parameter = match record.key {
+        0x21 => 5, 0x22 => 6, 0x2d => 2, 0x2e => 3,
+        0x74 => 15, 0x75 => 17, 0x76 => 18, 0x77 => 19,
+        0x78 => 20, 0x79 => 21, 0x7a => 23, 0x7b => 24, _ => 0,
+    };
+    if parameter != 0 { detail_extended_key(record, parameter, '~', out); }
+}
+
 fn detail_key(session: Session&, record: ConsoleRecord, out: u8[>..]&) {
     let extended = session.options.input.extended_keys;
-    if record.down == 0 && (!extended || record.unit == 0) { return; }
+    if record.down == 0 && !extended { return; }
     let unit = record.unit;
     if unit >= 0xd800 && unit <= 0xdbff {
         if session.surrogate != 0 { push_utf8(out, 0xfffd); }
@@ -180,18 +207,13 @@ fn detail_key(session: Session&, record: ConsoleRecord, out: u8[>..]&) {
             if (modifiers & 4) != 0 && code >= 1 && code <= 26 && code != 8 && code != 9 && code != 13 {
                 code += 'a' - 1;
             }
-            for i in repeat {
-                out.append("\x1b[");
-                loon::detail_number(out, code);
-                out.push(';');
-                loon::detail_number(out, modifiers + 1);
-                out.append(if record.down == 0 { ":3u" } else if i > 0 { ":2u" } else { "u" });
-            }
+            detail_extended_key(record, code, 'u', out);
             return;
         }
         for i in repeat { push_utf8(out, code); }
         return;
     }
+    if extended { detail_extended_navigation(record, out); return; }
     let escape = match record.key {
         0x21 => "\x1b[5~", 0x22 => "\x1b[6~", 0x23 => "\x1b[F", 0x24 => "\x1b[H",
         0x25 => "\x1b[D", 0x26 => "\x1b[A", 0x27 => "\x1b[C", 0x28 => "\x1b[B",

@@ -23,6 +23,11 @@ fn keys() {
     let released = loon_terminal::Key { code: loon_terminal::KeyCode.Character, scalar: 'b', action: loon_terminal::KeyAction.Release, .. };
     assert(loon_terminal::feed_events(parser, "\x1b[98;1:3u"));
     expect(loon_terminal::next_event(parser, text), loon_terminal::Event.Key { released });
+    assert(loon_terminal::feed_events(parser, "\x1b[1;5:2D\x1b[27;5;97~"));
+    let repeated = loon_terminal::Key { code: loon_terminal::KeyCode.Left, modifiers: control.modifiers, action: loon_terminal::KeyAction.Repeat, .. };
+    expect(loon_terminal::next_event(parser, text), loon_terminal::Event.Key { repeated });
+    let modified = loon_terminal::Key { code: loon_terminal::KeyCode.Character, scalar: 'a', modifiers: control.modifiers, .. };
+    expect(loon_terminal::next_event(parser, text), loon_terminal::Event.Key { modified });
 }
 
 fn reports() {
