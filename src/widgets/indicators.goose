@@ -7,16 +7,54 @@ import src.core.paragraph;
 import src.core.style;
 import src.core.text;
 
+struct GradientStop { position: f64, color: u32 }
+const EMPTY_GRADIENT: GradientStop[0] = [];
+
 struct Gauge {
-    style:      Style       = Style { .. },
-    bar:        Style       = Style { bold: true, .. },
-    label:      const u8[:] = "",
-    fractional: bool        = true,
+    style:      Style                 = Style { .. },
+    bar:        Style                 = Style { bold: true, .. },
+    label:      const u8[:]           = "",
+    fractional: bool                  = true,
+    gradient:   const GradientStop[:] = EMPTY_GRADIENT[..],
 }
 
 fn detail_ratio(value: f64) -> f64 {
     if !(value > 0.0) { return 0.0; }
     return min(value, 1.0);
+}
+
+fn detail_gradient_channel(from: u32, to: u32, shift: i32, progress: f64) -> u32 {
+    let start = (from >> shift) & 255;
+    let end = (to >> shift) & 255;
+    return ((start + ((end as f64) - start) * progress + 0.5) as! u32) << shift;
+}
+
+fn gradient_color(stops: const GradientStop[:], fraction: f64, fallback: Color = Color.Default) -> Color {
+    let position = detail_ratio(fraction);
+    var before = -1;
+    var after = -1;
+    for i in stops.len {
+        let value = stops[i].position;
+        if !(value >= 0.0 && value <= 1.0) { continue; }
+        if value <= position && (before < 0 || value >= stops[before].position) { before = i; }
+        if value >= position && (after < 0 || value < stops[after].position) { after = i; }
+    }
+    if before < 0 && after < 0 { return fallback; }
+    if before < 0 { return rgb(stops[after].color); }
+    if after < 0 || stops[after].position == stops[before].position { return rgb(stops[before].color); }
+    let from = stops[before];
+    let to = stops[after];
+    let at = (position - from.position) / (to.position - from.position);
+    return rgb(detail_gradient_channel(from.color, to.color, 16, at)
+               | detail_gradient_channel(from.color, to.color, 8, at) | detail_gradient_channel(from.color, to.color, 0, at));
+}
+
+fn detail_gauge_style(options: Gauge, area: Rect, column: i64) -> Style {
+    var style = options.bar;
+    if options.gradient.len != 0 {
+        style.fg = gradient_color(options.gradient, ((column - area.x) as f64) / max(1, area.width - 1), style.fg);
+    }
+    return style;
 }
 
 fn detail_horizontal_block(level: i64) -> const u8[:] {
@@ -38,14 +76,16 @@ fn gauge(frame: Frame&, area: Rect, fraction: f64, options: Gauge = Gauge { .. }
     let whole = eighths / 8;
     let completed = Rect { area.x, area.y, whole as i32, area.height };
     let painted = intersect(clip, completed);
-    for row in painted.height {
-        for col in painted.width { detail_cell(frame, painted.x + col, painted.y + row, "█", options.bar); }
+    for col in painted.width {
+        let x = painted.x + col;
+        let style = detail_gauge_style(options, area, x);
+        for row in painted.height { detail_cell(frame, x, painted.y + row, "█", style); }
     }
     let edge = area.x + whole;
     if options.fractional && eighths % 8 != 0 && edge >= clip.x && edge < detail_right(clip) {
         let glyph = detail_horizontal_block(eighths % 8);
         var style = options.style;
-        style.fg = options.bar.fg;
+        style.fg = detail_gauge_style(options, area, edge).fg;
         for row in clip.height { detail_cell(frame, edge as i32, clip.y + row, glyph, style); }
     }
     let fallback = str((ratio * 100.0 + 0.5) as! i64, "%");
@@ -57,7 +97,7 @@ fn gauge(frame: Frame&, area: Rect, fraction: f64, options: Gauge = Gauge { .. }
     while offset < label.len && column < detail_right(clip) {
         let glyph = detail_grapheme(label, offset);
         if column >= clip.x && column + glyph.width <= detail_right(clip) {
-            let style = if column < edge { options.bar } else { options.style };
+            let style = if column < edge { detail_gauge_style(options, area, column) } else { options.style };
             let value = if glyph.replace { "�" } else { label[offset..glyph.end] };
             detail_put(frame, detail_index(frame.area, column as i32, label_y as i32), value, glyph.width, style);
         }

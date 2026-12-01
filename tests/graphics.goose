@@ -81,6 +81,12 @@ fn plots() {
     });
     assert(loon::glyph_at(frame, 0, 0) == "L" && loon::glyph_at(frame, 3, 5) == "└");
     assert(loon::glyph_at(frame, 14, 7) == "H" && loon::glyph_at(frame, 15, 1) == "C");
+    loon::chart(frame, frame.area, labelled, loon::Chart {
+        x:            loon::ChartAxis { title: "Hour", ticks: x_marks, .. },
+        y:            loon::ChartAxis { title: "Load", ticks: y_marks, .. },
+        legend_width: loon::Constraint.Length { 4 }, ..
+    });
+    assert(loon::glyph_at(frame, 15, 1) != "C");
 }
 
 fn art() {

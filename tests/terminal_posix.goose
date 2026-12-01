@@ -35,6 +35,9 @@ fn child() {
         assert(loon_terminal::draw(active, display, frame) { view =>
             loon::text(view, view.area, 0, 0, "INLINE");
         });
+        assert(loon_terminal::insert_before(active, display, 1) { log =>
+            loon::text(log, log.area, 0, 0, "LOG界");
+        });
         false
     };
     assert(!completed);
@@ -128,7 +131,10 @@ fn main() {
     assert(await_text(master, captured, "\x1b7", fullscreen_end));
     assert(await_text(master, captured, "INLINE", fullscreen_end));
     let inline_end = fullscreen_end + find(captured[fullscreen_end..], "INLINE") + "INLINE".len;
-    assert(await_text(master, captured, "\x1b8\x1b[1B\r\n\x1b[0m\x1b[?25h", inline_end));
+    assert(await_text(master, captured, "LOG界", inline_end));
+    let log_end = inline_end + find(captured[inline_end..], "LOG界") + "LOG界".len;
+    assert(await_text(master, captured, "INLINE", log_end));
+    assert(await_text(master, captured, "\x1b8\x1b[1B\r\n\x1b[0m\x1b[?25h", log_end));
     var result: i32 = 0;
     assert(waitpid(pid, result, 0) == pid);
     complete = true;

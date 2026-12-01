@@ -1,6 +1,9 @@
 namespace loon_terminal;
 
 import .ansi;
+import .events;
+import os;
+import std;
 import src.core.frame;
 import src.core.layout;
 
@@ -22,6 +25,32 @@ fn refresh_size<Session>(session: Session&) -> bool {
 
 fn input<Session>(session: Session&, out: u8[>..]&, timeout_ms: i32 = 100) -> loon::Input {
     return session.input(out, timeout_ms);
+}
+
+fn read_event<Session>(session: Session&, decoder: EventDecoder&, text: u8[>..]&, timeout_ms: i32 = 100) -> Event {
+    let deadline = clock_ns() + max(timeout_ms as i64, 0) * 1000000;
+    var bytes: u8[>..] = [];
+    loop {
+        let event = next_event(decoder, text);
+        if event != Event.Idle { return event; }
+        let wait = (max(0, deadline - clock_ns()) + 999999) / 1000000;
+        match session.input(bytes, min(wait, 2147483647) as i32) {
+            Timeout => { return next_event(decoder, text, true); },
+            Closed => { return Event.Closed; },
+            Error => { return Event.Error; },
+            Resized => { return Event.Resize { session.options.size }; },
+            Data => {
+                if !feed_events(decoder, bytes) {
+                    decoder.bytes.clear();
+                    decoder.consumed = 0;
+                    decoder.pasting = false;
+                    decoder.paste_scan = 0;
+                    return Event.Error;
+                }
+                if clock_ns() >= deadline { return next_event(decoder, text, wait > 0); }
+            },
+        }
+    }
 }
 
 fn show<Session>(session: Session&, display: loon::Frame&, frame: const loon::Frame&) -> bool {
@@ -47,9 +76,40 @@ fn run<Session, Use: fn(Session&) -> bool>(options: loon::TerminalOptions = loon
 }
 
 fn draw<Session, Paint: fn(loon::Frame&)>(session: Session&, display: loon::Frame&, frame: loon::Frame&) -> bool {
+    return try_draw(session, display, frame) { view =>
+        Paint(view);
+        true
+    };
+}
+
+fn try_draw<Session, Paint: fn(loon::Frame&) -> bool>(session: Session&, display: loon::Frame&, frame: loon::Frame&) -> bool {
     if !session.active { return false; }
     let view = area(session);
     if !loon::begin(frame, view.width, view.height) { return false; }
-    Paint(frame);
-    return show(session, display, frame);
+    return Paint(frame) && show(session, display, frame);
+}
+
+// Repaint the last displayed frame below the inserted rows.
+fn insert_before<Session, Paint: fn(loon::Frame&)>(session: Session&, display: const loon::Frame&, height: i32) -> bool {
+    if !session.active || session.options.viewport.mode != loon::ViewportMode.Inline || height <= 0 { return false; }
+    let view = area(session);
+    if display.area != view { return false; }
+    var log = loon::Frame { .. };
+    if !loon::begin(log, view.width, height) { return false; }
+    Paint(log);
+    var bytes: u8[>..] = [];
+    if !loon::ansi_insert_before(session.options, log, display, bytes) { return false; }
+    let written = session.detail_write(bytes);
+    if !written { session.presentation.known = false; }
+    return written;
+}
+
+// End is exclusive. A positive row count scrolls up and a negative one scrolls down.
+fn scroll_region<Session>(session: Session&, start: i32, end: i32, rows: i32) -> bool {
+    if !session.active { return false; }
+    var bytes: u8[>..] = [];
+    if !loon::ansi_scroll_region(session.options, start, end, rows, bytes) { return false; }
+    if bytes.len == 0 { return true; }
+    session.presentation.known = false;
+    return session.detail_write(bytes);
 }

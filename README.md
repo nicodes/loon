@@ -1,4 +1,4 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 7392cf06c16c4ffccc473e003aedd6161e6490e75d93805b55a29867c9baeae3 -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 0ea7e3e58ec22c639d38ea3796f70d0222e99bd1be2309dd0794e382b8bf245b -->
 
 # Loon
 
@@ -20,6 +20,7 @@ goose run examples/operations_dashboard.goose
 | [Release planner](examples/release_planner.goose) | Month view, maintenance dates, wrapped release notes, and progress |
 | [Site map](examples/site_map.goose) | A world map, network routes, and latency bars |
 | [Selectable list](examples/list.goose) | A compact example of frame drawing and presentation |
+| [Incident search](examples/incident_search.goose) | A preview of an editable search field and fuzzy-filtered results |
 
 ## Use Loon in an application
 
@@ -75,6 +76,23 @@ The default viewport uses the alternate screen. Choose `loon::fixed_viewport(rec
 
 Windows reads the visible console dimensions through the Win32 console API. On POSIX, `refresh_size` waits up to 75 milliseconds for an XTerm text-area-size report. Use `TerminalOptions.size` to supply a fallback and `loon_posix::set_size` when your application obtains a new size elsewhere. The POSIX example accepts fallback dimensions after `--`, such as `goose run examples/terminal_posix.goose -- 100 30`.
 
+Use `loon_terminal::insert_before(session, display, height)` with a drawing block to print styled rows above an inline UI and repaint its last frame. `loon_terminal::scroll_region` scrolls a half-open range of rows in a fullscreen session, with positive counts scrolling up. Use `try_draw` when your draw callback can fail before presentation.
+
+## Handle events and edit text
+
+Create an `EventDecoder` and pass it with a byte array to `loon_terminal::read_event`. The decoder assembles split UTF-8 and terminal sequences. A key event contains a key code, modifiers, and an action when the terminal supplies it. Paste events write their text into the byte array. Enable mouse, focus, bracketed paste, or extended key reporting through `TerminalOptions.input` as supported by the terminal. Pair `detect_color_profile()` with `TerminalOptions.profile` to select colors using the environment.
+
+`loon_terminal::run_loop` draws a model, dispatches events to an update callback, and redraws when requested. Use `post` to queue a message and `set_timer` to schedule one-shot or repeating ticks. `Editor` and `editor_handle` support single-line and multiline editing, masking, and whole-grapheme deletion. Compose interactive screens with `fuzzy_filter`, `tree`, `file_picker`, `scroll_view`, `paginator`, `key_help`, `spinner`, and `clock_display`.
+
+The incident-search example filters an operations queue as you type. Press Escape to quit.
+
+```sh
+# Linux or macOS
+goose run examples/terminal_search_posix.goose
+# Windows
+goose run examples/terminal_search_windows.goose
+```
+
 ## Inspect frames
 
 - `snapshot` appends a newline after each row and returns plain text in the supplied output buffer. It preserves trailing spaces and omits the continuation cells of wide glyphs.
@@ -82,11 +100,13 @@ Windows reads the visible console dimensions through the Win32 console API. On P
 - `diff` returns row-major changed coordinates in a caller-owned buffer. A size change sets `Damage.full`. Cursor changes are reported separately.
 - `present` computes the diff and updates a second `Frame` that acts as an in-memory display. `draw` runs a drawing function, presents the frame, and returns its damage.
 - `resize` preserves visible content within the new size. `blit` copies a rectangle from one frame to another. `scroll_up` moves old rows to a `Scrollback` value that tests can inspect or capture as text.
+- `ansi_snapshot` renders frame styles into a string. `ansi_text` and `ansi_hyperlink` append styled text and OSC 8 links to a standalone output buffer.
+- Run a terminal app with `loon_test::Session` to inject bytes, simulate window sizes, and assert frames, cursor positions, and scrollback without opening a terminal.
 
 Run the checks from the repository root.
 
 ```sh
-for suite in ansi graphics headless layout_text unicode widgets; do
+for suite in ansi events graphics headless interaction layout_text unicode widgets; do
   goose run --debug "tests/$suite.goose"
 done
 # Linux or macOS

@@ -12,8 +12,11 @@ import .src.widgets.borders;
 import .src.widgets.calendar;
 import .src.widgets.canvas;
 import .src.widgets.chart;
+import .src.widgets.controls;
+import .src.widgets.editor;
 import .src.widgets.indicators;
 import .src.widgets.list;
+import .src.widgets.navigation;
 import .src.widgets.sprite;
 import .src.widgets.table;
 

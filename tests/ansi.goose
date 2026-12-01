@@ -59,9 +59,48 @@ fn reports() {
     assert(loon::size_report("\x1b[8;99999999999999;42t\x1b[8;2;3t").size == loon::TerminalSize { 3, 2 });
 }
 
+fn inline_and_scroll() {
+    var log = loon::Frame { .. };
+    var display = loon::Frame { .. };
+    var bytes: u8[>..] = [];
+    assert(loon::begin(log, 8, 1) && loon::begin(display, 8, 2));
+    loon::text(log, log.area, 0, 0, "log界", loon::Style { bold: true, .. });
+    loon::text(display, display.area, 0, 0, "live");
+    loon::set_cursor(display, 1, 0);
+    let inline = loon::TerminalOptions { viewport: loon::inline_viewport(2), size: loon::TerminalSize { 8, 4 }, .. };
+    assert(loon::ansi_insert_before(inline, log, display, bytes));
+    assert(find(bytes, "\x1b[2K\x1b[0;1mlog界\x1b[0m   \x1b[0m\r\n") >= 0);
+    assert(find(bytes, "\x1b[1A\x1b7\x1b[?25l\x1b8\x1b[0mlive") >= 0);
+    assert(find(bytes, "\x1b8\x1b[1C\x1b[0m\x1b[?25h") >= 0);
+    assert(!loon::ansi_scroll_region(inline, 0, 2, 1, bytes) && bytes.len == 0);
+    let fullscreen = loon::TerminalOptions { size: inline.size, .. };
+    assert(loon::ansi_scroll_region(fullscreen, 1, 4, 2, bytes));
+    assert(bytes == "\x1b7\x1b[0m\x1b[2;4r\x1b[2S\x1b[r\x1b8");
+    assert(loon::ansi_scroll_region(fullscreen, 0, 2, -2147483648, bytes));
+    assert(bytes == "\x1b7\x1b[0m\x1b[1;2r\x1b[2T\x1b[r\x1b8");
+    assert(!loon::ansi_scroll_region(fullscreen, 0, 5, 1, bytes) && bytes.len == 0);
+}
+
 fn main() {
     viewport_cases();
     output_cases();
     reports();
+    inline_and_scroll();
+    styled_output();
     print("ANSI output, viewport, and size report checks passed");
+}
+
+fn styled_output() {
+    var bytes: u8[>..] = [];
+    let red = loon::Style { fg: loon::rgb(0xff0000), .. };
+    assert(loon::color_profile_for("xterm-256color", "") == loon::ColorProfile.Ansi256);
+    assert(loon::color_profile_for("xterm", "truecolor", true) == loon::ColorProfile.Monochrome);
+    assert(!loon::ansi_hyperlink(bytes, "https://example.test/\x1b", "unsafe") && bytes.len == 0);
+    assert(loon::ansi_hyperlink(bytes, "https://example.test/", "status\x1b", red));
+    assert(bytes == "\x1b]8;;https://example.test/\x1b\\\x1b[0;38;2;255;0;0mstatus�\x1b[0m\x1b]8;;\x1b\\");
+    var frame = loon::Frame { .. };
+    assert(loon::begin(frame, 2, 1));
+    loon::text(frame, frame.area, 0, 0, "界", red);
+    loon::ansi_snapshot(frame, bytes, loon::ColorProfile.Ansi16);
+    assert(bytes == "\x1b[0m\x1b[0;91m界\x1b[0m\n");
 }

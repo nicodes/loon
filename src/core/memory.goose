@@ -55,11 +55,25 @@ fn scroll_up(frame: Frame&, count: i32, history: Scrollback&) {
     let lines = clamp(count, 0, frame.area.height);
     if lines == 0 { return; }
     detail_record_rows(history, frame, lines);
+    scroll_region(frame, 0, frame.area.height, lines);
+}
+
+fn scroll_region(frame: Frame&, start: i32, end: i32, rows: i32) -> bool {
+    if start < 0 || end <= start || end > frame.area.height { return false; }
+    if rows == 0 { return true; }
+    let height = end - start;
+    let amount = clamp(rows as i64, -(height as i64), height) as i32;
+    let source = if amount > 0 { start + amount } else { start };
+    let dest = if amount < 0 { start - amount } else { start };
+    let kept = height - abs(amount);
     var next = Frame { .. };
     assert(begin(next, frame.area.width, frame.area.height));
-    blit(next, frame, Rect { 0, lines, frame.area.width, frame.area.height - lines }, Point { 0, 0 });
+    blit(next, frame, Rect { 0, 0, frame.area.width, start }, Point { 0, 0 });
+    blit(next, frame, Rect { 0, source, frame.area.width, kept }, Point { 0, dest });
+    blit(next, frame, Rect { 0, end, frame.area.width, frame.area.height - end }, Point { 0, end });
     next.cursor = frame.cursor;
     detail_copy_frame(frame, next);
+    return true;
 }
 
 fn snapshot(frame: const Frame&, area: Rect, out: u8[>..]&) {

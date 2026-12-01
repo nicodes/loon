@@ -40,14 +40,15 @@ extern "kernel32.dll" {
 }
 
 struct Session {
-    active:       bool                  = false,
-    stdin:        u64                   = 0,
-    stdout:       u64                   = 0,
-    stdin_mode:   u32                   = 0,
-    stdout_mode:  u32                   = 0,
-    options:      loon::TerminalOptions = loon::TerminalOptions { .. },
-    presentation: loon::Presentation    = loon::Presentation { .. },
-    surrogate:    u16                   = 0,
+    active:        bool                  = false,
+    stdin:         u64                   = 0,
+    stdout:        u64                   = 0,
+    stdin_mode:    u32                   = 0,
+    stdout_mode:   u32                   = 0,
+    options:       loon::TerminalOptions = loon::TerminalOptions { .. },
+    presentation:  loon::Presentation    = loon::Presentation { .. },
+    surrogate:     u16                   = 0,
+    mouse_buttons: u32                   = 0,
 }
 
 fn detail_console_size(console: u64) -> loon::TerminalSize, bool {
@@ -91,7 +92,9 @@ fn open_handles(session: Session&, stdin: u64, stdout: u64,
     if !valid { return false; }
     var bytes: u8[>..] = [];
     if !loon::ansi_begin(options.viewport, size, bytes) { return false; }
-    if SetConsoleMode(stdin, (input_mode & ~(0x247 as u32)) | 0x88) == 0 { return false; }
+    var mode = (input_mode & ~(0x257 as u32)) | 0x88;
+    if options.input.mouse != loon::MouseMode.Off { mode |= 0x10; }
+    if SetConsoleMode(stdin, mode) == 0 { return false; }
     if SetConsoleMode(stdout, output_mode | 0x5) == 0 {
         SetConsoleMode(stdin, input_mode);
         return false;
@@ -109,6 +112,7 @@ fn open_handles(session: Session&, stdin: u64, stdout: u64,
     }
     session.presentation = loon::Presentation { .. };
     session.surrogate = 0;
+    session.mouse_buttons = 0;
     if !detail_write(session, bytes) {
         close(session);
         return false;
@@ -148,8 +152,14 @@ fn refresh_size(session: Session&) -> bool {
     return true;
 }
 
+fn detail_modifiers(controls: u32) -> i32 {
+    return (if (controls & 16) != 0 { 1 } else { 0 }) | (if (controls & 3) != 0 { 2 } else { 0 })
+           | (if (controls & 12) != 0 { 4 } else { 0 });
+}
+
 fn detail_key(session: Session&, record: ConsoleRecord, out: u8[>..]&) {
-    if record.down == 0 { return; }
+    let extended = session.options.input.extended_keys;
+    if record.down == 0 && (!extended || record.unit == 0) { return; }
     let unit = record.unit;
     if unit >= 0xd800 && unit <= 0xdbff {
         if session.surrogate != 0 { push_utf8(out, 0xfffd); }
@@ -165,6 +175,20 @@ fn detail_key(session: Session&, record: ConsoleRecord, out: u8[>..]&) {
     } else if unit >= 0xdc00 && unit <= 0xdfff { code = 0xfffd; }
     let repeat = clamp(record.repeat, 1, 256);
     if code != 0 {
+        if extended {
+            let modifiers = detail_modifiers(record.controls);
+            if (modifiers & 4) != 0 && code >= 1 && code <= 26 && code != 8 && code != 9 && code != 13 {
+                code += 'a' - 1;
+            }
+            for i in repeat {
+                out.append("\x1b[");
+                loon::detail_number(out, code);
+                out.push(';');
+                loon::detail_number(out, modifiers + 1);
+                out.append(if record.down == 0 { ":3u" } else if i > 0 { ":2u" } else { "u" });
+            }
+            return;
+        }
         for i in repeat { push_utf8(out, code); }
         return;
     }
@@ -174,6 +198,51 @@ fn detail_key(session: Session&, record: ConsoleRecord, out: u8[>..]&) {
         0x2d => "\x1b[2~", 0x2e => "\x1b[3~", _ => "",
     };
     if escape != "" { for i in repeat { out.append(escape); } }
+}
+
+fn detail_mouse_report(out: u8[>..]&, flags: i32, x: i32, y: i32, released: bool = false) {
+    out.append("\x1b[<");
+    loon::detail_number(out, flags);
+    out.push(';');
+    loon::detail_number(out, x);
+    out.push(';');
+    loon::detail_number(out, y);
+    out.push(if released { 'm' } else { 'M' });
+}
+
+fn detail_mouse(session: Session&, record: ConsoleRecord, out: u8[>..]&) {
+    let mode = session.options.input.mouse;
+    if mode == loon::MouseMode.Off { return; }
+    // The mouse record shares the INPUT_RECORD union with the key record.
+    let buttons = (record.repeat as u32) & 7;
+    let previous = session.mouse_buttons;
+    session.mouse_buttons = buttons;
+    var info = ConsoleInfo { .. };
+    if GetConsoleScreenBufferInfo(session.stdout, info) == 0 { return; }
+    let x = (record.down & 0x7fff) - info.window.left + 1;
+    let y = (record.down >> 16) - info.window.top + 1;
+    if x < 1 || y < 1 { return; }
+    let modifiers = detail_modifiers(record.scan) << 2;
+    let masks: u32[3] = [1, 4, 2];
+    if record.controls == 4 || record.controls == 8 {
+        let negative = (record.key & 0x8000) != 0;
+        let wheel: i32 = if record.controls == 4 { if negative { 65 } else { 64 } }
+                    else { if negative { 66 } else { 67 } };
+        detail_mouse_report(out, wheel | modifiers, x, y);
+    } else if record.controls == 1 {
+        if mode == loon::MouseMode.Motion || (mode == loon::MouseMode.Drag && buttons != 0) {
+            var button = 3;
+            for i in masks.len { if (buttons & masks[i]) != 0 { button = i; break; } }
+            detail_mouse_report(out, (button as i32) | 32 | modifiers, x, y);
+        }
+    } else {
+        for i in masks.len {
+            let mask = masks[i];
+            if ((previous ^ buttons) & mask) != 0 {
+                detail_mouse_report(out, (i as i32) | modifiers, x, y, (buttons & mask) == 0);
+            }
+        }
+    }
 }
 
 fn input(session: Session&, out: u8[>..]&, timeout_ms: i32 = 100) -> loon::Input {
@@ -192,6 +261,8 @@ fn input(session: Session&, out: u8[>..]&, timeout_ms: i32 = 100) -> loon::Input
         if read == 0 { return loon::Input.Closed; }
         if record.kind == 4 && refresh_size(session) { return loon::Input.Resized; }
         if record.kind == 1 { detail_key(session, record, out); }
+        if record.kind == 2 { detail_mouse(session, record, out); }
+        if record.kind == 16 && session.options.input.focus { out.append(if record.down != 0 { "\x1b[I" } else { "\x1b[O" }); }
         if out.len > 0 { return loon::Input.Data; }
     }
     return loon::Input.Timeout;

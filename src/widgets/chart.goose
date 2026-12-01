@@ -34,12 +34,14 @@ struct Dataset {
 }
 
 struct Chart {
-    style:        Style     = Style { .. },
-    x:            ChartAxis = ChartAxis { .. },
-    y:            ChartAxis = ChartAxis { .. },
-    axes:         bool      = true,
-    legend:       Legend    = Legend.TopRight,
-    legend_style: Style     = Style { .. },
+    style:         Style      = Style { .. },
+    x:             ChartAxis  = ChartAxis { .. },
+    y:             ChartAxis  = ChartAxis { .. },
+    axes:          bool       = true,
+    legend:        Legend     = Legend.TopRight,
+    legend_style:  Style      = Style { .. },
+    legend_width:  Constraint = Constraint.Ratio { 1, 2 },
+    legend_height: Constraint = Constraint.Ratio { 1, 2 },
 }
 
 fn detail_area_segment(canvas: Canvas&, a: PlotPoint, b: PlotPoint, baseline: f64, style: Style) {
@@ -132,7 +134,9 @@ fn detail_chart_legend(frame: Frame&, plot: Rect, datasets: const Dataset[:], op
     for data in datasets {
         if data.label != "" { count += 1; width = max(width, text_width(data.label)); }
     }
-    if count == 0 || count > plot.height / 2 || width + 2 > plot.width / 2 { return; }
+    let columns, _, _ = detail_constraint(options.legend_width, plot.width);
+    let rows, _, _ = detail_constraint(options.legend_height, plot.height);
+    if count == 0 || count > min(rows, plot.height) || width + 2 > min(columns, plot.width) { return; }
     let align = match options.legend {
         TopLeft, Left, BottomLeft => Align.Left,
         Top, Bottom => Align.Center,

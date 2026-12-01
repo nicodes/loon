@@ -61,6 +61,7 @@ fn open(session: Session&, options: loon::TerminalOptions = loon::TerminalOption
     if session.active || isatty(0) != 1 || isatty(1) != 1 { return false; }
     var bytes: u8[>..] = [];
     if !loon::ansi_begin(options.viewport, options.size, bytes) { return false; }
+    loon::ansi_input_modes(options.input, true, bytes);
     if tcgetattr(0, session.saved) != 0 { return false; }
     var raw = session.saved;
     cfmakeraw(raw);
@@ -85,6 +86,7 @@ fn close(session: Session&) -> bool {
     if !session.active { return true; }
     var bytes: u8[>..] = [];
     loon::ansi_end(session.options.viewport, session.options.size, bytes);
+    loon::ansi_input_modes(session.options.input, false, bytes);
     let sent = detail_write(session, bytes);
     let restored = tcsetattr(0, 0, session.saved) == 0;
     if restored {

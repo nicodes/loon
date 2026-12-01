@@ -1,6 +1,7 @@
 namespace loon;
 
 import std;
+import os;
 import src.core.frame;
 import src.core.layout;
 import src.core.style;
@@ -9,6 +10,14 @@ struct TerminalSize { width: i32, height: i32 }
 enum ViewportMode { Fullscreen, Fixed, Inline }
 enum ColorProfile { Monochrome, Ansi16, Ansi256, TrueColor }
 enum Input { Data, Timeout, Resized, Closed, Error }
+enum MouseMode { Off, Buttons, Drag, Motion }
+
+struct InputModes {
+    mouse:         MouseMode = MouseMode.Off,
+    focus:         bool      = false,
+    paste:         bool      = false,
+    extended_keys: bool      = false,
+}
 
 struct Viewport {
     mode: ViewportMode = ViewportMode.Fullscreen,
@@ -19,6 +28,7 @@ struct TerminalOptions {
     viewport: Viewport     = Viewport { .. },
     size:     TerminalSize = TerminalSize { 80, 24 },
     profile:  ColorProfile = ColorProfile.TrueColor,
+    input:    InputModes   = InputModes { .. },
 }
 
 struct Presentation {
@@ -76,18 +86,20 @@ fn detail_position(out: u8[>..]&, mode: ViewportMode, x: i32, y: i32) {
     }
 }
 
+fn detail_reserve_inline(out: u8[>..]&, height: i32) {
+    out.push('\r');
+    for row in height - 1 { out.append("\r\n"); }
+    detail_motion(out, height - 1, 'A');
+    out.append("\x1b7");
+}
+
 fn ansi_begin(view: Viewport, size: TerminalSize, out: u8[>..]&) -> bool {
     out.clear();
     let area = viewport_area(view, size);
     if area.width == 0 || area.height == 0 { return false; }
     if view.mode == ViewportMode.Fullscreen { out.append("\x1b[?1049h"); }
     out.append("\x1b[0m\x1b[?25l");
-    if view.mode == ViewportMode.Inline {
-        out.push('\r');
-        for row in area.height - 1 { out.append("\r\n"); }
-        detail_motion(out, area.height - 1, 'A');
-        out.append("\x1b7");
-    }
+    if view.mode == ViewportMode.Inline { detail_reserve_inline(out, area.height); }
     return true;
 }
 
@@ -99,6 +111,22 @@ fn ansi_end(view: Viewport, size: TerminalSize, out: u8[>..]&) {
         out.append("\r\n");
     }
     out.append("\x1b[0m\x1b[?25h");
+}
+
+fn detail_input_mode(out: u8[>..]&, number: i32, enable: bool) {
+    out.append("\x1b[?");
+    detail_number(out, number);
+    out.push(if enable { 'h' } else { 'l' });
+}
+
+fn ansi_input_modes(modes: InputModes, enable: bool, out: u8[>..]&) {
+    if modes.mouse != MouseMode.Off {
+        detail_input_mode(out, 1006, enable);
+        detail_input_mode(out, match modes.mouse { Drag => 1002, Motion => 1003, _ => 1000 }, enable);
+    }
+    if modes.focus { detail_input_mode(out, 1004, enable); }
+    if modes.paste { detail_input_mode(out, 2004, enable); }
+    if modes.extended_keys { out.append(if enable { "\x1b[>3u" } else { "\x1b[<u" }); }
 }
 
 const ANSI16: u32[16] = [0x000000, 0x800000, 0x008000, 0x808000, 0x000080, 0x800080, 0x008080, 0xc0c0c0,
@@ -191,6 +219,82 @@ fn detail_ansi_style(out: u8[>..]&, style: Style, profile: ColorProfile) {
     out.push('m');
 }
 
+fn color_profile_for(term: const u8[:], colorterm: const u8[:], no_color: bool = false) -> ColorProfile {
+    if no_color || term == "dumb" { return ColorProfile.Monochrome; }
+    if colorterm == "truecolor" || colorterm == "24bit" || find(term, "-direct") >= 0 { return ColorProfile.TrueColor; }
+    if find(term, "256color") >= 0 { return ColorProfile.Ansi256; }
+    return ColorProfile.Ansi16;
+}
+
+fn detect_color_profile() -> ColorProfile {
+    var term:      u8[>..] = [];
+    var colorterm: u8[>..] = [];
+    var no_color:  u8[>..] = [];
+    env("TERM", term);
+    env("COLORTERM", colorterm);
+    env("NO_COLOR", no_color);
+    return color_profile_for(term, colorterm, no_color.len != 0);
+}
+
+// Appends plain text with controls escaped to terminal-safe replacement glyphs.
+fn detail_safe_ansi_text(out: u8[>..]&, value: const u8[:]) {
+    var at = 0;
+    while at < value.len {
+        let rune = detail_decode(value, at);
+        if rune.value == 10 { out.push('\n'); }
+        else if !rune.valid || rune.value < 32 || (rune.value >= 127 && rune.value <= 159) { out.append("�"); }
+        else { out.append(value[at..rune.end]); }
+        at = rune.end;
+    }
+}
+
+fn ansi_text(out: u8[>..]&, value: const u8[:], style: Style, profile: ColorProfile = ColorProfile.TrueColor) {
+    detail_ansi_style(out, style, profile);
+    detail_safe_ansi_text(out, value);
+    out.append("\x1b[0m");
+}
+
+fn ansi_hyperlink(out: u8[>..]&, url: const u8[:], label: const u8[:], style: Style = Style { .. },
+                  profile: ColorProfile = ColorProfile.TrueColor) -> bool {
+    if url.len == 0 { return false; }
+    // OSC arguments may not contain control characters or malformed UTF-8.
+    var at = 0;
+    while at < url.len {
+        let rune = detail_decode(url, at);
+        if !rune.valid || rune.value <= 32 || (rune.value >= 127 && rune.value <= 159) { return false; }
+        at = rune.end;
+    }
+    out.append("\x1b]8;;");
+    out.append(url);
+    out.append("\x1b\\");
+    ansi_text(out, label, style, profile);
+    out.append("\x1b]8;;\x1b\\");
+    return true;
+}
+
+fn detail_render_row(frame: const Frame&, row: i32, profile: ColorProfile, out: u8[>..]&) {
+    var style = Style { .. };
+    for col in frame.area.width {
+        let cell = frame.cells[detail_index(frame.area, col, row)];
+        if cell.width == 0 { continue; }
+        if style != cell.style {
+            style = cell.style;
+            detail_ansi_style(out, style, profile);
+        }
+        out.append(glyph_at(frame, col, row));
+    }
+    out.append("\x1b[0m");
+}
+
+fn ansi_snapshot(frame: const Frame&, out: u8[>..]&, profile: ColorProfile = ColorProfile.TrueColor) {
+    out.clear();
+    out.append("\x1b[0m");
+    for row in frame.area.height {
+        detail_render_row(frame, row, profile, out);
+        out.push('\n');
+    }
+}
+
 // A frame is staged independently of the write. Commit the memory display
 // only once the caller has successfully sent the entire output buffer.
 fn encode_frame(before: const Frame&, after: const Frame&, area: Rect, mode: ViewportMode,
@@ -250,6 +354,46 @@ fn commit_frame(presentation: Presentation&, display: Frame&, frame: const Frame
     presentation.known = true;
     presentation.profile = options.profile;
     presentation.mode = options.viewport.mode;
+}
+
+fn ansi_insert_before(options: TerminalOptions, log: const Frame&, display: const Frame&, out: u8[>..]&) -> bool {
+    out.clear();
+    let area = viewport_area(options.viewport, options.size);
+    if options.viewport.mode != ViewportMode.Inline || log.area.width != area.width || log.area.height <= 0 { return false; }
+    var repaint: u8[>..] = [];
+    if !encode_frame(display, display, area, ViewportMode.Inline, repaint, true, options.profile) { return false; }
+    out.append("\x1b8\x1b[0m\x1b[?25l");
+    for row in log.area.height {
+        out.append("\r\x1b[2K");
+        detail_render_row(log, row, options.profile, out);
+        out.append("\r\n");
+    }
+    detail_reserve_inline(out, area.height);
+    out.append(repaint);
+    return true;
+}
+
+fn ansi_scroll_region(options: TerminalOptions, start: i32, end: i32, rows: i32, out: u8[>..]&) -> bool {
+    out.clear();
+    if options.viewport.mode != ViewportMode.Fullscreen || !valid_terminal_size(options.size)
+        || start < 0 || end <= start || end > options.size.height { return false; }
+    if rows == 0 { return true; }
+    out.append("\x1b7\x1b[0m");
+    if end - start == 1 {
+        detail_position(out, ViewportMode.Fullscreen, 0, start);
+        out.append("\x1b[2K");
+    } else {
+        out.append("\x1b[");
+        detail_number(out, (start as i64) + 1);
+        out.push(';');
+        detail_number(out, end);
+        out.push('r');
+        let count = min(if rows > 0 { rows as i64 } else { -(rows as i64) }, end - start) as i32;
+        detail_motion(out, count, if rows > 0 { 'S' } else { 'T' });
+        out.append("\x1b[r");
+    }
+    out.append("\x1b8");
+    return true;
 }
 
 struct SizeReport {

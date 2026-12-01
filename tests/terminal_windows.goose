@@ -20,6 +20,10 @@ fn handle(path: const u16[:]) -> u64 { CreateFileW(path[0], 0xc0000000, 3, 0, 3,
 
 fn send_key(stdin: u64, code: u16) {
     let record = loon_windows::ConsoleRecord { kind: 1, down: 1, repeat: 1, unit: code, .. };
+    send_record(stdin, record);
+}
+
+fn send_record(stdin: u64, record: loon_windows::ConsoleRecord) {
     var written: u32 = 0;
     assert(WriteConsoleInputW(stdin, record, 1, written) != 0 && written == 1);
 }
@@ -92,6 +96,31 @@ fn main() {
     defer { SetStdHandle(standard_out, saved_out); }
     assert(loon_terminal::run<loon_windows::Session>(options) { active =>
         loon_terminal::area(active) == loon::Rect { 0, 0, 8, 2 }
+    });
+    assert(loon_windows::GetConsoleMode(stdin, input) != 0 && input == original_in);
+    assert(loon_windows::GetConsoleMode(stdout, output) != 0 && output == original_out);
+
+    let interactive = loon::TerminalOptions { viewport: loon::inline_viewport(2),
+        input: loon::InputModes { mouse: loon::MouseMode.Buttons, focus: true, extended_keys: true, .. }, .. };
+    assert(loon_terminal::run<loon_windows::Session>(interactive) { active =>
+        assert(FlushConsoleInputBuffer(stdin) != 0);
+        var decoder = loon_terminal::EventDecoder { .. };
+        send_record(stdin, loon_windows::ConsoleRecord { kind: 1, down: 1, repeat: 1, unit: 3, controls: 8, .. });
+        let expected_key: loon_terminal::Event = loon_terminal::Event.Key {
+            loon_terminal::Key { code: loon_terminal::KeyCode.Character, scalar: 'c', modifiers: loon_terminal::Modifiers { control: true, .. }, .. },
+        };
+        assert(loon_terminal::read_event(active, decoder, keys, 500) == expected_key);
+        assert(loon_windows::GetConsoleScreenBufferInfo(stdout, info) != 0);
+        let position = ((info.window.top as i32) << 16) | info.window.left;
+        send_record(stdin, loon_windows::ConsoleRecord { kind: 2, down: position, repeat: 1, scan: 16, .. });
+        let expected_mouse: loon_terminal::Event = loon_terminal::Event.Mouse {
+            loon_terminal::Mouse { 0, 0, loon_terminal::MouseAction.Press, loon_terminal::MouseButton.Left,
+                                   loon_terminal::Modifiers { shift: true, .. } },
+        };
+        assert(loon_terminal::read_event(active, decoder, keys, 500) == expected_mouse);
+        assert(loon_terminal::draw(active, display, frame) { view => loon::text(view, view.area, 0, 0, "LIVE"); });
+        assert(loon_terminal::insert_before(active, display, 1) { log => loon::text(log, log.area, 0, 0, "LOG"); });
+        true
     });
     assert(loon_windows::GetConsoleMode(stdin, input) != 0 && input == original_in);
     assert(loon_windows::GetConsoleMode(stdout, output) != 0 && output == original_out);
