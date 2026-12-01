@@ -1,18 +1,25 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: dc7868e0738ec32b02221ff1f4b12ea3c2eec86bed16dcd0fb5efc41ca738794 -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 518312f298486c46ac946c742a521bbcf8f8c59df2a08ee6b123871802ce9076 -->
 
 # Loon
 
-Loon is a headless terminal UI library written in Goose. Draw styled text and widgets into a cell grid, then inspect the result or compare it with another frame. The package uses the Goose standard library and runs without a terminal session.
+Loon is a headless terminal UI library written in Goose. Build terminal layouts, draw styled text, widgets, and graphics into a cell grid, then inspect or compare frames. The package uses the Goose standard library and runs without a terminal session.
 
 ## Run the example
 
-Install [Goose v2026.4](https://github.com/aardappel/goose/releases/tag/v2026.4), then run the list example from the checkout.
+Install [Goose v2026.4](https://github.com/aardappel/goose/releases/tag/v2026.4), then run an example from the checkout.
 
 ```sh
 git clone https://github.com/nicodes/loon.git
 cd loon
-goose run examples/list.goose
+goose run examples/operations_dashboard.goose
 ```
+
+| Example | What it draws |
+| --- | --- |
+| [Operations dashboard](examples/operations_dashboard.goose) | Deployment table, incident list, resource gauges, and a request chart |
+| [Release planner](examples/release_planner.goose) | Month view, maintenance dates, wrapped release notes, and progress |
+| [Site map](examples/site_map.goose) | A world map, network routes, and latency bars |
+| [Selectable list](examples/list.goose) | A compact example of frame drawing and presentation |
 
 ## Use Loon in an application
 
@@ -36,20 +43,33 @@ fn main() {
 
 `begin` starts a blank frame and returns `false` for negative dimensions, dimensions above 4096 cells, or more than 1,048,576 total cells. A rejected size preserves the frame. Rectangles use zero-based column and row coordinates. `split` divides an area into fixed and weighted tracks. `border`, `panel`, `fill`, and `text` clip to the frame. Write through the drawing functions to keep wide cells intact.
 
-Use `ListState` and `list_move` to own selection in application code. `list` draws the visible rows and adjusts the scroll offset to keep the selection in view.
+## Draw a screen
+
+| Task | API |
+| --- | --- |
+| Arrange regions | `split` for fixed and weighted tracks. `arrange` for minimum, maximum, fixed, percentage, ratio, and fill constraints with margins, spacing, overlap, and justification. |
+| Style and write text | `Style`, `StylePatch`, `parse_color`, `palette_color`, `text`, `paragraph`, `Span`, `Line`, and `masked_text`. Paragraphs support alignment, wrapping, and scroll offsets. |
+| Draw panels and overlays | `draw_block`, `panel`, `draw_border`, `shadow`, `fill`, `clear`, and `style_area`. Blocks support padding, border sides, top and bottom titles, and merged line borders. Custom border glyphs occupy one cell. |
+| Organize content | `list`, `table`, `tabs`, `calendar`, and `scrollbar`. Keep selection and scroll state in application code. |
+| Show data | `gauge`, `line_gauge`, `sparkline`, `bar_chart`, and `chart`. Charts support line, scatter, bar, and area datasets with axes, ticks, and legends. |
+| Draw shapes and maps | `Canvas` supports dots, blocks, bars, half blocks, and braille. Add points, lines, rectangles, circles, coastline maps, and labels. Use `canvas_layer` to render and clear a layer before drawing the next one. |
 
 `text` draws one row. It clips whole grapheme clusters, treats East Asian ambiguous characters as one cell, and replaces controls and malformed UTF-8. `text_width` uses the same width rules. Unicode segmentation data is pinned to 17.0.0. Emoji widths can vary across terminal emulators. [Unicode data license](LICENSE-UNICODE)
+
+The included coastlines use [Natural Earth public domain data](https://www.naturalearthdata.com/about/terms-of-use/). The Material Design and Tailwind palette data include their [source license](LICENSE-RATATUI).
 
 ## Inspect frames
 
 - `snapshot` appends a newline after each row and returns plain text in the supplied output buffer. It preserves trailing spaces and omits the continuation cells of wide glyphs.
 - `cell_at` gives the style and width at a coordinate. `glyph_at` gives the associated UTF-8 text. A width of zero marks the continuation of a wide glyph.
 - `diff` returns row-major changed coordinates in a caller-owned buffer. A size change sets `Damage.full`. Cursor changes are reported separately.
-- `present` computes the diff and updates a second `Frame` that acts as an in-memory display. Tests can inspect the cells, cursor, or snapshot of that display.
+- `present` computes the diff and updates a second `Frame` that acts as an in-memory display. `draw` runs a drawing function, presents the frame, and returns its damage.
+- `resize` preserves visible content within the new size. `blit` copies a rectangle from one frame to another. `scroll_up` moves old rows to a `Scrollback` value that tests can inspect or capture as text.
 
 Run the checks from the repository root.
 
 ```sh
-goose run --debug tests/headless.goose
-goose run --debug tests/unicode.goose
+for suite in tests/*.goose; do
+  goose run --debug "$suite"
+done
 ```
