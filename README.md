@@ -1,4 +1,4 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: d493b93dd90ca2aef80f0e2fc731069fa1939606dad4b2c69dd75a7a475cbd11 -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: a67cfcee9fd1075c231f53f97a4b1e53643d110d7da1b6e27471602bc36b7e9c -->
 
 # Loon
 
@@ -19,8 +19,8 @@ After [installing the locked toolchain](#run-checks), run any of the examples in
 | Example source | Live command | Controls |
 | --- | --- | --- |
 | [Operations dashboard](examples/operations_dashboard.goose) | `mise run example:dashboard` | Left and Right switch views. Up, Down, or the mouse wheel select a service. Space pauses or resumes the metrics. `q` quits. |
-| [Incident search](examples/incident_search.goose) | `mise run example:search` | Type or paste to filter. Up, Down, or the mouse wheel select a result. Enter opens details. Escape goes back or quits. |
-| [Widget tour](examples/widget_tour.goose) | `mise run example:widgets` | Tab switches among the tree, release calendar, and probe map. The footer shows the controls for each panel. `q` quits. |
+| [Incident search](examples/incident_search.goose) | `mise run example:search` | Type or paste a title, ID, or owner. Tab switches status, Ctrl+U clears the query, and Enter opens the selected incident. Escape goes back or quits. |
+| [Widget tour](examples/widget_tour.goose) | `mise run example:widgets` | Tab switches among the tree, release calendar, and probe map. Use the arrow keys to browse each panel. The footer shows the available controls. `q` quits. |
 
 Each source file also runs with `goose run` to print a preview. Pass `-- --ansi` for colors. The widget tour previews the tree by default. Run `goose run examples/widget_tour.goose -- calendar` or `goose run examples/widget_tour.goose -- map` to preview either of its other panels.
 

@@ -20,11 +20,12 @@ fn dashboard_updates() {
     operations_dashboard::paint(model, frame);
     loon::snapshot(frame, before);
     let title, found = loon::cell_at(frame, 1, 0);
-    assert(found && title.style.fg == loon::rgb(example_ui::CYAN) && title.style.bold);
+    assert(found && title.style.bg == loon::rgb(example_ui::CYAN) && title.style.bold);
+    assert(find(before, "P95 LATENCY") >= 0 && find(before, "202 ms / 250 ms") >= 0);
     assert(operations_dashboard::update(model, context, tick, "") == loon_terminal::LoopAction.Draw);
     operations_dashboard::paint(model, frame);
     loon::snapshot(frame, after);
-    assert(before != after && model.sample == 1);
+    assert(before != after && model.sample == 1 && find(after, "220 ms / 250 ms") >= 0);
 
     assert(operations_dashboard::update(model, context, key(loon_terminal::KeyCode.Down), "") == loon_terminal::LoopAction.Draw);
     operations_dashboard::paint(model, frame);
@@ -65,6 +66,22 @@ fn search_updates() {
     loon::snapshot(frame, snapshot);
     assert(model.detail && !frame.cursor.visible && find(snapshot, "Networking") >= 0 && find(snapshot, "Filter incidents") < 0);
     assert(incident_search::update(model, context, key(loon_terminal::KeyCode.Escape), "") == loon_terminal::LoopAction.Draw);
+    assert(!model.detail && query.value == "London");
+    assert(loon::begin(frame, 88, 22));
+    let tab = key(loon_terminal::KeyCode.Tab);
+    assert(incident_search::update(model, context, tab, "") == loon_terminal::LoopAction.Draw && model.filter == 1);
+    assert(incident_search::update(model, context, tab, "") == loon_terminal::LoopAction.Draw && model.filter == 2);
+    incident_search::paint(model, frame);
+    loon::snapshot(frame, snapshot);
+    assert(find(snapshot, "No incidents match this filter.") >= 0);
+    let clear = loon_terminal::Event.Key { loon_terminal::Key {
+        code: loon_terminal::KeyCode.Character, scalar: 'u', modifiers: loon_terminal::Modifiers { control: true, .. }, ..
+    } };
+    assert(incident_search::update(model, context, clear, "") == loon_terminal::LoopAction.Draw && query.value == "");
+    assert(incident_search::update(model, context, loon_terminal::Event.Paste, "INC-1034") == loon_terminal::LoopAction.Draw);
+    incident_search::paint(model, frame);
+    loon::snapshot(frame, snapshot);
+    assert(find(snapshot, "1 result") >= 0 && find(snapshot, "Elevated errors in Sydney") >= 0);
     assert(!model.detail && incident_search::update(model, context, key(loon_terminal::KeyCode.Escape), "") == loon_terminal::LoopAction.Quit);
 }
 
@@ -81,17 +98,23 @@ fn widget_tour_updates() {
 
     let tab = key(loon_terminal::KeyCode.Tab);
     assert(widget_tour::update(model, context, tab, "") == loon_terminal::LoopAction.Draw);
+    assert(widget_tour::update(model, context, key(loon_terminal::KeyCode.Up), "") == loon_terminal::LoopAction.Draw);
+    widget_tour::paint(model, frame);
+    loon::snapshot(frame, snapshot);
+    assert(find(snapshot, "Rotate the primary database") >= 0);
     assert(widget_tour::update(model, context, key(loon_terminal::KeyCode.Right), "") == loon_terminal::LoopAction.Draw);
     widget_tour::paint(model, frame);
     loon::snapshot(frame, snapshot);
     assert(find(snapshot, "January 2027") >= 0 && find(snapshot, "No changes are scheduled") >= 0);
 
     assert(widget_tour::update(model, context, tab, "") == loon_terminal::LoopAction.Draw);
+    assert(widget_tour::update(model, context, key(loon_terminal::KeyCode.Right), "") == loon_terminal::LoopAction.Draw);
     assert(widget_tour::update(model, context, key(loon_terminal::KeyCode.Enter), "") == loon_terminal::LoopAction.Draw);
     assert(widget_tour::update(model, context, key(loon_terminal::KeyCode.Character, ' '), "") == loon_terminal::LoopAction.Draw);
     widget_tour::paint(model, frame);
     loon::snapshot(frame, snapshot);
     assert(!model.show_routes && find(snapshot, "Probe map · low detail") >= 0);
+    assert(find(snapshot, "Routes hidden") >= 0 && find(snapshot, "London  ·  67 ms") >= 0);
 
     assert(widget_tour::update(model, context, key(loon_terminal::KeyCode.Character, 'q'), "") == loon_terminal::LoopAction.Quit);
 }

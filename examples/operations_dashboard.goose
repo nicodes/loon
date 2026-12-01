@@ -11,8 +11,9 @@ const SERVICES: Service[4] = [
     Service { "billing", "eu-west", "Rolling", example_ui::VIOLET, 41, 98 },
     Service { "search", "ap-south", "Healthy", example_ui::GREEN, 59, 142 },
 ];
-const SAMPLE:        i32[16] = [14, 23, 18, 30, 32, 25, 16, 20, 33, 38, 31, 49, 37, 24, 21, 17];
-const REFRESH_TIMER: i32     = 1;
+const SAMPLE:         i32[16] = [14, 23, 18, 30, 32, 25, 16, 20, 33, 38, 31, 49, 37, 24, 21, 17];
+const REFRESH_TIMER:  i32     = 1;
+const LATENCY_TARGET: i32     = 250;
 
 struct Model { page: i64 = 0, selected: i64 = 0, sample: i64 = 0, paused: bool = false }
 
@@ -67,7 +68,8 @@ fn deployments(frame: loon::Frame&, area: loon::Rect, selected: i64) {
     let billing = cells(SERVICES[2]);
     let search = cells(SERVICES[3]);
     let rows = [loon::TableRow { api, .. }, loon::TableRow { worker, .. }, loon::TableRow { billing, .. }, loon::TableRow { search, .. }];
-    let columns: loon::Constraint[3] = [loon::Constraint.Length { 9 }, loon::Constraint.Length { 10 }, loon::Constraint.Fill { 1 }];
+    let columns: loon::Constraint[3] = [loon::Constraint.Length { 8 }, loon::Constraint.Length { if body.width >= 28 { 10 } else { 0 } },
+                                      loon::Constraint.Fill { 1 }];
     var table = loon::TableState { row: selected, .. };
     loon::table(frame, body, rows, table, loon::Table {
         style:         example_ui::style(),
@@ -80,16 +82,43 @@ fn deployments(frame: loon::Frame&, area: loon::Rect, selected: i64) {
 
 fn service_details(frame: loon::Frame&, area: loon::Rect, model: const Model&) {
     let current = SERVICES[model.selected];
-    let body = example_ui::box(frame, area, "Selected service", current.color);
-    let load = SAMPLE[(model.sample + model.selected * 3) % SAMPLE.len];
-    let latency = current.latency + 2 * load;
+    let body = example_ui::box(frame, area, "Service brief", current.color);
     example_ui::line(frame, body, str(current.name, "  /  ", current.region), example_ui::style(example_ui::TEXT, example_ui::PANEL, true));
     example_ui::line(frame, example_ui::row(body, 1), current.state, example_ui::style(current.color));
-    example_ui::line(frame, example_ui::row(body, 3), str("P95 LATENCY  ", latency, " ms"), example_ui::style(example_ui::CYAN));
     let notes = ["Elevated upstream response times. Traffic has shifted to healthy replicas.", "The worker pool is draining jobs normally.",
                  "A rolling deployment is in progress. Existing requests stay on healthy replicas.", "The search index is current across regions."];
-    let note_area = loon::inner(body, loon::Insets { top: 5, .. });
+    let note_area = loon::inner(body, loon::Insets { top: 3, .. });
     loon::paragraph(frame, note_area, notes[model.selected], loon::Paragraph { style: example_ui::style(example_ui::MUTED), wrap: loon::Wrap.WordTrim, .. });
+}
+
+fn load_at(model: const Model&, steps: i64 = 0) -> i32 {
+    return SAMPLE[(model.sample + model.selected * 3 + steps) % SAMPLE.len];
+}
+
+fn request_rate(load: i32) -> i32 { return 24 + load * 3 / 2; }
+
+fn metric(frame: loon::Frame&, area: loon::Rect, label: const u8[:], value: const u8[:], accent: u32) {
+    loon::fill(frame, area, example_ui::style());
+    loon::fill(frame, loon::Rect { area.x, area.y, 1, area.height }, "▌", example_ui::style(accent));
+    let body = loon::inner(area, loon::Insets { left: 3, right: 1, .. });
+    example_ui::line(frame, body, label, example_ui::style(example_ui::MUTED));
+    example_ui::line(frame, example_ui::row(body, 1), value, example_ui::style(accent, example_ui::PANEL, true));
+}
+
+fn metrics(frame: loon::Frame&, area: loon::Rect, model: const Model&) {
+    var columns: loon::Rect[>..] = [];
+    let widths: loon::Constraint[3] = [loon::Constraint.Fill { 1 }, loon::Constraint.Fill { 1 }, loon::Constraint.Fill { 1 }];
+    loon::arrange(area, loon::Axis.Horizontal, widths, columns, loon::Layout { spacing: 1, .. });
+    let load = load_at(model);
+    let latency = SERVICES[model.selected].latency + load * 2;
+    let delta = request_rate(load) - request_rate(load_at(model, SAMPLE.len - 1));
+    let sign = if delta >= 0 { "+" } else { "" };
+    var healthy = 0;
+    for service in SERVICES { if service.state == "Healthy" { healthy += 1; } }
+    metric(frame, columns[0], "REQUEST RATE", str(request_rate(load), " req/s  Δ", sign, delta), example_ui::CYAN);
+    metric(frame, columns[1], "P95 LATENCY", str(latency, " ms / ", LATENCY_TARGET, " ms"),
+           if latency > LATENCY_TARGET { example_ui::AMBER } else { example_ui::GREEN });
+    metric(frame, columns[2], "HEALTHY SERVICES", str(healthy, " of ", SERVICES.len), example_ui::VIOLET);
 }
 
 fn traffic(frame: loon::Frame&, area: loon::Rect, model: const Model&) {
@@ -97,17 +126,16 @@ fn traffic(frame: loon::Frame&, area: loon::Rect, model: const Model&) {
     if body.width < 5 || body.height < 2 { return; }
     var points: loon::PlotPoint[>..] = [];
     for i in 32 {
-        let load = SAMPLE[(i + model.sample + model.selected * 3) % SAMPLE.len];
-        points.push(loon::PlotPoint { i, 24 + (load * 3) / 2 + i % 4 });
+        points.push(loon::PlotPoint { i, request_rate(load_at(model, i + 1)) });
     }
-    let data = [loon::Dataset { points: points, label: SERVICES[model.selected].name, graph: loon::GraphType.Line,
-                                style: example_ui::style(example_ui::CYAN), .. }];
+    let data = [loon::Dataset { points: points, graph: loon::GraphType.Area, style: example_ui::style(0x35636f), .. },
+                loon::Dataset { points: points, graph: loon::GraphType.Line, style: example_ui::style(example_ui::CYAN), .. }];
     let x_marks = [loon::AxisTick { 0.0, "-25s" }, loon::AxisTick { 15.0, "-13s" }, loon::AxisTick { 31.0, "now" }];
-    let y_marks = [loon::AxisTick { 0.0, "0" }, loon::AxisTick { 50.0, "50" }, loon::AxisTick { 100.0, "100" }];
+    let y_marks = [loon::AxisTick { 0.0, "0" }, loon::AxisTick { 55.0, "55" }, loon::AxisTick { 110.0, "110" }];
     loon::chart(frame, body, data, loon::Chart {
         style:  example_ui::style(),
         x:      loon::ChartAxis { max: 31.0, ticks: x_marks, style: example_ui::style(example_ui::MUTED), .. },
-        y:      loon::ChartAxis { max: 100.0, ticks: y_marks, style: example_ui::style(example_ui::MUTED), .. },
+        y:      loon::ChartAxis { max: 110.0, ticks: y_marks, style: example_ui::style(example_ui::MUTED), .. },
         axes:   body.width >= 21 && body.height >= 5,
         legend: loon::Legend.None,
         ..
@@ -135,20 +163,20 @@ fn resource_use(frame: loon::Frame&, area: loon::Rect, model: const Model&) {
 fn paint(model: const Model&, frame: loon::Frame&) {
     loon::fill(frame, frame.area, example_ui::style(example_ui::TEXT, example_ui::BACKGROUND));
     if frame.area.height == 0 { return; }
-    let badge = if model.paused { "Ⅱ PAUSED" } else { "● LIVE" };
+    let badge = if model.paused { "Ⅱ PAUSED  /  SIMULATION" } else { "● LIVE  /  SIMULATION" };
     let color = if model.paused { example_ui::AMBER } else { example_ui::GREEN };
-    example_ui::bar(frame, example_ui::row(frame.area, 0), "Operations dashboard", badge, example_ui::CYAN, color);
+    example_ui::header(frame, "Operations dashboard", badge, example_ui::CYAN, color);
     if frame.area.height < 4 { return; }
-    loon::tabs(frame, example_ui::row(frame.area, 1), ["Overview", "Traffic"], model.page, loon::Tabs {
-        style:     example_ui::style(example_ui::MUTED, example_ui::BACKGROUND),
-        highlight: loon::StylePatch { fg: example_ui::color(example_ui::CYAN), bg: example_ui::color(example_ui::SELECTED), bold: loon::Toggle.On, .. },
-        divider:   "  ", ..
-    });
-    let playback = if model.paused { "resume" } else { "pause" };
-    let full_controls = str("←/→ view  ·  ↑/↓ service  ·  Space ", playback, "  ·  q quit");
-    let controls = if loon::text_width(full_controls) + 2 <= frame.area.width { full_controls[..] } else { "←/→  ↑/↓  Space  q" };
-    example_ui::bar(frame, example_ui::row(frame.area, frame.area.height - 1), controls, "Simulated data", example_ui::MUTED);
-    let body = loon::inner(frame.area, loon::Insets { top: 2, bottom: 1, .. });
+    let gutter: i32 = if frame.area.width >= 58 { 1 } else { 0 };
+    let body_area = loon::inner(frame.area, loon::Insets { left: gutter, right: gutter, top: 1, bottom: 1, .. });
+    example_ui::tabs(frame, body_area, ["Overview", "Traffic"], model.page, example_ui::CYAN);
+    example_ui::footer(frame, [example_ui::Hint { "←/→", "view" }, example_ui::Hint { "↑/↓", "service" },
+                               example_ui::Hint { "Space", if model.paused { "resume" } else { "pause" } }, example_ui::Hint { "q", "quit" }]);
+    var body = loon::inner(body_area, loon::Insets { top: 1, .. });
+    if body.width >= 62 && body.height >= 17 {
+        metrics(frame, loon::Rect { body.x, body.y + 1, body.width, 2 }, model);
+        body = loon::inner(body, loon::Insets { top: 4, .. });
+    }
     var columns: loon::Rect[>..] = [];
     var rows:    loon::Rect[>..] = [];
     if model.page == 1 {
@@ -158,14 +186,14 @@ fn paint(model: const Model&, frame: loon::Frame&) {
             resource_use(frame, rows[1], model);
         } else { traffic(frame, body, model); }
     } else if body.width >= 72 {
-        let panes: loon::Constraint[2] = [loon::Constraint.Percentage { 46 }, loon::Constraint.Fill { 1 }];
+        let panes: loon::Constraint[2] = [loon::Constraint.Percentage { 38 }, loon::Constraint.Fill { 1 }];
         loon::arrange(body, loon::Axis.Horizontal, panes,
                       columns, loon::Layout { spacing: 1, .. });
-        if body.height >= 14 {
-            loon::split(columns[0], loon::Axis.Vertical, [loon::fixed(8), loon::flex()], rows);
+        if body.height >= 13 {
+            loon::split(columns[0], loon::Axis.Vertical, [loon::fixed(7), loon::flex()], rows);
             deployments(frame, rows[0], model.selected);
             service_details(frame, rows[1], model);
-            loon::split(columns[1], loon::Axis.Vertical, [loon::flex(3), loon::flex(2)], rows);
+            loon::split(columns[1], loon::Axis.Vertical, [loon::flex(), loon::fixed(6)], rows);
             traffic(frame, rows[0], model);
             resource_use(frame, rows[1], model);
         } else { deployments(frame, columns[0], model.selected); traffic(frame, columns[1], model); }
@@ -185,7 +213,7 @@ fn run<Session>(session: Session&) -> bool {
 
 fn ::main() {
     var frame = loon::Frame { .. };
-    assert(loon::begin(frame, 88, 24));
+    assert(loon::begin(frame, 100, 26));
     let model = operations_dashboard::Model { .. };
     operations_dashboard::paint(model, frame);
     example_ui::print_preview(frame);
