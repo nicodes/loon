@@ -19,71 +19,21 @@ jobs:
         include:
           - runner: ubuntu-24.04
             platform: linux-x64
-            archive: tar.gz
-            digest: 559ad7572df89fcd1273512d8679528bcdf876c252ec1f31608d3808b24125b3
           - runner: macos-15
             platform: macos-arm64
-            archive: tar.gz
-            digest: 8ef0b5a864a719bd095b8376bed069d0edc77a0ce8f3cb9d59fdf87291a3a922
           - runner: windows-2022
             platform: windows-x64
-            archive: zip
-            digest: 87ceb0ff2394e0ac4154b6c6b865c084cadbf236558cc956b114f37d6e619cdb
+    env:
+      MISE_LOCKED: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Test with Goose v2026.4
+      - name: Install the locked Goose toolchain
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: "2026.9.12"
+          cache: false
+      - name: Check Loon
         shell: bash
-        env:
-          GOOSE_PLATFORM: ${{ matrix.platform }}
-          GOOSE_ARCHIVE: ${{ matrix.archive }}
-          GOOSE_DIGEST: ${{ matrix.digest }}
-        run: |
-          set -euo pipefail
-          staging=$(mktemp -d)
-          tag=v2026.4
-          package="goose-$tag-$GOOSE_PLATFORM"
-          archive="$staging/$package.$GOOSE_ARCHIVE"
-          curl --fail --silent --show-error --location --retry 3 \
-            "https://github.com/aardappel/goose/releases/download/$tag/$package.$GOOSE_ARCHIVE" \
-            --output "$archive"
-          if command -v sha256sum >/dev/null; then
-            checksum=$(sha256sum "$archive")
-          else
-            checksum=$(shasum -a 256 "$archive")
-          fi
-          if [[ "${checksum%% *}" != "$GOOSE_DIGEST" ]]; then
-            echo "Goose archive SHA-256 mismatch" >&2
-            exit 1
-          fi
-          if [[ "$GOOSE_ARCHIVE" == zip ]]; then
-            unzip -q "$archive" -d "$staging"
-            goose=$(find "$staging" -type f -name goose.exe -print -quit)
-          else
-            tar -xzf "$archive" -C "$staging"
-            goose="$staging/$package/goose"
-          fi
-          "$goose" --version
-          "$goose" format --check .
-          for suite in tests/*.goose; do
-            case "$RUNNER_OS:$suite" in
-              Windows:tests/terminal_posix.goose|Linux:tests/terminal_windows.goose|macOS:tests/terminal_windows.goose)
-                continue ;;
-            esac
-            "$goose" run --debug "$suite"
-          done
-          for example in examples/*.goose; do
-            case "$example" in
-              examples/terminal_*.goose) "$goose" check "$example" ;;
-              *) "$goose" run "$example" ;;
-            esac
-          done
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            "$goose" run examples/operations_dashboard.goose > "$staging/dashboard.jit.txt"
-            "$goose" build examples/operations_dashboard.goose -o "$staging/loon-example"
-            "$staging/loon-example" > "$staging/dashboard.aot.txt"
-            cmp "$staging/dashboard.jit.txt" "$staging/dashboard.aot.txt"
-            "$goose" build tests/terminal_posix.goose -o "$staging/loon-pty-test"
-            "$staging/loon-pty-test"
-          fi
+        run: mise run check

@@ -1,4 +1,4 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: e1769f314c9942bf729a37af252728c21805cddca9ab3edc100e6ac8e0e1c400 -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 0a32305abb6d9e7d6b9875c8d47c9d2b28431e601e6591858ecf84bc88ef3d7f -->
 
 # Loon
 
@@ -103,17 +103,15 @@ goose run examples/terminal_search_windows.goose
 - `join_frames` composes styled frames horizontally or vertically. `ansi_snapshot` renders frame styles into a string. `ansi_text` and `ansi_hyperlink` append styled text and OSC 8 links to a standalone output buffer.
 - Run a terminal app with `loon_test::Session` to inject bytes, simulate window sizes, and assert frames, cursor positions, and scrollback without opening a terminal.
 
-Run the checks from the repository root.
+Install [mise](https://mise.jdx.dev/getting-started.html) v2026.9.12 or newer to use the same locked Goose toolchain and checks as CI. The test task uses Bash. On Windows, run it from Git Bash.
 
 ```sh
-for suite in ansi events graphics headless interaction layout_text unicode widgets; do
-  goose run --debug "tests/$suite.goose"
-done
-# Linux or macOS
-goose run --debug tests/terminal_posix.goose
-# Windows
-goose run --debug tests/terminal_windows.goose
+mise trust
+mise install --locked
+mise run check
 ```
+
+Run an individual suite with `mise exec -- goose run --debug tests/events.goose`.
 
 ## License
 
