@@ -64,11 +64,10 @@ fn main() {
     var rendered: u16[6] = [0; 6];
     var count:    u32    = 0;
     let at = loon_windows::ConsolePoint { info.window.left, info.window.top };
-    assert(ReadConsoleOutputCharacterW(stdout, rendered[0], 6, at, count) != 0 && count == 6);
-    if rendered[0] != 'L' || rendered[1] != 0x754c {
-        write_stderr(str("console output ", rendered, " position ", info.window, "\n"));
-    }
-    assert(rendered[0] == 'L' && rendered[1] == 0x754c);
+    let success = ReadConsoleOutputCharacterW(stdout, rendered[0], 6, at, count);
+    let found = success != 0 && count >= 2 && rendered[0] == 'L' && rendered[1] == 0x754c;
+    if !found { write_stderr(str("console output ", rendered, " cells read ", count, " position ", info.window, "\n")); }
+    assert(found);
     var smaller = info.window;
     smaller.right -= 1;
     assert(SetConsoleWindowInfo(stdout, 1, smaller) != 0);

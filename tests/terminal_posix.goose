@@ -41,6 +41,7 @@ extern "loon_posix" {
     fn fork() -> i32;
     fn dup2(old: i32, fd: i32) -> i32;
     fn close(fd: i32) -> i32;
+    fn uname(name: u8&) -> i32;
     fn waitpid(pid: i32, result: i32&, options: i32) -> i32;
     fn kill(pid: i32, signal: i32) -> i32;
 }
@@ -119,7 +120,14 @@ fn main() {
     assert(result == 0);
     var after = loon_posix::TerminalAttributes { [0; 16] };
     assert(loon_posix::tcgetattr(slave, after) == 0);
-    if after != before { print("termios before ", before.words, " after ", after.words); }
+    var system: u8[1536] = [0; 1536];
+    assert(uname(system[0]) == 0);
+    // Darwin marks pending terminal input in c_lflag. This is kernel state,
+    // not a saved mode, and can change when restoring canonical input.
+    if system[..6] == "Darwin" {
+        after.words[3] &= ~(0x20000000 as u64);
+        before.words[3] &= ~(0x20000000 as u64);
+    }
     assert(after == before);
     print("POSIX pseudo-terminal checks passed");
 }
