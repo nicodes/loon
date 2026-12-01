@@ -1,4 +1,4 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 721d167b94f0d1735d5f0ec265d025e621de216bce4636553d189bcd15174500 -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: dc7868e0738ec32b02221ff1f4b12ea3c2eec86bed16dcd0fb5efc41ca738794 -->
 
 # Loon
 
@@ -16,7 +16,7 @@ goose run examples/list.goose
 
 ## Use Loon in an application
 
-Declare the package in your Goose entry file. Replace `main` with a commit or tag to pin a version. Use a relative directory such as `../loon` to develop against a local checkout.
+Declare the package in your Goose entry file. Replace `main` with a tag or full commit SHA to pin a version. Use a relative directory such as `../loon` to develop against a local checkout.
 
 ```goose
 import loon from "nicodes/loon@main";
