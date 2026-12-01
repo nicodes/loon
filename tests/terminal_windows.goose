@@ -1,5 +1,7 @@
 import loon from "..";
 import loon.windows;
+import os;
+import std;
 
 extern "kernel32.dll" {
     fn AllocConsole() -> i32;
@@ -59,10 +61,13 @@ fn main() {
     assert(loon_windows::show(session, display, frame));
     var info = loon_windows::ConsoleInfo { .. };
     assert(loon_windows::GetConsoleScreenBufferInfo(stdout, info) != 0);
-    var rendered: u16[2];
-    var count:    u32 = 0;
+    var rendered: u16[6] = [0; 6];
+    var count:    u32    = 0;
     let at = loon_windows::ConsolePoint { info.window.left, info.window.top };
-    assert(ReadConsoleOutputCharacterW(stdout, rendered[0], 2, at, count) != 0 && count == 2);
+    assert(ReadConsoleOutputCharacterW(stdout, rendered[0], 6, at, count) != 0 && count == 6);
+    if rendered[0] != 'L' || rendered[1] != 0x754c {
+        write_stderr(str("console output ", rendered, " position ", info.window, "\n"));
+    }
     assert(rendered[0] == 'L' && rendered[1] == 0x754c);
     var smaller = info.window;
     smaller.right -= 1;

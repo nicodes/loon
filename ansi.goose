@@ -25,6 +25,7 @@ struct Presentation {
     area:    Rect         = Rect { .. },
     known:   bool         = false,
     profile: ColorProfile = ColorProfile.TrueColor,
+    mode:    ViewportMode = ViewportMode.Fullscreen,
 }
 
 fn fixed_viewport(area: Rect) -> Viewport { Viewport { ViewportMode.Fixed, area } }
@@ -240,7 +241,7 @@ fn stage_frame(presentation: const Presentation&, display: const Frame&, frame: 
                options: TerminalOptions, out: u8[>..]&) -> bool {
     let area = viewport_area(options.viewport, options.size);
     return encode_frame(display, frame, area, options.viewport.mode, out,
-                        !presentation.known || presentation.area != area || presentation.profile != options.profile, options.profile);
+                        !presentation.known || presentation.area != area || presentation.profile != options.profile || presentation.mode != options.viewport.mode, options.profile);
 }
 
 fn commit_frame(presentation: Presentation&, display: Frame&, frame: const Frame&, options: TerminalOptions) {
@@ -248,6 +249,7 @@ fn commit_frame(presentation: Presentation&, display: Frame&, frame: const Frame
     presentation.area = viewport_area(options.viewport, options.size);
     presentation.known = true;
     presentation.profile = options.profile;
+    presentation.mode = options.viewport.mode;
 }
 
 struct SizeReport {

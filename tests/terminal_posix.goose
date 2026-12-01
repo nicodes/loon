@@ -118,6 +118,8 @@ fn main() {
     complete = true;
     assert(result == 0);
     var after = loon_posix::TerminalAttributes { [0; 16] };
-    assert(loon_posix::tcgetattr(slave, after) == 0 && after == before);
+    assert(loon_posix::tcgetattr(slave, after) == 0);
+    if after != before { print("termios before ", before.words, " after ", after.words); }
+    assert(after == before);
     print("POSIX pseudo-terminal checks passed");
 }
