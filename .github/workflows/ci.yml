@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   test:
-    name: Headless tests (${{ matrix.platform }})
+    name: Loon tests (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     strategy:
@@ -84,4 +84,6 @@ jobs:
             "$goose" build examples/operations_dashboard.goose -o "$staging/loon-example"
             "$staging/loon-example" > "$staging/dashboard.aot.txt"
             cmp "$staging/dashboard.jit.txt" "$staging/dashboard.aot.txt"
+            "$goose" build tests/terminal_posix.goose -o "$staging/loon-pty-test"
+            "$staging/loon-pty-test"
           fi

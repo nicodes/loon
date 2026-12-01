@@ -1,8 +1,8 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 518312f298486c46ac946c742a521bbcf8f8c59df2a08ee6b123871802ce9076 -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: ded33a46f8ee1faee2a26eb39ee250cd1046d86253a270e3f307574fb50606a1 -->
 
 # Loon
 
-Loon is a headless terminal UI library written in Goose. Build terminal layouts, draw styled text, widgets, and graphics into a cell grid, then inspect or compare frames. The package uses the Goose standard library and runs without a terminal session.
+Loon is a terminal UI library written in Goose. Build terminal layouts, draw styled text, widgets, and graphics into a cell grid, then inspect or compare frames. Present frames in a terminal or inspect them in memory. The package uses the Goose standard library and calls operating system APIs through Goose declarations.
 
 ## Run the example
 
@@ -58,6 +58,21 @@ fn main() {
 
 The included coastlines use [Natural Earth public domain data](https://www.naturalearthdata.com/about/terms-of-use/). The Material Design and Tailwind palette data include their [source license](LICENSE-RATATUI).
 
+## Open a terminal session
+
+On Linux and macOS, use `import loon.posix;` with your `import loon from …` declaration. On Windows, use `import loon.windows;`. Both modules offer `run` to open a session and restore the terminal after your drawing function returns. Use `draw` to render a frame at the current viewport size and `input` to read bytes with a timeout. The [POSIX](examples/terminal_posix.goose) and [Windows](examples/terminal_windows.goose) examples show the loop. Press `j` or `k` to move and `q` to quit.
+
+```sh
+# Linux or macOS
+goose run examples/terminal_posix.goose
+# Windows
+goose run examples/terminal_windows.goose
+```
+
+The default viewport uses the alternate screen. Choose `loon::fixed_viewport(rect)` to draw into an existing rectangle or `loon::inline_viewport(height)` to reserve rows in the normal screen. Pass the viewport and a `ColorProfile` through `TerminalOptions`. Sessions require a terminal on standard input and output.
+
+Windows reads the visible console dimensions through the Win32 console API. On POSIX, `probe_size` uses an XTerm text-area-size report when the terminal answers. Use `TerminalOptions.size` to supply a fallback and `set_size` when your application obtains a new size elsewhere. The POSIX example accepts fallback dimensions after `--`, such as `goose run examples/terminal_posix.goose -- 100 30`.
+
 ## Inspect frames
 
 - `snapshot` appends a newline after each row and returns plain text in the supplied output buffer. It preserves trailing spaces and omits the continuation cells of wide glyphs.
@@ -69,7 +84,11 @@ The included coastlines use [Natural Earth public domain data](https://www.natur
 Run the checks from the repository root.
 
 ```sh
-for suite in tests/*.goose; do
-  goose run --debug "$suite"
+for suite in ansi graphics headless layout_text unicode widgets; do
+  goose run --debug "tests/$suite.goose"
 done
+# Linux or macOS
+goose run --debug tests/terminal_posix.goose
+# Windows
+goose run --debug tests/terminal_windows.goose
 ```

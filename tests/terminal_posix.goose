@@ -28,6 +28,14 @@ fn child() {
     assert(loon_posix::close(session));
     assert(loon_posix::close(session));
     assert(loon_posix::input(session, keys, 0) == loon::Input.Closed);
+    let inline = loon::TerminalOptions { viewport: loon::inline_viewport(2), size: loon::TerminalSize { 10, 4 }, .. };
+    let completed = loon_posix::run(inline) { active =>
+        assert(loon_posix::draw(active, display, frame) { view =>
+            loon::text(view, view.area, 0, 0, "INLINE");
+        });
+        false
+    };
+    assert(!completed);
 }
 
 extern "loon_posix" {
@@ -114,6 +122,11 @@ fn main() {
     send(master, "\x1b[8;8;44t\x03");
     assert(await_text(master, captured, "RESIZED"));
     assert(await_text(master, captured, "\x1b[?1049l"));
+    let fullscreen_end = find(captured, "\x1b[?1049l") + "\x1b[?1049l".len;
+    assert(await_text(master, captured, "\x1b7", fullscreen_end));
+    assert(await_text(master, captured, "INLINE", fullscreen_end));
+    let inline_end = fullscreen_end + find(captured[fullscreen_end..], "INLINE") + "INLINE".len;
+    assert(await_text(master, captured, "\x1b8\x1b[1B\r\n\x1b[0m\x1b[?25h", inline_end));
     var result: i32 = 0;
     assert(waitpid(pid, result, 0) == pid);
     complete = true;
