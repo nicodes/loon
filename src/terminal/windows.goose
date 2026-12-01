@@ -3,6 +3,7 @@ namespace loon_windows;
 import std;
 import os;
 import .ansi;
+import .session;
 import src.core.frame;
 import src.core.layout;
 
@@ -57,7 +58,7 @@ fn detail_console_size(console: u64) -> loon::TerminalSize, bool {
     return size, loon::valid_terminal_size(size);
 }
 
-fn detail_write(console: u64, bytes: const u8[:]) -> bool {
+fn detail_write(session: const Session&, bytes: const u8[:]) -> bool {
     var text: u16[>..] = [];
     each_utf8(bytes) { code =>
         if code <= 0xffff { text.push(code as u16); }
@@ -74,7 +75,7 @@ fn detail_write(console: u64, bytes: const u8[:]) -> bool {
             size -= 1;
         }
         var written: u32 = 0;
-        if WriteConsoleW(console, text[at], size as u32, written, 0) == 0 || written == 0 { return false; }
+        if WriteConsoleW(session.stdout, text[at], size as u32, written, 0) == 0 || written == 0 { return false; }
         at += written;
     }
     return true;
@@ -108,7 +109,7 @@ fn open_handles(session: Session&, stdin: u64, stdout: u64,
     }
     session.presentation = loon::Presentation { .. };
     session.surrogate = 0;
-    if !detail_write(stdout, bytes) {
+    if !detail_write(session, bytes) {
         close(session);
         return false;
     }
@@ -123,7 +124,7 @@ fn close(session: Session&) -> bool {
     if !session.active { return true; }
     var bytes: u8[>..] = [];
     loon::ansi_end(session.options.viewport, session.options.size, bytes);
-    let sent = detail_write(session.stdout, bytes);
+    let sent = detail_write(session, bytes);
     let input = SetConsoleMode(session.stdin, session.stdin_mode) != 0;
     let output = SetConsoleMode(session.stdout, session.stdout_mode) != 0;
     if input && output {
@@ -135,7 +136,7 @@ fn close(session: Session&) -> bool {
 }
 
 fn area(session: const Session&) -> loon::Rect {
-    return loon::viewport_area(session.options.viewport, session.options.size);
+    return loon_terminal::area(session);
 }
 
 fn refresh_size(session: Session&) -> bool {
@@ -197,31 +198,13 @@ fn input(session: Session&, out: u8[>..]&, timeout_ms: i32 = 100) -> loon::Input
 }
 
 fn show(session: Session&, display: loon::Frame&, frame: const loon::Frame&) -> bool {
-    if !session.active { return false; }
-    var bytes: u8[>..] = [];
-    if !loon::stage_frame(session.presentation, display, frame, session.options, bytes) { return false; }
-    if bytes.len == 0 { return true; }
-    if !detail_write(session.stdout, bytes) {
-        session.presentation.known = false;
-        return false;
-    }
-    loon::commit_frame(session.presentation, display, frame, session.options);
-    return true;
+    return loon_terminal::show(session, display, frame);
 }
 
 fn run<Use: fn(Session&) -> bool>(options: loon::TerminalOptions = loon::TerminalOptions { .. }) -> bool {
-    var session = Session { .. };
-    if !open(session, options) { return false; }
-    defer { if session.active { close(session); } }
-    let completed = Use(session);
-    let restored = close(session);
-    return completed && restored;
+    return loon_terminal::run<Session>(options, Use);
 }
 
 fn draw<Paint: fn(loon::Frame&)>(session: Session&, display: loon::Frame&, frame: loon::Frame&) -> bool {
-    if !session.active { return false; }
-    let view = area(session);
-    if !loon::begin(frame, view.width, view.height) { return false; }
-    Paint(frame);
-    return show(session, display, frame);
+    return loon_terminal::draw(session, display, frame, Paint);
 }

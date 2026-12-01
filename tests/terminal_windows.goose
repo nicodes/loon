@@ -1,5 +1,6 @@
 import loon from "..";
 import loon.windows;
+import loon.terminal;
 import os;
 import std;
 
@@ -8,6 +9,7 @@ extern "kernel32.dll" {
     fn CreateFileW(name: const u16&, access: u32, sharing: u32, security: u64,
                    disposition: u32, attributes: u32, template: u64) -> u64;
     fn CloseHandle(handle: u64) -> i32;
+    fn SetStdHandle(kind: u32, handle: u64) -> i32;
     fn FlushConsoleInputBuffer(console: u64) -> i32;
     fn WriteConsoleInputW(console: u64, record: const loon_windows::ConsoleRecord&, count: u32, written: u32&) -> i32;
     fn ReadConsoleOutputCharacterW(console: u64, text: u16&, size: u32, origin: loon_windows::ConsolePoint, read: u32&) -> i32;
@@ -44,21 +46,21 @@ fn main() {
     let options = loon::TerminalOptions { viewport: loon::fixed_viewport(loon::Rect { 0, 0, 8, 2 }), .. };
     assert(loon_windows::open_handles(session, stdin, stdout, options));
     defer { loon_windows::close(session); }
-    assert(loon_windows::area(session) == loon::Rect { 0, 0, 8, 2 });
+    assert(loon_terminal::area(session) == loon::Rect { 0, 0, 8, 2 });
     assert(FlushConsoleInputBuffer(stdin) != 0);
     var keys: u8[>..] = [];
-    assert(loon_windows::input(session, keys, 0) == loon::Input.Timeout);
+    assert(loon_terminal::input(session, keys, 0) == loon::Input.Timeout);
     send_key(stdin, 'q');
-    assert(loon_windows::input(session, keys, 500) == loon::Input.Data && keys == "q");
+    assert(loon_terminal::input(session, keys, 500) == loon::Input.Data && keys == "q");
     send_key(stdin, 0xd83d);
     send_key(stdin, 0xde03);
-    assert(loon_windows::input(session, keys, 500) == loon::Input.Data && keys == "😃");
+    assert(loon_terminal::input(session, keys, 500) == loon::Input.Data && keys == "😃");
     var frame = loon::Frame { .. };
     var display = loon::Frame { .. };
-    assert(loon::begin(frame, 8, 2));
-    loon::text(frame, frame.area, 0, 0, "L界");
-    assert(loon_windows::show(session, display, frame));
-    assert(loon_windows::show(session, display, frame));
+    assert(loon_terminal::draw(session, display, frame) { view =>
+        loon::text(view, view.area, 0, 0, "L界");
+    });
+    assert(loon_terminal::show(session, display, frame));
     var info = loon_windows::ConsoleInfo { .. };
     assert(loon_windows::GetConsoleScreenBufferInfo(stdout, info) != 0);
     var rendered: u16[6] = [0; 6];
@@ -71,12 +73,26 @@ fn main() {
     var smaller = info.window;
     smaller.right -= 1;
     assert(SetConsoleWindowInfo(stdout, 1, smaller) != 0);
-    assert(loon_windows::refresh_size(session));
+    assert(loon_terminal::refresh_size(session));
     assert(session.options.size.width == info.window.right - info.window.left);
     assert(SetConsoleWindowInfo(stdout, 1, info.window) != 0);
-    assert(loon_windows::close(session));
+    assert(loon_terminal::close(session));
     var input:  u32 = 0;
     var output: u32 = 0;
+    assert(loon_windows::GetConsoleMode(stdin, input) != 0 && input == original_in);
+    assert(loon_windows::GetConsoleMode(stdout, output) != 0 && output == original_out);
+
+    let standard_in:  u32 = 0xfffffff6;
+    let standard_out: u32 = 0xfffffff5;
+    let saved_in = loon_windows::GetStdHandle(standard_in);
+    let saved_out = loon_windows::GetStdHandle(standard_out);
+    assert(SetStdHandle(standard_in, stdin) != 0);
+    defer { SetStdHandle(standard_in, saved_in); }
+    assert(SetStdHandle(standard_out, stdout) != 0);
+    defer { SetStdHandle(standard_out, saved_out); }
+    assert(loon_terminal::run<loon_windows::Session>(options) { active =>
+        loon_terminal::area(active) == loon::Rect { 0, 0, 8, 2 }
+    });
     assert(loon_windows::GetConsoleMode(stdin, input) != 0 && input == original_in);
     assert(loon_windows::GetConsoleMode(stdout, output) != 0 && output == original_out);
 }

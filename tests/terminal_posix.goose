@@ -1,36 +1,38 @@
 import loon from "..";
 import loon.posix;
+import loon.terminal;
 import os;
 import std;
 
 fn child() {
     var session = loon_posix::Session { .. };
     let initial = loon::TerminalOptions { size: loon::TerminalSize { 65, 12 }, .. };
-    assert(loon_posix::open(session, initial));
-    defer { loon_posix::close(session); }
+    assert(loon_terminal::open(session, initial));
+    defer { loon_terminal::close(session); }
     assert(!loon_posix::open(session, initial));
     var keys: u8[>..] = [];
     assert(loon_posix::probe_size(session, 1000));
-    assert(loon_posix::area(session) == loon::Rect { 0, 0, 40, 6 });
+    assert(loon_terminal::area(session) == loon::Rect { 0, 0, 40, 6 });
     var display = loon::Frame { .. };
     var frame = loon::Frame { .. };
     assert(loon::begin(frame, 40, 6));
     loon::text(frame, frame.area, 0, 0, "READY界");
+    assert(loon_terminal::show(session, display, frame));
     assert(loon_posix::show(session, display, frame));
-    assert(loon_posix::show(session, display, frame));
-    assert(loon_posix::input(session, keys, 500) == loon::Input.Data && keys[0] == 'j');
+    assert(loon_terminal::input(session, keys, 500) == loon::Input.Data && keys[0] == 'j');
     assert(loon_posix::probe_size(session, 1000));
     assert(loon_posix::area(session) == loon::Rect { 0, 0, 44, 8 });
     assert(loon::begin(frame, 44, 8));
     loon::text(frame, frame.area, 0, 0, "RESIZED");
-    assert(loon_posix::show(session, display, frame));
-    assert(loon_posix::input(session, keys, 500) == loon::Input.Data && keys[0] == 3);
+    assert(loon_terminal::show(session, display, frame));
+    assert(loon_terminal::input(session, keys, 500) == loon::Input.Data && keys[0] == 3);
+    assert(loon_terminal::close(session));
     assert(loon_posix::close(session));
-    assert(loon_posix::close(session));
-    assert(loon_posix::input(session, keys, 0) == loon::Input.Closed);
+    assert(loon_terminal::input(session, keys, 0) == loon::Input.Closed);
+    assert(!loon_terminal::refresh_size(session));
     let inline = loon::TerminalOptions { viewport: loon::inline_viewport(2), size: loon::TerminalSize { 10, 4 }, .. };
-    let completed = loon_posix::run(inline) { active =>
-        assert(loon_posix::draw(active, display, frame) { view =>
+    let completed = loon_terminal::run<loon_posix::Session>(inline) { active =>
+        assert(loon_terminal::draw(active, display, frame) { view =>
             loon::text(view, view.area, 0, 0, "INLINE");
         });
         false

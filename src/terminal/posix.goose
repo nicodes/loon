@@ -3,6 +3,7 @@ namespace loon_posix;
 import std;
 import os;
 import .ansi;
+import .session;
 import src.core.frame;
 import src.core.layout;
 
@@ -30,7 +31,7 @@ root struct Session {
     pending:      u8[>..]               = [],
 }
 
-fn detail_write(bytes: const u8[:]) -> bool {
+fn detail_write(_session: const Session&, bytes: const u8[:]) -> bool {
     var at = 0;
     while at < bytes.len {
         let count = write(1, bytes[at], (bytes.len - at) as u64);
@@ -73,7 +74,7 @@ fn open(session: Session&, options: loon::TerminalOptions = loon::TerminalOption
     }
     session.presentation = loon::Presentation { .. };
     session.pending.clear();
-    if !detail_write(bytes) {
+    if !detail_write(session, bytes) {
         close(session);
         return false;
     }
@@ -84,7 +85,7 @@ fn close(session: Session&) -> bool {
     if !session.active { return true; }
     var bytes: u8[>..] = [];
     loon::ansi_end(session.options.viewport, session.options.size, bytes);
-    let sent = detail_write(bytes);
+    let sent = detail_write(session, bytes);
     let restored = tcsetattr(0, 0, session.saved) == 0;
     if restored {
         session.active = false;
@@ -95,7 +96,7 @@ fn close(session: Session&) -> bool {
 }
 
 fn area(session: const Session&) -> loon::Rect {
-    return loon::viewport_area(session.options.viewport, session.options.size);
+    return loon_terminal::area(session);
 }
 
 fn set_size(session: Session&, size: loon::TerminalSize) -> bool {
@@ -107,7 +108,7 @@ fn set_size(session: Session&, size: loon::TerminalSize) -> bool {
 }
 
 fn probe_size(session: Session&, timeout_ms: i32 = 75) -> bool {
-    if !session.active || timeout_ms <= 0 || session.pending.len >= 4096 || !detail_write("\x1b[18t") { return false; }
+    if !session.active || timeout_ms <= 0 || session.pending.len >= 4096 || !detail_write(session, "\x1b[18t") { return false; }
     let limit = clock_ns() + min(timeout_ms, 1000) * 1000000;
     var received: u8[>..] = [];
     while received.len < 4096 {
@@ -126,6 +127,11 @@ fn probe_size(session: Session&, timeout_ms: i32 = 75) -> bool {
     return false;
 }
 
+fn refresh_size(session: Session&) -> bool {
+    let previous = session.options.size;
+    return probe_size(session) && session.options.size != previous;
+}
+
 fn input(session: Session&, out: u8[>..]&, timeout_ms: i32 = 100) -> loon::Input {
     out.clear();
     if !session.active { return loon::Input.Closed; }
@@ -138,31 +144,13 @@ fn input(session: Session&, out: u8[>..]&, timeout_ms: i32 = 100) -> loon::Input
 }
 
 fn show(session: Session&, display: loon::Frame&, frame: const loon::Frame&) -> bool {
-    if !session.active { return false; }
-    var bytes: u8[>..] = [];
-    if !loon::stage_frame(session.presentation, display, frame, session.options, bytes) { return false; }
-    if bytes.len == 0 { return true; }
-    if !detail_write(bytes) {
-        session.presentation.known = false;
-        return false;
-    }
-    loon::commit_frame(session.presentation, display, frame, session.options);
-    return true;
+    return loon_terminal::show(session, display, frame);
 }
 
 fn run<Use: fn(Session&) -> bool>(options: loon::TerminalOptions = loon::TerminalOptions { .. }) -> bool {
-    var session = Session { .. };
-    if !open(session, options) { return false; }
-    defer { if session.active { close(session); } }
-    let completed = Use(session);
-    let restored = close(session);
-    return completed && restored;
+    return loon_terminal::run<Session>(options, Use);
 }
 
 fn draw<Paint: fn(loon::Frame&)>(session: Session&, display: loon::Frame&, frame: loon::Frame&) -> bool {
-    if !session.active { return false; }
-    let view = area(session);
-    if !loon::begin(frame, view.width, view.height) { return false; }
-    Paint(frame);
-    return show(session, display, frame);
+    return loon_terminal::draw(session, display, frame, Paint);
 }

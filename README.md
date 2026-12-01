@@ -1,4 +1,4 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 9b99fcd7dd35df32262e4d5c9bb828546e3e05197e3950450a61d31ba3ddeb08 -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 7392cf06c16c4ffccc473e003aedd6161e6490e75d93805b55a29867c9baeae3 -->
 
 # Loon
 
@@ -60,7 +60,9 @@ The included coastlines use [Natural Earth public domain data](https://www.natur
 
 ## Open a terminal session
 
-On Linux and macOS, use `import loon.posix;` with your `import loon from …` declaration. On Windows, use `import loon.windows;`. Both modules offer `run` to open a session and restore the terminal after your drawing function returns. Use `draw` to render a frame at the current viewport size and `input` to read bytes with a timeout. The [POSIX](examples/terminal_posix.goose) and [Windows](examples/terminal_windows.goose) examples show the loop. Press `j` or `k` to move and `q` to quit.
+Import `loon.terminal` for the shared `loon_terminal` API. In your entry point, import `loon.posix` on Linux and macOS or `loon.windows` on Windows. Pass the corresponding session type to `loon_terminal::run<loon_posix::Session>(options, app)` or `loon_terminal::run<loon_windows::Session>(options, app)`. The same `fn app<Session>(session: Session&) -> bool` works with either type, and `run` restores terminal modes when it returns.
+
+Use `loon_terminal::draw` to render a frame at the current viewport size and `loon_terminal::input` to read bytes with a timeout. Call `loon_terminal::refresh_size` to check for a geometry change. The [POSIX](examples/terminal_posix.goose) and [Windows](examples/terminal_windows.goose) entry points run the [same selectable list](examples/support/terminal_app.goose). Press `j` or `k` to move and `q` to quit.
 
 ```sh
 # Linux or macOS
@@ -71,7 +73,7 @@ goose run examples/terminal_windows.goose
 
 The default viewport uses the alternate screen. Choose `loon::fixed_viewport(rect)` to draw into an existing rectangle or `loon::inline_viewport(height)` to reserve rows in the normal screen. Pass the viewport and a `ColorProfile` through `TerminalOptions`. Sessions require a terminal on standard input and output.
 
-Windows reads the visible console dimensions through the Win32 console API. On POSIX, `probe_size` uses an XTerm text-area-size report when the terminal answers. Use `TerminalOptions.size` to supply a fallback and `set_size` when your application obtains a new size elsewhere. The POSIX example accepts fallback dimensions after `--`, such as `goose run examples/terminal_posix.goose -- 100 30`.
+Windows reads the visible console dimensions through the Win32 console API. On POSIX, `refresh_size` waits up to 75 milliseconds for an XTerm text-area-size report. Use `TerminalOptions.size` to supply a fallback and `loon_posix::set_size` when your application obtains a new size elsewhere. The POSIX example accepts fallback dimensions after `--`, such as `goose run examples/terminal_posix.goose -- 100 30`.
 
 ## Inspect frames
 
