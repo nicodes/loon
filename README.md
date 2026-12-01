@@ -1,4 +1,4 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 9e5a16c29b668118677d80d8490a42bfda8e93b8e0103521ae651e6d6f25b3a0 -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 83817e4b1ba24c8ac9b2c2200e7de8a287db360cfc7aad1e780e80d12c3b8855 -->
 
 # Loon
 
@@ -80,7 +80,7 @@ Use `loon_terminal::insert_before(session, display, height)` with a drawing bloc
 
 ## Handle events and edit text
 
-Create an `EventDecoder` and pass it with a byte array to `loon_terminal::read_event`. The decoder assembles split UTF-8 and terminal sequences. A key event contains a key code, modifiers, and an action when the terminal supplies it. Paste events write their text into the byte array. Enable mouse, focus, bracketed paste, or extended key reporting through `TerminalOptions.input` as supported by the terminal. Pair `detect_color_profile()` with `TerminalOptions.profile` to select colors using the environment.
+Create an `EventDecoder` and pass it with a byte array to `loon_terminal::read_event`. Keep the decoder across calls so it can assemble split UTF-8 and terminal sequences across timeouts. Escape waits briefly for a possible sequence. A key event contains a key code, modifiers, and an action when the terminal supplies it. Paste events write their text into the byte array. Enable mouse, focus, bracketed paste, or extended key reporting through `TerminalOptions.input` as supported by the terminal. Pair `detect_color_profile()` with `TerminalOptions.profile` to select colors using the environment.
 
 `loon_terminal::run_loop` draws a model, dispatches events to an update callback, and redraws when requested. Use `post` to queue a message and `set_timer` to schedule one-shot or repeating ticks. `Editor` and `editor_handle` support single-line and multiline editing, masking, and whole-grapheme deletion. Compose interactive screens with `fuzzy_filter`, `tree`, `file_picker`, `scroll_view`, `paginator`, `key_help`, `spinner`, and `clock_display`.
 
@@ -99,7 +99,7 @@ goose run examples/terminal_search_windows.goose
 - `cell_at` gives the style and width at a coordinate. `glyph_at` gives the associated UTF-8 text. A width of zero marks the continuation of a wide glyph.
 - `diff` returns row-major changed coordinates in a caller-owned buffer. A size change sets `Damage.full`. Cursor changes are reported separately.
 - `present` computes the diff and updates a second `Frame` that acts as an in-memory display. `draw` runs a drawing function, presents the frame, and returns its damage.
-- `resize` preserves visible content within the new size. `blit` copies a rectangle from one frame to another. `scroll_up` moves old rows to a `Scrollback` value that tests can inspect or capture as text.
+- `resize` preserves visible content within the new size. `blit` copies a rectangle between frames or between overlapping regions of the same frame. `scroll_up` moves old rows to a `Scrollback` value that tests can inspect or capture as text.
 - `join_frames` composes styled frames horizontally or vertically. `ansi_snapshot` renders frame styles into a string. `ansi_text` and `ansi_hyperlink` append styled text and OSC 8 links to a standalone output buffer.
 - Run a terminal app with `loon_test::Session` to inject bytes, simulate window sizes, and assert frames, cursor positions, and scrollback without opening a terminal.
 

@@ -42,9 +42,18 @@ fn test_text() {
     loon::text(frame, frame.area, 0, 0, "\x1b\x9b\xE2\x82Z\r\n\xCC\x81");
     loon::snapshot(frame, output);
     assert(output == "���Z��  \n");
+    assert(loon::fill(frame, loon::Rect { 2147483647, 0, 1, 1 }, "界", style));
+    loon::snapshot(frame, output);
+    assert(output == "���Z��  \n");
     assert(!loon::begin(frame, -1, 2));
     assert(!loon::begin(frame, 4096, 4096));
     assert(frame.area == loon::Rect { 0, 0, 8, 1 });
+
+    assert(loon::begin(frame, 6, 1));
+    loon::text(frame, frame.area, 0, 0, "A界BC.", style);
+    loon::blit(frame, frame, loon::Rect { 0, 0, 5, 1 }, loon::Point { 1, 0 });
+    loon::snapshot(frame, output);
+    assert(output == "AA界BC\n");
 }
 
 fn test_damage() {

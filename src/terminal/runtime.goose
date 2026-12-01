@@ -94,7 +94,8 @@ fn run_loop<Session, Model, Update, Paint>(session: Session&, model: Model&, con
             redraw = false;
         }
         var event = pending_event(context, payload);
-        if event == Event.Idle && interval > 0 && clock_ns() >= poll_at {
+        if event == Event.Idle && interval > 0 && clock_ns() >= poll_at
+            && !decoder.pasting && decoder.consumed == decoder.bytes.len {
             if refresh_size(session) { event = Event.Resize { session.options.size }; }
             poll_at = clock_ns() + interval;
         }

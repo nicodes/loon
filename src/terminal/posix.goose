@@ -110,7 +110,7 @@ fn set_size(session: Session&, size: loon::TerminalSize) -> bool {
 }
 
 fn probe_size(session: Session&, timeout_ms: i32 = 75) -> bool {
-    if !session.active || timeout_ms <= 0 || session.pending.len >= 4096 || !detail_write(session, "\x1b[18t") { return false; }
+    if !session.active || timeout_ms <= 0 || session.pending.len != 0 || !detail_write(session, "\x1b[18t") { return false; }
     let limit = clock_ns() + min(timeout_ms, 1000) * 1000000;
     var received: u8[>..] = [];
     while received.len < 4096 {

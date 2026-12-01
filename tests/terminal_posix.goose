@@ -5,7 +5,7 @@ import std;
 
 fn child() {
     var session = loon_posix::Session { .. };
-    let initial = loon::TerminalOptions { size: loon::TerminalSize { 65, 12 }, .. };
+    let initial = loon::TerminalOptions { size: loon::TerminalSize { 65, 12 }, input: loon::InputModes { paste: true, .. }, .. };
     assert(loon_terminal::open(session, initial));
     defer { loon_terminal::close(session); }
     assert(!loon_posix::open(session, initial));
@@ -18,7 +18,8 @@ fn child() {
     loon::text(frame, frame.area, 0, 0, "READY界");
     assert(loon_terminal::show(session, display, frame));
     assert(loon_posix::show(session, display, frame));
-    assert(loon_terminal::input(session, keys, 500) == loon::Input.Data && keys[0] == 'j');
+    assert(loon_terminal::input(session, keys, 500) == loon::Input.Data);
+    assert(keys == "j\x1b[200~\x1b[8;10;20t\x1b[201~");
     assert(loon_posix::probe_size(session, 1000));
     assert(loon_posix::area(session) == loon::Rect { 0, 0, 44, 8 });
     assert(loon::begin(frame, 44, 8));
@@ -117,7 +118,7 @@ fn main() {
     var raw = loon_posix::TerminalAttributes { [0; 16] };
     assert(loon_posix::tcgetattr(slave, raw) == 0 && raw != before);
     assert(find(captured, "\x1b[?1049h") >= 0);
-    send(master, "j\x1b[8;6;");
+    send(master, "j\x1b[200~\x1b[8;10;20t\x1b[201~\x1b[8;6;");
     sleep_ms(15);
     send(master, "40t");
     assert(await_text(master, captured, "READY界"));

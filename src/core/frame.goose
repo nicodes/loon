@@ -191,6 +191,14 @@ fn style_area(frame: Frame&, area: Rect, patch: StylePatch) {
 
 // Copy whole glyphs only. Cells excluded by either edge of a wide glyph are blanked.
 fn blit(frame: Frame&, source: const Frame&, area: Rect, at: Point) {
+    if frame .== source {
+        var saved = Frame { .. };
+        detail_copy_frame(saved, source);
+        detail_blit(frame, saved, area, at);
+    } else { detail_blit(frame, source, area, at); }
+}
+
+fn detail_blit(frame: Frame&, source: const Frame&, area: Rect, at: Point) {
     let clip = intersect(source.area, area);
     for row in clip.height {
         let source_y = clip.y + row;
@@ -242,6 +250,7 @@ fn fill(frame: Frame&, area: Rect, value: const u8[:], style: Style = Style { ..
     let glyph = detail_grapheme(value, 0);
     if glyph.end != value.len || glyph.replace { return false; }
     let clip = intersect(frame.area, area);
+    if clip.width == 0 || clip.height == 0 { return true; }
     fill(frame, area, style);
     let width = glyph.width;
     let shift = ((clip.x as i64) - area.x) % width;

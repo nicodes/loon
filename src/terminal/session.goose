@@ -27,16 +27,37 @@ fn input<Session>(session: Session&, out: u8[>..]&, timeout_ms: i32 = 100) -> lo
     return session.input(out, timeout_ms);
 }
 
+// Let a terminal sequence finish even when the caller uses short timer waits.
+fn detail_escape_deadline(decoder: EventDecoder&, now: i64) -> i64 {
+    if decoder.pasting || decoder.consumed == decoder.bytes.len || decoder.bytes[decoder.consumed] != 27 {
+        decoder.escape_deadline = 0;
+    } else if decoder.escape_deadline == 0 {
+        decoder.escape_deadline = now + 50000000;
+    }
+    return decoder.escape_deadline;
+}
+
 fn read_event<Session>(session: Session&, decoder: EventDecoder&, text: u8[>..]&, timeout_ms: i32 = 100) -> Event {
     let deadline = clock_ns() + max(timeout_ms as i64, 0) * 1000000;
     var bytes: u8[>..] = [];
+    var read_once = false;
     loop {
         let event = next_event(decoder, text);
         if event != Event.Idle { return event; }
-        let wait = (max(0, deadline - clock_ns()) + 999999) / 1000000;
+        let now = clock_ns();
+        let escape_at = detail_escape_deadline(decoder, now);
+        if read_once && now >= deadline { return Event.Idle; }
+        let wake = if escape_at > 0 { min(deadline, escape_at) } else { deadline };
+        let wait = (max(0, wake - now) + 999999) / 1000000;
         match session.input(bytes, min(wait, 2147483647) as i32) {
-            Timeout => { return next_event(decoder, text, true); },
-            Closed => { return Event.Closed; },
+            Timeout => {
+                if escape_at > 0 && clock_ns() >= escape_at { return next_event(decoder, text, true); }
+                return Event.Idle;
+            },
+            Closed => {
+                let remaining = next_event(decoder, text, true);
+                return if remaining == Event.Idle { Event.Closed } else { remaining };
+            },
             Error => { return Event.Error; },
             Resized => { return Event.Resize { session.options.size }; },
             Data => {
@@ -45,9 +66,10 @@ fn read_event<Session>(session: Session&, decoder: EventDecoder&, text: u8[>..]&
                     decoder.consumed = 0;
                     decoder.pasting = false;
                     decoder.paste_scan = 0;
+                    decoder.escape_deadline = 0;
                     return Event.Error;
                 }
-                if clock_ns() >= deadline { return next_event(decoder, text, wait > 0); }
+                read_once = true;
             },
         }
     }

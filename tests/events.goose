@@ -1,4 +1,5 @@
 import loon from "..";
+import os;
 
 fn expect(actual: loon_terminal::Event, expected: loon_terminal::Event) { assert(actual == expected); }
 
@@ -75,10 +76,35 @@ fn simulation() {
     });
 }
 
+fn fragmented_session_input() {
+    var session = loon_test::Session { .. };
+    var parser = loon_terminal::EventDecoder { .. };
+    var text: u8[>..] = [];
+    assert(loon_terminal::open(session));
+    assert(loon_test::send(session, "\xC3"));
+    assert(loon_terminal::read_event(session, parser, text, 0) == loon_terminal::Event.Idle);
+    assert(loon_terminal::read_event(session, parser, text, 0) == loon_terminal::Event.Idle);
+    assert(loon_test::send(session, "\xA9"));
+    let accent = loon_terminal::Key { code: loon_terminal::KeyCode.Character, scalar: 0xe9, .. };
+    expect(loon_terminal::read_event(session, parser, text, 0), loon_terminal::Event.Key { accent });
+    assert(loon_test::send(session, "\x1b"));
+    assert(loon_terminal::read_event(session, parser, text, 0) == loon_terminal::Event.Idle);
+    assert(loon_test::send(session, "[B"));
+    let down = loon_terminal::Key { loon_terminal::KeyCode.Down, .. };
+    expect(loon_terminal::read_event(session, parser, text, 0), loon_terminal::Event.Key { down });
+    assert(loon_test::send(session, "\x1b"));
+    assert(loon_terminal::read_event(session, parser, text, 0) == loon_terminal::Event.Idle);
+    parser.escape_deadline = clock_ns();
+    let escape = loon_terminal::Key { loon_terminal::KeyCode.Escape, .. };
+    expect(loon_terminal::read_event(session, parser, text, 0), loon_terminal::Event.Key { escape });
+    assert(loon_terminal::close(session));
+}
+
 fn main() {
     keys();
     reports();
     simulation();
+    fragmented_session_input();
     runtime();
     print("Terminal event and headless session checks passed");
 }

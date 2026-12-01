@@ -29,10 +29,11 @@ struct Mouse {
 enum Event { Idle, Closed, Error, Key { key: Key }, Mouse { mouse: Mouse }, Focus { focused: bool }, Paste, Resize { size: loon::TerminalSize }, Tick { id: i32 }, Message { id: i32 }, Unknown }
 
 root struct EventDecoder {
-    bytes:      u8[>..] = [],
-    consumed:   i64     = 0,
-    pasting:    bool    = false,
-    paste_scan: i64     = 0,
+    bytes:           u8[>..] = [],
+    consumed:        i64     = 0,
+    pasting:         bool    = false,
+    paste_scan:      i64     = 0,
+    escape_deadline: i64     = 0,
 }
 
 const MAX_EVENT_BYTES = 1048576;
@@ -177,21 +178,22 @@ fn next_event(decoder: EventDecoder&, text: u8[>..]&, flush: bool = false) -> Ev
         let bytes = decoder.bytes[decoder.consumed..];
         if bytes.len == 0 { return Event.Idle; }
         if decoder.pasting {
-            let marker = find(bytes[decoder.paste_scan..], "\x1b[201~");
+            let marker = find(bytes[decoder.paste_scan..], loon::PASTE_END);
             if marker < 0 {
-                decoder.paste_scan = max(0, bytes.len - 5);
+                decoder.paste_scan = max(0, bytes.len - loon::PASTE_END.len + 1);
                 return Event.Idle;
             }
             let end = decoder.paste_scan + marker;
             text.append(bytes[..end]);
-            decoder.consumed += end + 6;
+            decoder.consumed += end + loon::PASTE_END.len;
             decoder.pasting = false;
             decoder.paste_scan = 0;
             return Event.Paste;
         }
-        if bytes.len >= 6 && bytes[..6] == "\x1b[200~" {
-            decoder.consumed += 6;
+        if bytes.len >= loon::PASTE_BEGIN.len && bytes[..loon::PASTE_BEGIN.len] == loon::PASTE_BEGIN {
+            decoder.consumed += loon::PASTE_BEGIN.len;
             decoder.pasting = true;
+            decoder.escape_deadline = 0;
             continue;
         }
         var event = Event.Idle;
@@ -200,6 +202,7 @@ fn next_event(decoder: EventDecoder&, text: u8[>..]&, flush: bool = false) -> Ev
         else { event, used = detail_character(bytes, 0, false, flush); }
         if event == Event.Unknown { text.append(bytes[..used]); }
         decoder.consumed += used;
+        if used > 0 { decoder.escape_deadline = 0; }
         return event;
     }
 }

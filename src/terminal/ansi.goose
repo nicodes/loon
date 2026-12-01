@@ -402,6 +402,9 @@ struct SizeReport {
     end:   i64          = 0,
 }
 
+const PASTE_BEGIN = "\x1b[200~";
+const PASTE_END = "\x1b[201~";
+
 fn detail_read_number(data: const u8[:], at: i64&) -> i32 {
     let start = at;
     var value: i32 = 0;
@@ -416,7 +419,15 @@ fn detail_read_number(data: const u8[:], at: i64&) -> i32 {
 
 // XTerm's text-area-size response is CSI 8 ; rows ; columns t.
 fn size_report(data: const u8[:]) -> SizeReport {
+    var pasting = false;
     for start in data.len {
+        if data[start] != 27 { continue; }
+        if start + PASTE_BEGIN.len <= data.len {
+            let marker = data[start..start + PASTE_BEGIN.len];
+            if marker == PASTE_BEGIN { pasting = true; continue; }
+            if marker == PASTE_END { pasting = false; continue; }
+        }
+        if pasting { continue; }
         if start + 4 >= data.len || data[start..start + 4] != "\x1b[8;" { continue; }
         var at = start + 4;
         let height = detail_read_number(data, at);
