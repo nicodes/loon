@@ -1,8 +1,8 @@
 import loon from "..";
-import loon.examples.support.chooser;
-import loon.examples.support.incident_search;
-import loon.examples.support.operations_dashboard;
-import loon.examples.support.theme;
+import loon.examples.incident_search;
+import loon.examples.operations_dashboard;
+import loon.examples.shared.theme;
+import loon.examples.widget_tour;
 import std;
 
 fn key(code: loon_terminal::KeyCode, scalar: i64 = 0) -> loon_terminal::Event {
@@ -68,51 +68,37 @@ fn search_updates() {
     assert(!model.detail && incident_search::update(model, context, key(loon_terminal::KeyCode.Escape), "") == loon_terminal::LoopAction.Quit);
 }
 
-fn chooser_and_widget_tour() {
-    var query = loon::Editor { .. };
-    var model = example_chooser::Model { search: incident_search::Model { query: query, .. }, .. };
+fn widget_tour_updates() {
+    var model = widget_tour::Model { .. };
     var context = loon_terminal::EventLoop { .. };
     var frame = loon::Frame { .. };
     var snapshot: u8[>..] = [];
     assert(loon::begin(frame, 88, 22));
-    example_chooser::paint(model, frame);
-    loon::snapshot(frame, snapshot);
-    assert(find(snapshot, "Choose an example") >= 0 && find(snapshot, "Widget tour") >= 0);
-
-    let down = key(loon_terminal::KeyCode.Down);
-    assert(example_chooser::update(model, context, down, "") == loon_terminal::LoopAction.Draw);
-    assert(example_chooser::update(model, context, down, "") == loon_terminal::LoopAction.Draw);
-    assert(example_chooser::update(model, context, key(loon_terminal::KeyCode.Enter), "") == loon_terminal::LoopAction.Draw);
-    assert(model.example == example_chooser::Example.Widgets);
-    assert(example_chooser::update(model, context, key(loon_terminal::KeyCode.Left), "") == loon_terminal::LoopAction.Draw);
-    example_chooser::paint(model, frame);
+    assert(widget_tour::update(model, context, key(loon_terminal::KeyCode.Left), "") == loon_terminal::LoopAction.Draw);
+    widget_tour::paint(model, frame);
     loon::snapshot(frame, snapshot);
     assert(find(snapshot, "Environments") >= 0 && find(snapshot, "API gateway") < 0);
 
     let tab = key(loon_terminal::KeyCode.Tab);
-    assert(example_chooser::update(model, context, tab, "") == loon_terminal::LoopAction.Draw);
-    assert(example_chooser::update(model, context, key(loon_terminal::KeyCode.Right), "") == loon_terminal::LoopAction.Draw);
-    example_chooser::paint(model, frame);
+    assert(widget_tour::update(model, context, tab, "") == loon_terminal::LoopAction.Draw);
+    assert(widget_tour::update(model, context, key(loon_terminal::KeyCode.Right), "") == loon_terminal::LoopAction.Draw);
+    widget_tour::paint(model, frame);
     loon::snapshot(frame, snapshot);
     assert(find(snapshot, "January 2027") >= 0 && find(snapshot, "No changes are scheduled") >= 0);
 
-    assert(example_chooser::update(model, context, tab, "") == loon_terminal::LoopAction.Draw);
-    assert(example_chooser::update(model, context, key(loon_terminal::KeyCode.Enter), "") == loon_terminal::LoopAction.Draw);
-    assert(example_chooser::update(model, context, key(loon_terminal::KeyCode.Character, ' '), "") == loon_terminal::LoopAction.Draw);
-    example_chooser::paint(model, frame);
+    assert(widget_tour::update(model, context, tab, "") == loon_terminal::LoopAction.Draw);
+    assert(widget_tour::update(model, context, key(loon_terminal::KeyCode.Enter), "") == loon_terminal::LoopAction.Draw);
+    assert(widget_tour::update(model, context, key(loon_terminal::KeyCode.Character, ' '), "") == loon_terminal::LoopAction.Draw);
+    widget_tour::paint(model, frame);
     loon::snapshot(frame, snapshot);
-    assert(!model.widgets.show_routes && find(snapshot, "Probe map · low detail") >= 0);
+    assert(!model.show_routes && find(snapshot, "Probe map · low detail") >= 0);
 
-    let back: loon_terminal::Event = loon_terminal::Event.Key {
-        loon_terminal::Key { code: loon_terminal::KeyCode.Function, number: 1, .. },
-    };
-    assert(example_chooser::update(model, context, back, "") == loon_terminal::LoopAction.Draw);
-    assert(model.example == example_chooser::Example.Menu && model.choice.selected == 2);
+    assert(widget_tour::update(model, context, key(loon_terminal::KeyCode.Character, 'q'), "") == loon_terminal::LoopAction.Quit);
 }
 
 fn main() {
     dashboard_updates();
     search_updates();
-    chooser_and_widget_tour();
+    widget_tour_updates();
     print("Reactive terminal example checks passed");
 }

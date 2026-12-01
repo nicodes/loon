@@ -34,10 +34,14 @@ done
 for example in examples/*.goose; do
   goose run "$example"
 done
-for launcher in examples/terminal/*.goose; do
+goose run examples/widget_tour.goose -- calendar
+goose run examples/widget_tour.goose -- map
+for launcher in tools/examples/{posix,windows}.goose; do
   goose check "$launcher"
 done
-mise run example -- --help
+for example in dashboard search widgets; do
+  mise run "$example" -- --help
+done
 
 if [[ "$platform" == linux ]]; then
   staging=$(mktemp -d)
@@ -55,7 +59,17 @@ fi
 description = "Run the same formatting and test checks as CI"
 run = [{ task = "lint" }, { task = "test" }]
 
-[tasks.example]
-description = "Open the Loon example chooser or launch an example by name"
-run = "goose run examples/terminal/posix.goose --"
-run_windows = "goose run examples/terminal/windows.goose --"
+[tasks.dashboard]
+description = "Open the operations dashboard example"
+run = "goose run tools/examples/posix.goose -- dashboard"
+run_windows = "goose run tools/examples/windows.goose -- dashboard"
+
+[tasks.search]
+description = "Open the incident search example"
+run = "goose run tools/examples/posix.goose -- search"
+run_windows = "goose run tools/examples/windows.goose -- search"
+
+[tasks.widgets]
+description = "Open the widget tour example"
+run = "goose run tools/examples/posix.goose -- widgets"
+run_windows = "goose run tools/examples/windows.goose -- widgets"

@@ -54,8 +54,10 @@ fn bar(frame: loon::Frame&, area: loon::Rect, left: const u8[:], right: const u8
 
 fn print_preview(frame: const loon::Frame&) {
     let values = args();
+    var ansi = false;
+    for value in values[1..] { if value == "--ansi" { ansi = true; break; } }
     var output: u8[>..] = [];
-    if values.len == 2 && values[1] == "--ansi" { loon::ansi_snapshot(frame, output, loon::detect_color_profile()); }
+    if ansi { loon::ansi_snapshot(frame, output, loon::detect_color_profile()); }
     else { loon::snapshot(frame, output); }
     write_stdout(output);
 }
