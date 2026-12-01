@@ -107,5 +107,28 @@ fn main() {
     navigation();
     controls();
     files();
+    composition();
     print("Interactive widget checks passed");
+}
+
+fn composition() {
+    var left = loon::Frame { .. };
+    var right = loon::Frame { .. };
+    var joined = loon::Frame { .. };
+    var expected = loon::Frame { .. };
+    assert(loon::begin(left, 2, 1) && loon::begin(right, 1, 2));
+    let styled = loon::Style { bold: true, .. };
+    loon::text(left, left.area, 0, 0, "界", styled);
+    loon::text(right, right.area, 0, 0, "A");
+    loon::text(right, right.area, 0, 1, "B");
+    assert(loon::join_frames(joined, left, right, loon::Axis.Horizontal, 1, loon::Align.Right));
+    assert(loon::begin(expected, 4, 2));
+    loon::text(expected, expected.area, 3, 0, "A");
+    loon::text(expected, expected.area, 0, 1, "界", styled);
+    loon::text(expected, expected.area, 3, 1, "B");
+    loon_test::assert_frame(joined, expected);
+    assert(loon::scroll_region(joined, 0, 2, 1));
+    loon_test::assert_frame_lines(joined, ["界 B", "    "]);
+    assert(loon::scroll_region(joined, 0, 2, -1));
+    loon_test::assert_frame_lines(joined, ["    ", "界 B"]);
 }

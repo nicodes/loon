@@ -1,4 +1,4 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 0ea7e3e58ec22c639d38ea3796f70d0222e99bd1be2309dd0794e382b8bf245b -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: e1769f314c9942bf729a37af252728c21805cddca9ab3edc100e6ac8e0e1c400 -->
 
 # Loon
 
@@ -52,7 +52,7 @@ fn main() {
 | Style and write text | `Style`, `StylePatch`, `parse_color`, `palette_color`, `text`, `paragraph`, `Span`, `Line`, and `masked_text`. Paragraphs support alignment, wrapping, and scroll offsets. |
 | Draw panels and overlays | `draw_block`, `panel`, `draw_border`, `shadow`, `fill`, `clear`, and `style_area`. Blocks support padding, border sides, top and bottom titles, and merged line borders. Custom border glyphs occupy one cell. |
 | Organize content | `list`, `table`, `tabs`, `calendar`, and `scrollbar`. Keep selection and scroll state in application code. |
-| Show data | `gauge`, `line_gauge`, `sparkline`, `bar_chart`, and `chart`. Charts support line, scatter, bar, and area datasets with axes, ticks, and legends. |
+| Show data | `gauge`, `line_gauge`, `sparkline`, `bar_chart`, and `chart`. Gauges accept gradient stops. Charts support line, scatter, bar, and area datasets with axes, ticks, and configurable legend limits. |
 | Draw shapes and maps | `Canvas` supports dots, blocks, bars, half blocks, and braille. Add points, lines, rectangles, circles, coastline maps, and labels. Use `canvas_layer` to render and clear a layer before drawing the next one. |
 
 `text` draws one row. It clips whole grapheme clusters, treats East Asian ambiguous characters as one cell, and replaces controls and malformed UTF-8. `text_width` uses the same width rules. Unicode segmentation data is pinned to 17.0.0. Emoji widths can vary across terminal emulators.
@@ -100,7 +100,7 @@ goose run examples/terminal_search_windows.goose
 - `diff` returns row-major changed coordinates in a caller-owned buffer. A size change sets `Damage.full`. Cursor changes are reported separately.
 - `present` computes the diff and updates a second `Frame` that acts as an in-memory display. `draw` runs a drawing function, presents the frame, and returns its damage.
 - `resize` preserves visible content within the new size. `blit` copies a rectangle from one frame to another. `scroll_up` moves old rows to a `Scrollback` value that tests can inspect or capture as text.
-- `ansi_snapshot` renders frame styles into a string. `ansi_text` and `ansi_hyperlink` append styled text and OSC 8 links to a standalone output buffer.
+- `join_frames` composes styled frames horizontally or vertically. `ansi_snapshot` renders frame styles into a string. `ansi_text` and `ansi_hyperlink` append styled text and OSC 8 links to a standalone output buffer.
 - Run a terminal app with `loon_test::Session` to inject bytes, simulate window sizes, and assert frames, cursor positions, and scrollback without opening a terminal.
 
 Run the checks from the repository root.

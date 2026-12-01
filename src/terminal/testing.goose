@@ -96,6 +96,12 @@ fn assert_frame_lines(frame: const loon::Frame&, expected: const u8[:][:]) {
     assert(detail_match_lines(actual, expected));
 }
 
+fn assert_frame(frame: const loon::Frame&, expected: const loon::Frame&) {
+    var changed: loon::Point[>..] = [];
+    let damage = loon::diff(expected, frame, changed);
+    assert(!damage.full && !damage.cursor_changed && changed.len == 0);
+}
+
 fn assert_scrollback_lines(history: const loon::Scrollback&, expected: const u8[:][:]) {
     var actual: u8[>..] = [];
     loon::snapshot_scrollback(history, actual);

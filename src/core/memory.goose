@@ -3,6 +3,7 @@ namespace loon;
 import std;
 import .frame;
 import .layout;
+import .paragraph;
 
 struct HistoryRow { index: i64, width: i32 }
 
@@ -83,4 +84,26 @@ fn snapshot(frame: const Frame&, area: Rect, out: u8[>..]&) {
     assert(begin(region, clip.width, clip.height));
     blit(region, frame, clip, Point { 0, 0 });
     snapshot(region, out);
+}
+
+fn join_frames(out: Frame&, first: const Frame&, second: const Frame&, axis: Axis,
+               gap: i32 = 0, alignment: Align = Align.Left) -> bool {
+    let horizontal = axis == Axis.Horizontal;
+    let padding = max(0, gap);
+    let width = if horizontal { (first.area.width as i64) + padding + second.area.width }
+                else { max(first.area.width, second.area.width) };
+    let height = if horizontal { max(first.area.height, second.area.height) }
+                 else { (first.area.height as i64) + padding + second.area.height };
+    if width > MAX_FRAME_DIMENSION || height > MAX_FRAME_DIMENSION { return false; }
+    var joined = Frame { .. };
+    if !begin(joined, width as i32, height as i32) { return false; }
+    let first_at = if horizontal { Point { 0, detail_aligned(alignment, height, first.area.height) as i32 } }
+                   else { Point { detail_aligned(alignment, width, first.area.width) as i32, 0 } };
+    let second_at = if horizontal {
+        Point { first.area.width + padding, detail_aligned(alignment, height, second.area.height) as i32 }
+    } else { Point { detail_aligned(alignment, width, second.area.width) as i32, first.area.height + padding } };
+    blit(joined, first, first.area, first_at);
+    blit(joined, second, second.area, second_at);
+    detail_copy_frame(out, joined);
+    return true;
 }
