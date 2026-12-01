@@ -108,7 +108,7 @@ fn outline(frame: loon::Frame&, area: loon::Rect, model: const Model&) {
 
 fn paint(model: const Model&, frame: loon::Frame&) {
     loon::fill(frame, frame.area, example_ui::style(example_ui::TEXT, example_ui::BACKGROUND));
-    example_ui::bar(frame, example_ui::row(frame.area, 0), "Widget tour", "F1 demos", example_ui::CYAN);
+    example_ui::bar(frame, example_ui::row(frame.area, 0), "Widget tour", "F1 examples", example_ui::CYAN);
     if frame.area.height < 4 { return; }
     loon::tabs(frame, example_ui::row(frame.area, 1), ["Tree", "Calendar", "Map"], model.page, loon::Tabs {
         style:     example_ui::style(example_ui::MUTED, example_ui::BACKGROUND),

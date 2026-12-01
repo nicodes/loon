@@ -1,4 +1,4 @@
-namespace terminal_demos;
+namespace example_chooser;
 
 import .incident_search;
 import .operations_dashboard;
@@ -7,25 +7,25 @@ import .widget_tour;
 import os;
 import std;
 
-enum Demo { Menu, Dashboard, Search, Widgets, Invalid }
+enum Example { Menu, Dashboard, Search, Widgets, Invalid }
 
-const DEMOS: Demo[3] = [Demo.Dashboard, Demo.Search, Demo.Widgets];
-const USAGE = "Usage: mise run demo [dashboard|search|widgets] [width height]\n";
+const EXAMPLES: Example[3] = [Example.Dashboard, Example.Search, Example.Widgets];
+const USAGE = "Usage: mise run example [dashboard|search|widgets] [width height]\n";
 
 struct Model {
-    demo:      Demo                        = Demo.Menu,
+    example:   Example                     = Example.Menu,
     choice:    loon::ListState             = loon::ListState { selected: 0, .. },
     dashboard: operations_dashboard::Model = operations_dashboard::Model { .. },
     search:    incident_search::Model,
     widgets:   widget_tour::Model = widget_tour::Model { .. },
 }
 
-fn choose(name: const u8[:]) -> Demo {
-    if name == "" { return Demo.Menu; }
-    if name == "dashboard" { return Demo.Dashboard; }
-    if name == "search" { return Demo.Search; }
-    if name == "widgets" || name == "list" { return Demo.Widgets; }
-    return Demo.Invalid;
+fn choose(name: const u8[:]) -> Example {
+    if name == "" { return Example.Menu; }
+    if name == "dashboard" { return Example.Dashboard; }
+    if name == "search" { return Example.Search; }
+    if name == "widgets" || name == "list" { return Example.Widgets; }
+    return Example.Invalid;
 }
 
 fn menu_update(model: Model&, event: loon_terminal::Event) -> loon_terminal::LoopAction {
@@ -37,16 +37,16 @@ fn menu_update(model: Model&, event: loon_terminal::Event) -> loon_terminal::Loo
                 return loon_terminal::LoopAction.Quit;
             }
             match key.code {
-                Up => { loon::list_move(model.choice, DEMOS.len, -1); },
-                Down => { loon::list_move(model.choice, DEMOS.len, 1); },
-                Enter => { model.demo = DEMOS[model.choice.selected]; },
+                Up => { loon::list_move(model.choice, EXAMPLES.len, -1); },
+                Down => { loon::list_move(model.choice, EXAMPLES.len, 1); },
+                Enter => { model.example = EXAMPLES[model.choice.selected]; },
                 _ => { return loon_terminal::LoopAction.Wait; },
             }
         },
         Mouse value => {
             match value.mouse.button {
-                WheelUp => { loon::list_move(model.choice, DEMOS.len, -1); },
-                WheelDown => { loon::list_move(model.choice, DEMOS.len, 1); },
+                WheelUp => { loon::list_move(model.choice, EXAMPLES.len, -1); },
+                WheelDown => { loon::list_move(model.choice, EXAMPLES.len, 1); },
                 _ => { return loon_terminal::LoopAction.Wait; },
             }
         },
@@ -60,15 +60,15 @@ fn update(model: Model&, context: loon_terminal::EventLoop&, event: loon_termina
     match event {
         Key value => {
             let key = value.key;
-            if model.demo != Demo.Menu && key.code == loon_terminal::KeyCode.Function && key.number == 1
+            if model.example != Example.Menu && key.code == loon_terminal::KeyCode.Function && key.number == 1
                 && key.action != loon_terminal::KeyAction.Release {
-                model.demo = Demo.Menu;
+                model.example = Example.Menu;
                 return loon_terminal::LoopAction.Draw;
             }
         },
         _ => {},
     }
-    match model.demo {
+    match model.example {
         Menu => { return menu_update(model, event); },
         Dashboard => { return operations_dashboard::update(model.dashboard, context, event, payload); },
         Search => { return incident_search::update(model.search, context, event, payload); },
@@ -79,7 +79,7 @@ fn update(model: Model&, context: loon_terminal::EventLoop&, event: loon_termina
 
 fn menu_paint(model: const Model&, frame: loon::Frame&) {
     loon::fill(frame, frame.area, example_ui::style(example_ui::TEXT, example_ui::BACKGROUND));
-    example_ui::bar(frame, example_ui::row(frame.area, 0), "Loon demos", "Goose TUI toolkit", example_ui::CYAN);
+    example_ui::bar(frame, example_ui::row(frame.area, 0), "Loon examples", "Goose TUI toolkit", example_ui::CYAN);
     if frame.area.height < 4 { return; }
     example_ui::bar(frame, example_ui::row(frame.area, frame.area.height - 1), "↑/↓ select  ·  Enter open  ·  Esc quit", "", example_ui::MUTED);
     let body = loon::inner(frame.area, loon::Insets { top: 1, bottom: 1, .. });
@@ -92,7 +92,7 @@ fn menu_paint(model: const Model&, frame: loon::Frame&) {
         list_area = panes[0];
         info_area = panes[1];
     }
-    let list = example_ui::box(frame, list_area, "Choose a demo");
+    let list = example_ui::box(frame, list_area, "Choose an example");
     let choices = [loon::ListItem { "Operations dashboard\nService health and traffic", .. },
                    loon::ListItem { "Incident search\nFilter and review alerts", .. },
                    loon::ListItem { "Widget tour\nTree, calendar, and canvas", .. }];
@@ -113,7 +113,7 @@ fn menu_paint(model: const Model&, frame: loon::Frame&) {
 }
 
 fn paint(model: const Model&, frame: loon::Frame&) {
-    match model.demo {
+    match model.example {
         Menu => { menu_paint(model, frame); },
         Dashboard => { operations_dashboard::paint(model.dashboard, frame); },
         Search => { incident_search::paint(model.search, frame); },
@@ -122,12 +122,12 @@ fn paint(model: const Model&, frame: loon::Frame&) {
     }
 }
 
-fn app<Session>(session: Session&, demo: Demo) -> bool {
+fn app<Session>(session: Session&, example: Example) -> bool {
     loon_terminal::refresh_size(session);
     var context = loon_terminal::EventLoop { .. };
     if !loon_terminal::set_timer(context, operations_dashboard::REFRESH_TIMER, 800, true) { return false; }
     var query = loon::Editor { .. };
-    var model = Model { demo: demo, search: incident_search::Model { query: query, .. }, .. };
+    var model = Model { example: example, search: incident_search::Model { query: query, .. }, .. };
     return loon_terminal::run_loop(session, model, context, update, paint);
 }
 
@@ -138,8 +138,8 @@ fn run<Session>(profile: loon::ColorProfile) {
         return;
     }
     let name = if values.len == 1 { "" } else { values[1] };
-    let demo = choose(name);
-    if demo == Demo.Invalid || (values.len != 1 && values.len != 2 && values.len != 4) {
+    let example = choose(name);
+    if example == Example.Invalid || (values.len != 1 && values.len != 2 && values.len != 4) {
         write_stderr(USAGE);
         exit(2);
     }
@@ -155,7 +155,7 @@ fn run<Session>(profile: loon::ColorProfile) {
         }
         options.size = loon::TerminalSize { width as i32, height as i32 };
     }
-    let completed = loon_terminal::run<Session>(options) { session => app(session, demo) };
+    let completed = loon_terminal::run<Session>(options) { session => app(session, example) };
     if !completed {
         write_stderr("Loon could not complete its terminal session.\n");
         exit(1);

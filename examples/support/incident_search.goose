@@ -136,10 +136,10 @@ fn paint(model: const Model&, frame: loon::Frame&) {
     let incident = if results.len == 0 { -1 } else { results[selected].index };
     let count = str(results.len, if results.len == 1 { " result" } else { " results" });
     example_ui::bar(frame, header, "Incident search", count, example_ui::CYAN);
-    let hints = if model.detail { "↑/↓ select  ·  Esc back  ·  F1 demos" } else { "Type to filter  ·  ↑/↓ select  ·  Enter details  ·  F1 demos  ·  Esc quit" };
-    let compact = if model.detail { "Esc back  ·  F1 demos" } else { "↑/↓  Enter  F1  Esc" };
-    example_ui::bar(frame, example_ui::row(frame.area, frame.area.height - 1), if frame.area.width >= 75 { hints } else { compact }, "",
-                    example_ui::MUTED);
+    let hints = if model.detail { "↑/↓ select  ·  Esc back  ·  F1 examples" } else { "Type to filter  ·  ↑/↓ select  ·  Enter details  ·  F1 examples  ·  Esc quit" };
+    let compact = if model.detail { "Esc back  ·  F1 examples" } else { "↑/↓  Enter  F1  Esc" };
+    let controls = if loon::text_width(hints) + 2 <= frame.area.width { hints } else { compact };
+    example_ui::bar(frame, example_ui::row(frame.area, frame.area.height - 1), controls, "", example_ui::MUTED);
     let body = loon::inner(frame.area, loon::Insets { top: 1, bottom: 1, .. });
     if model.detail { detail(frame, body, incident); return; }
     let filter_height: i32 = if body.height >= 6 { 3 } else { 1 };

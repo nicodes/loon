@@ -1,7 +1,7 @@
 import loon from "../..";
 import loon.terminal.windows;
-import loon.examples.support.demos;
+import loon.examples.support.chooser;
 
 fn main() {
-    terminal_demos::run<loon_windows::Session>(loon::ColorProfile.TrueColor);
+    example_chooser::run<loon_windows::Session>(loon::ColorProfile.TrueColor);
 }

@@ -1,4 +1,4 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 55178f849507cf8c63986ed0ddf91e96fcae322855dd7d3d6f0eca5c4804046d -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 2cc5d58c24a5933cb42434c9a4ae5c3ce1b8428fc3f03b8e469ad5547b38c536 -->
 
 # Loon
 
@@ -22,15 +22,15 @@ goose run examples/operations_dashboard.goose
 | [Widget tour](examples/list.goose) | An expandable environment tree and a detail pane |
 | [Incident search](examples/incident_search.goose) | Severity colors, fuzzy-filtered results, and an incident detail pane |
 
-Pass `-- --ansi` to a preview to include colors. After [installing the locked toolchain](#run-checks), use `mise run demo` on Linux, macOS, or Windows to open the chooser. Use the arrow keys or mouse wheel to select a demo, Enter to open it, and F1 to return. You can also launch a demo directly.
+Pass `-- --ansi` to a preview to include colors. After [installing the locked toolchain](#run-checks), use `mise run example` on Linux, macOS, or Windows to open the chooser. Use the arrow keys or mouse wheel to select an example, Enter to open it, and F1 to return. You can also launch an example directly.
 
-| Live demo | Command | Controls |
+| Live example | Command | Controls |
 | --- | --- | --- |
-| Operations dashboard | `mise run demo dashboard` | Left and Right switch views. Up, Down, or the mouse wheel select a service. Space pauses or resumes the metrics. `q` quits. |
-| Incident search | `mise run demo search` | Type or paste to filter. Up, Down, or the mouse wheel select a result. Enter opens details. Escape goes back or quits. |
-| Widget tour | `mise run demo widgets` | Tab switches among the tree, release calendar, and probe map. The footer shows the controls for each panel. `q` quits. |
+| Operations dashboard | `mise run example dashboard` | Left and Right switch views. Up, Down, or the mouse wheel select a service. Space pauses or resumes the metrics. `q` quits. |
+| Incident search | `mise run example search` | Type or paste to filter. Up, Down, or the mouse wheel select a result. Enter opens details. Escape goes back or quits. |
+| Widget tour | `mise run example widgets` | Tab switches among the tree, release calendar, and probe map. The footer shows the controls for each panel. `q` quits. |
 
-All three demos share a theme, use sample data, and adapt to terminal size. The dashboard updates on a timer, incident search redraws as you filter, and the widget tour responds to changes in the tree, month, and map layers. The chooser and demos use `loon_terminal::run_loop`.
+All three examples share a theme, use sample data, and adapt to terminal size. The dashboard updates on a timer, incident search redraws as you filter, and the widget tour responds to changes in the tree, month, and map layers. The chooser and examples use `loon_terminal::run_loop`.
 
 ## Use Loon in an application
 
@@ -73,11 +73,11 @@ The included coastlines use [Natural Earth public domain data](https://www.natur
 
 The Loon package import includes the shared `loon_terminal` API. For a live session, also import `loon.terminal.posix` on Linux and macOS or `loon.terminal.windows` on Windows. Pass the corresponding session type to `loon_terminal::run<loon_posix::Session>(options, app)` or `loon_terminal::run<loon_windows::Session>(options, app)`. The same `fn app<Session>(session: Session&) -> bool` works with either type, and `run` restores terminal modes when it returns.
 
-Use `loon_terminal::draw` to render a frame at the current viewport size and `loon_terminal::input` to read bytes with a timeout. Call `loon_terminal::refresh_size` to check for a geometry change. The demos share a single app loop and choose the backend through a [POSIX](examples/terminal/posix.goose) or [Windows](examples/terminal/windows.goose) entry point.
+Use `loon_terminal::draw` to render a frame at the current viewport size and `loon_terminal::input` to read bytes with a timeout. Call `loon_terminal::refresh_size` to check for a geometry change. The examples share a single app loop and choose the backend through a [POSIX](examples/terminal/posix.goose) or [Windows](examples/terminal/windows.goose) entry point.
 
 The default viewport uses the alternate screen. Choose `loon::fixed_viewport(rect)` to draw into an existing rectangle or `loon::inline_viewport(height)` to reserve rows in the normal screen. Pass the viewport and a `ColorProfile` through `TerminalOptions`. Sessions require a terminal on standard input and output.
 
-Windows reads the visible console dimensions through the Win32 console API. On POSIX, `refresh_size` waits up to 75 milliseconds for an XTerm text-area-size report. Use `TerminalOptions.size` to supply a fallback and `loon_posix::set_size` when your application obtains a new size elsewhere. To supply fallback dimensions for a demo, run `mise run demo dashboard 100 30`.
+Windows reads the visible console dimensions through the Win32 console API. On POSIX, `refresh_size` waits up to 75 milliseconds for an XTerm text-area-size report. Use `TerminalOptions.size` to supply a fallback and `loon_posix::set_size` when your application obtains a new size elsewhere. To supply fallback dimensions for an example, run `mise run example dashboard 100 30`.
 
 Use `loon_terminal::insert_before(session, display, height)` with a drawing block to print styled rows above an inline UI and repaint its last frame. `loon_terminal::scroll_region` scrolls a half-open range of rows in a fullscreen session, with positive counts scrolling up. Use `try_draw` when your draw callback can fail before presentation.
 

@@ -144,8 +144,8 @@ fn paint(model: const Model&, frame: loon::Frame&) {
         divider:   "  ", ..
     });
     let playback = if model.paused { "resume" } else { "pause" };
-    let controls: u8[>..] = if frame.area.width >= 66 { str("←/→ view  ·  ↑/↓ service  ·  Space ", playback, "  ·  F1 demos  ·  q quit") }
-                           else { "←/→  ↑/↓  Space  F1  q" };
+    let full_controls = str("←/→ view  ·  ↑/↓ service  ·  Space ", playback, "  ·  F1 examples  ·  q quit");
+    let controls = if loon::text_width(full_controls) + 2 <= frame.area.width { full_controls[..] } else { "←/→  ↑/↓  Space  F1  q" };
     example_ui::bar(frame, example_ui::row(frame.area, frame.area.height - 1), controls, "Simulated data", example_ui::MUTED);
     let body = loon::inner(frame.area, loon::Insets { top: 2, bottom: 1, .. });
     var columns: loon::Rect[>..] = [];
