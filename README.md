@@ -1,4 +1,4 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 0a32305abb6d9e7d6b9875c8d47c9d2b28431e601e6591858ecf84bc88ef3d7f -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 9e5a16c29b668118677d80d8490a42bfda8e93b8e0103521ae651e6d6f25b3a0 -->
 
 # Loon
 
@@ -61,7 +61,7 @@ The included coastlines use [Natural Earth public domain data](https://www.natur
 
 ## Open a terminal session
 
-Import `loon.terminal` for the shared `loon_terminal` API. In your entry point, import `loon.posix` on Linux and macOS or `loon.windows` on Windows. Pass the corresponding session type to `loon_terminal::run<loon_posix::Session>(options, app)` or `loon_terminal::run<loon_windows::Session>(options, app)`. The same `fn app<Session>(session: Session&) -> bool` works with either type, and `run` restores terminal modes when it returns.
+The Loon package import includes the shared `loon_terminal` API. For a live session, also import `loon.terminal.posix` on Linux and macOS or `loon.terminal.windows` on Windows. Pass the corresponding session type to `loon_terminal::run<loon_posix::Session>(options, app)` or `loon_terminal::run<loon_windows::Session>(options, app)`. The same `fn app<Session>(session: Session&) -> bool` works with either type, and `run` restores terminal modes when it returns.
 
 Use `loon_terminal::draw` to render a frame at the current viewport size and `loon_terminal::input` to read bytes with a timeout. Call `loon_terminal::refresh_size` to check for a geometry change. The [POSIX](examples/terminal_posix.goose) and [Windows](examples/terminal_windows.goose) entry points run the [same selectable list](examples/support/terminal_app.goose). Press `j` or `k` to move and `q` to quit.
 

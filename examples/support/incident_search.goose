@@ -1,6 +1,5 @@
 namespace incident_search;
 
-import loon.terminal;
 import std;
 
 const INCIDENTS: (const u8[:])[6] = ["API latency in Frankfurt", "Backup delay in Dublin", "DNS failures in London",

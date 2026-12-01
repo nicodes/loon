@@ -1,6 +1,5 @@
 import loon from "..";
-import loon.terminal;
-import loon.windows;
+import loon.terminal.windows;
 import .support.incident_search;
 
 fn main() {

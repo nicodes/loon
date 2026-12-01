@@ -1,6 +1,5 @@
 namespace loon_example_terminal;
 
-import loon.terminal;
 import os;
 
 fn app<Session>(session: Session&) -> bool {

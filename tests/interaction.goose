@@ -1,5 +1,4 @@
 import loon from "..";
-import loon.terminal;
 import os;
 import std;
 

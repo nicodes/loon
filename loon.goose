@@ -21,3 +21,6 @@ import .src.widgets.sprite;
 import .src.widgets.table;
 
 import .src.terminal.ansi;
+import .src.terminal.runtime;
+import .src.terminal.session;
+import .src.terminal.testing;

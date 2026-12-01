@@ -1,6 +1,5 @@
 import loon from "..";
-import loon.windows;
-import loon.terminal;
+import loon.terminal.windows;
 import os;
 import std;
 

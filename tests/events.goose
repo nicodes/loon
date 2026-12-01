@@ -1,5 +1,4 @@
 import loon from "..";
-import loon.terminal;
 
 fn expect(actual: loon_terminal::Event, expected: loon_terminal::Event) { assert(actual == expected); }
 
