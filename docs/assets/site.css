@@ -237,6 +237,7 @@ code { overflow-wrap: anywhere; }
   font-size: .91rem;
   list-style: none;
 }
+.on-page summary { color: var(--muted); text-decoration: underline; text-underline-offset: .24em; }
 .docs-layout summary::-webkit-details-marker { display: none; }
 .docs-layout summary::before {
   box-sizing: border-box;
