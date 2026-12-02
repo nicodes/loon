@@ -291,14 +291,16 @@ kbd { padding: .13em .35em; border: 1px solid var(--line); border-radius: .25rem
   font: .875rem/1.45 var(--mono);
 }
 .listing-bar strong { display: inline-flex; align-items: center; gap: .55rem; overflow-wrap: anywhere; }
-.file-icon {
+.file-icon, .terminal-icon {
   flex: none;
   width: 1rem;
   height: 1rem;
   color: var(--mint);
   background: currentColor;
-  mask: url("file-16.svg") center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
 }
+.file-icon { --icon: url("file-16.svg"); }
+.terminal-icon { --icon: url("terminal-16.svg"); }
 .copy {
   display: inline-grid;
   place-items: center;
@@ -334,7 +336,6 @@ kbd { padding: .13em .35em; border: 1px solid var(--line); border-radius: .25rem
 .output figcaption:not(.command-bar) { background: #1b2b2c; padding: .45rem .85rem; color: var(--mint); font-size: .875rem; font-weight: 650; }
 .output pre { color: var(--mint); }
 .output img { height: auto; }
-.example-preview { height: auto; margin-block: .7rem; border-radius: .35rem; }
 .variant { margin: 1rem 0; }
 .variant .listing { margin: .7rem 0; }
 .variant p { margin-bottom: .4rem; }

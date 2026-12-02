@@ -299,7 +299,7 @@
           <p>Install <a href="https://mise.jdx.dev/getting-started.html">mise</a> v2026.9.12 or newer, then run these commands in a terminal to install the locked Goose compiler.</p>
           <div class="listing">
             <div class="listing-bar">
-              <strong><span class="terminal-prompt" aria-hidden="true">$</span>Terminal</strong>
+              <strong><span class="terminal-icon" aria-hidden="true"></span>Terminal</strong>
               <button type="button" class="copy" data-copy aria-label="Copy commands" title="Copy commands" hidden></button>
             </div>
             <pre tabindex="0"><code>git clone https://github.com/nicodes/loon.git
@@ -312,20 +312,41 @@ mise install --locked</code></pre>
         <section id="operations-dashboard">
           <h3>Operations dashboard</h3>
           <p>Live metric cards, an area chart, service selection, and resource gauges. Use the arrow keys to select a service or switch views. Press <kbd>Space</kbd> to pause the metrics and <kbd>q</kbd> to quit.</p>
-          <img class="example-preview" src="../assets/dashboard.webp" width="900" height="468" alt="Operations dashboard showing service status, live metrics, and a cyan request-rate chart." loading="lazy">
-          <p><code>mise run example:dashboard</code> <a href="https://github.com/nicodes/loon/blob/main/examples/operations_dashboard.goose">Source</a></p>
+          <figure class="output">
+            <figcaption class="command-bar">
+              <span class="terminal-prompt" aria-hidden="true">$</span>
+              <code>mise run example:dashboard</code>
+              <button type="button" class="copy" data-copy aria-label="Copy dashboard command" title="Copy command" hidden></button>
+            </figcaption>
+            <img src="../assets/dashboard.webp" width="900" height="468" alt="Operations dashboard showing service status, live metrics, and a cyan request-rate chart." loading="lazy">
+          </figure>
+          <p><a href="https://github.com/nicodes/loon/blob/main/examples/operations_dashboard.goose">Source</a></p>
         </section>
         <section id="incident-search">
           <h3>Incident search</h3>
           <p>Fuzzy search by title, ID, or owner, status tabs, and a detail view. <kbd>Ctrl</kbd>+<kbd>U</kbd> clears the query.</p>
-          <img class="example-preview" src="../assets/search.webp" width="900" height="468" alt="Incident search with severity-colored results, status filters, and details for the selected incident." loading="lazy">
-          <p><code>mise run example:search</code> <a href="https://github.com/nicodes/loon/blob/main/examples/incident_search.goose">Source</a></p>
+          <figure class="output">
+            <figcaption class="command-bar">
+              <span class="terminal-prompt" aria-hidden="true">$</span>
+              <code>mise run example:search</code>
+              <button type="button" class="copy" data-copy aria-label="Copy search command" title="Copy command" hidden></button>
+            </figcaption>
+            <img src="../assets/search.webp" width="900" height="468" alt="Incident search with severity-colored results, status filters, and details for the selected incident." loading="lazy">
+          </figure>
+          <p><a href="https://github.com/nicodes/loon/blob/main/examples/incident_search.goose">Source</a></p>
         </section>
         <section id="widget-tour">
           <h3>Widget tour</h3>
           <p>An expandable service tree, release calendar, and interactive probe map. <kbd>Tab</kbd> switches panels.</p>
-          <img class="example-preview" src="../assets/map.webp" width="900" height="468" alt="The widget tour’s world map showing linked probes in New York, London, and Singapore alongside latency bars." loading="lazy">
-          <p><code>mise run example:widgets</code> <a href="https://github.com/nicodes/loon/blob/main/examples/widget_tour.goose">Source</a></p>
+          <figure class="output">
+            <figcaption class="command-bar">
+              <span class="terminal-prompt" aria-hidden="true">$</span>
+              <code>mise run example:widgets</code>
+              <button type="button" class="copy" data-copy aria-label="Copy widget tour command" title="Copy command" hidden></button>
+            </figcaption>
+            <img src="../assets/map.webp" width="900" height="468" alt="The widget tour’s world map showing linked probes in New York, London, and Singapore alongside latency bars." loading="lazy">
+          </figure>
+          <p><a href="https://github.com/nicodes/loon/blob/main/examples/widget_tour.goose">Source</a></p>
           <p>You can also print a preview. Run <code>goose run examples/widget_tour.goose -- map --ansi</code> to see the map with colors.</p>
         </section>
       </div>
