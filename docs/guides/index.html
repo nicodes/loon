@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Build layouts, handle terminal input, and test Loon apps">
+  <meta name="theme-color" content="#101419">
+  <meta property="og:title" content="Guides · Loon">
+  <meta property="og:description" content="Build layouts, handle terminal input, and test Loon apps">
+  <meta property="og:image" content="https://nicodes.github.io/loon/assets/dashboard.webp">
+  <title>Guides · Loon</title>
+  <link rel="canonical" href="https://nicodes.github.io/loon/guides/">
+  <link rel="icon" type="image/png" href="../assets/favicon.png">
+  <link rel="stylesheet" href="../assets/site.css">
+  <script defer src="../assets/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="../" aria-label="Loon home"><span class="brand-icon" aria-hidden="true">›_</span>Loon</a>
+      <nav class="navigation" aria-label="Main navigation"><a href="../start/">Quickstart</a><a href="../guides/" aria-current="page">Guides</a><a href="../architecture/">Architecture</a></nav>
+      <a class="repo-link" href="https://github.com/nicodes/loon">GitHub</a>
+    </div>
+  </header>
+  <main id="main">
+<div class="docs-heading wrap">
+  <p class="eyebrow"><span aria-hidden="true"></span> How-to guides</p>
+  <h1>Put Loon to work.</h1>
+  <p class="lede">Compose a layout, turn it into an interactive terminal app, and verify its output with a headless session.</p>
+</div>
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      <strong>On this page</strong>
+      <a href="#layout">Build a layout</a>
+      <a href="#terminal">Handle terminal input</a>
+      <a href="#testing">Test without a terminal</a>
+      <a href="#examples">Explore complete examples</a>
+    </nav>
+  </aside>
+  <article class="article">
+    <section id="layout">
+      <h2>Build a two-pane layout</h2>
+      <p>Use <code>arrange</code> to give the service pane a fixed width and the queue pane the remaining space. Draw a panel in each rectangle and pass its interior to <code>text</code> or <code>line_gauge</code>.</p>
+      <div class="listing"><div class="listing-bar"><strong>layout.goose</strong><div><a href="../code/layout.goose" download>Download</a><button type="button" class="copy" data-copy hidden>Copy</button></div></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+<span class="syntax-keyword">import</span> os;
+
+<span class="syntax-keyword">fn</span> main() {
+    <span class="syntax-keyword">var</span> frame = loon::Frame { .. };
+    <span class="syntax-keyword">assert</span>(loon::begin(frame, <span class="syntax-number">44</span>, <span class="syntax-number">5</span>));
+    <span class="syntax-keyword">let</span> tracks: loon::Constraint[<span class="syntax-number">2</span>] = [
+        loon::Constraint.Length { <span class="syntax-number">17</span> },
+        loon::Constraint.Fill { <span class="syntax-number">1</span> },
+    ];
+    <span class="syntax-keyword">var</span> panes: loon::Rect[&gt;..] = [];
+    loon::arrange(frame.area, loon::Axis.Horizontal, tracks, panes,
+                  loon::Layout { spacing: <span class="syntax-number">1</span>, .. });
+
+    <span class="syntax-keyword">let</span> status = loon::panel(frame, panes[<span class="syntax-number">0</span>], <span class="syntax-string">&quot; Service &quot;</span>);
+    loon::text(frame, status, status.x + <span class="syntax-number">1</span>, status.y + <span class="syntax-number">1</span>, <span class="syntax-string">&quot;Healthy&quot;</span>,
+               loon::Style { fg: loon::rgb(<span class="syntax-number">0x88e0b0</span>), bold: true, .. });
+
+    <span class="syntax-keyword">let</span> queue = loon::panel(frame, panes[<span class="syntax-number">1</span>], <span class="syntax-string">&quot; Queue &quot;</span>);
+    loon::line_gauge(frame, queue, <span class="syntax-number">0.6</span>, loon::LineGauge { label: <span class="syntax-string">&quot;60%&quot;</span>, .. });
+
+    <span class="syntax-keyword">var</span> output: u8[&gt;..] = [];
+    loon::snapshot(frame, output);
+    write_stdout(output);
+}</code></pre></div>
+      <p>Run <code>goose run layout.goose</code>. Coordinates start at column 0 and row 0. Loon clips drawing to the supplied rectangle and avoids splitting wide grapheme clusters.</p>
+    </section>
+    <section id="terminal">
+      <h2>Handle terminal input</h2>
+      <p>Use <code>loon_terminal::run</code> to open a terminal session and restore its modes when your callback returns. During the session, <code>run_loop</code> calls <code>paint</code> on the first frame and when <code>update</code> requests a redraw.</p>
+      <p>Choose the source for your operating system and run it in a real terminal. Press <kbd>Space</kbd> to increment the counter and <kbd>q</kbd> or <kbd>Esc</kbd> to exit.</p>
+      <details class="variant" open>
+        <summary>Linux and macOS</summary>
+        <div class="listing"><div class="listing-bar"><strong>counter-posix.goose</strong><div><a href="../code/counter-posix.goose" download>Download</a><button type="button" class="copy" data-copy hidden>Copy</button></div></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+<span class="syntax-keyword">import</span> loon.terminal.posix;
+<span class="syntax-keyword">import</span> std;
+
+<span class="syntax-keyword">fn</span> paint(count: <span class="syntax-keyword">const</span> i32&amp;, frame: loon::Frame&amp;) {
+    <span class="syntax-keyword">let</span> area = loon::panel(frame, frame.area, <span class="syntax-string">&quot; Counter &quot;</span>);
+    loon::text(frame, area, area.x, area.y, str(<span class="syntax-string">&quot;Count: &quot;</span>, count));
+    loon::text(frame, area, area.x, area.y + <span class="syntax-number">1</span>, <span class="syntax-string">&quot;Space increment   Q quit&quot;</span>);
+}
+
+<span class="syntax-keyword">fn</span> update(count: i32&amp;, _context: loon_terminal::EventLoop&amp;,
+          event: loon_terminal::Event, _payload: <span class="syntax-keyword">const</span> u8[:]) -&gt; loon_terminal::LoopAction {
+    <span class="syntax-keyword">let</span> key = <span class="syntax-keyword">match</span> event { Key pressed =&gt; pressed.key, _ =&gt; { <span class="syntax-keyword">return</span> loon_terminal::LoopAction.Wait; } };
+    <span class="syntax-keyword">if</span> key.action == loon_terminal::KeyAction.Release { <span class="syntax-keyword">return</span> loon_terminal::LoopAction.Wait; }
+    <span class="syntax-keyword">if</span> key.code == loon_terminal::KeyCode.Escape || key.scalar == &#x27;q&#x27; { <span class="syntax-keyword">return</span> loon_terminal::LoopAction.Quit; }
+    <span class="syntax-keyword">if</span> key.scalar == &#x27; &#x27; {
+        count += <span class="syntax-number">1</span>;
+        <span class="syntax-keyword">return</span> loon_terminal::LoopAction.Draw;
+    }
+    <span class="syntax-keyword">return</span> loon_terminal::LoopAction.Wait;
+}
+
+<span class="syntax-keyword">fn</span> main() {
+    <span class="syntax-keyword">var</span> count: i32 = <span class="syntax-number">0</span>;
+    <span class="syntax-keyword">var</span> context = loon_terminal::EventLoop { .. };
+    <span class="syntax-keyword">let</span> options = loon::TerminalOptions { profile: loon::detect_color_profile(), .. };
+    <span class="syntax-keyword">assert</span>(loon_terminal::run&lt;loon_posix::Session&gt;(options) { session =&gt;
+        loon_terminal::refresh_size(session);
+        loon_terminal::run_loop(session, count, context, update, paint)
+    });
+}</code></pre></div>
+        <p><code>goose run counter-posix.goose</code></p>
+      </details>
+      <details class="variant">
+        <summary>Windows</summary>
+        <div class="listing"><div class="listing-bar"><strong>counter-windows.goose</strong><div><a href="../code/counter-windows.goose" download>Download</a><button type="button" class="copy" data-copy hidden>Copy</button></div></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+<span class="syntax-keyword">import</span> loon.terminal.windows;
+<span class="syntax-keyword">import</span> std;
+
+<span class="syntax-keyword">fn</span> paint(count: <span class="syntax-keyword">const</span> i32&amp;, frame: loon::Frame&amp;) {
+    <span class="syntax-keyword">let</span> area = loon::panel(frame, frame.area, <span class="syntax-string">&quot; Counter &quot;</span>);
+    loon::text(frame, area, area.x, area.y, str(<span class="syntax-string">&quot;Count: &quot;</span>, count));
+    loon::text(frame, area, area.x, area.y + <span class="syntax-number">1</span>, <span class="syntax-string">&quot;Space increment   Q quit&quot;</span>);
+}
+
+<span class="syntax-keyword">fn</span> update(count: i32&amp;, _context: loon_terminal::EventLoop&amp;,
+          event: loon_terminal::Event, _payload: <span class="syntax-keyword">const</span> u8[:]) -&gt; loon_terminal::LoopAction {
+    <span class="syntax-keyword">let</span> key = <span class="syntax-keyword">match</span> event { Key pressed =&gt; pressed.key, _ =&gt; { <span class="syntax-keyword">return</span> loon_terminal::LoopAction.Wait; } };
+    <span class="syntax-keyword">if</span> key.action == loon_terminal::KeyAction.Release { <span class="syntax-keyword">return</span> loon_terminal::LoopAction.Wait; }
+    <span class="syntax-keyword">if</span> key.code == loon_terminal::KeyCode.Escape || key.scalar == &#x27;q&#x27; { <span class="syntax-keyword">return</span> loon_terminal::LoopAction.Quit; }
+    <span class="syntax-keyword">if</span> key.scalar == &#x27; &#x27; {
+        count += <span class="syntax-number">1</span>;
+        <span class="syntax-keyword">return</span> loon_terminal::LoopAction.Draw;
+    }
+    <span class="syntax-keyword">return</span> loon_terminal::LoopAction.Wait;
+}
+
+<span class="syntax-keyword">fn</span> main() {
+    <span class="syntax-keyword">var</span> count: i32 = <span class="syntax-number">0</span>;
+    <span class="syntax-keyword">var</span> context = loon_terminal::EventLoop { .. };
+    <span class="syntax-keyword">let</span> options = loon::TerminalOptions { profile: loon::detect_color_profile(), .. };
+    <span class="syntax-keyword">assert</span>(loon_terminal::run&lt;loon_windows::Session&gt;(options) { session =&gt;
+        loon_terminal::refresh_size(session);
+        loon_terminal::run_loop(session, count, context, update, paint)
+    });
+}</code></pre></div>
+        <p><code>goose run counter-windows.goose</code></p>
+      </details>
+      <div class="note"><strong>Choosing a viewport</strong><p>The default opens the alternate screen. Use <code>inline_viewport(height)</code> for a UI that keeps the surrounding terminal output visible, or <code>fixed_viewport(rect)</code> for a specific region. Pass the viewport in <code>TerminalOptions</code>.</p></div>
+    </section>
+    <section id="testing">
+      <h2>Test without a terminal</h2>
+      <p>Use <code>loon_test::Session</code> to feed input bytes and inspect the frame that would have been presented. This test decodes Down, draws a selection marker, and verifies both the rendered rows and the cursor.</p>
+      <div class="listing"><div class="listing-bar"><strong>headless.goose</strong><div><a href="../code/headless.goose" download>Download</a><button type="button" class="copy" data-copy hidden>Copy</button></div></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+
+<span class="syntax-keyword">fn</span> main() {
+    <span class="syntax-keyword">var</span> decoder = loon_terminal::EventDecoder { .. };
+    <span class="syntax-keyword">var</span> payload: u8[&gt;..] = [];
+    <span class="syntax-keyword">var</span> frame = loon::Frame { .. };
+    <span class="syntax-keyword">var</span> screen = loon::Frame { .. };
+    <span class="syntax-keyword">let</span> options = loon::TerminalOptions { size: loon::TerminalSize { <span class="syntax-number">9</span>, <span class="syntax-number">2</span> }, .. };
+
+    <span class="syntax-keyword">assert</span>(loon_terminal::run&lt;loon_test::Session&gt;(options) { session =&gt;
+        <span class="syntax-keyword">assert</span>(loon_test::send(session, <span class="syntax-string">&quot;\x1b[B&quot;</span>));
+        <span class="syntax-keyword">let</span> down = loon_terminal::Key { loon_terminal::KeyCode.Down, .. };
+        <span class="syntax-keyword">let</span> expected: loon_terminal::Event = loon_terminal::Event.Key { down };
+        <span class="syntax-keyword">let</span> event = loon_terminal::read_event(session, decoder, payload, <span class="syntax-number">0</span>);
+        <span class="syntax-keyword">assert</span>(event == expected);
+
+        <span class="syntax-keyword">assert</span>(loon_terminal::draw(session, screen, frame) { view =&gt;
+            loon::text(view, view.area, <span class="syntax-number">0</span>, <span class="syntax-number">0</span>, <span class="syntax-string">&quot;↓ Worker&quot;</span>);
+            loon::set_cursor(view, <span class="syntax-number">2</span>, <span class="syntax-number">0</span>);
+        });
+        loon_test::assert_frame_lines(screen, [<span class="syntax-string">&quot;↓ Worker &quot;</span>, <span class="syntax-string">&quot;         &quot;</span>]);
+        loon_test::assert_cursor(screen, loon::Cursor { <span class="syntax-number">2</span>, <span class="syntax-number">0</span>, true });
+        true
+    });
+}</code></pre></div>
+      <p>Run <code>goose run --debug headless.goose</code>. A successful run exits without output. Use <code>loon_test::resize</code> to exercise resize handling and <code>assert_frame</code> to compare styled cells as well as text.</p>
+    </section>
+    <section id="examples">
+      <h2>Explore complete examples</h2>
+      <p>After following the <a href="../start/#live">mise setup</a>, open any example directly. The data in these applications is simulated.</p>
+      <dl class="examples">
+        <div>
+          <dt>Operations dashboard</dt>
+          <dd>Live metric cards, an area chart, service selection, and resource gauges.</dd>
+          <dd><code>mise run example:dashboard</code> <a href="https://github.com/nicodes/loon/blob/main/examples/operations_dashboard.goose">Source</a></dd>
+        </div>
+        <div>
+          <dt>Incident search</dt>
+          <dd>Fuzzy search by title, ID, or owner, status tabs, and a detail view. <kbd>Ctrl</kbd>+<kbd>U</kbd> clears the query.</dd>
+          <dd><code>mise run example:search</code> <a href="https://github.com/nicodes/loon/blob/main/examples/incident_search.goose">Source</a></dd>
+        </div>
+        <div>
+          <dt>Widget tour</dt>
+          <dd>An expandable service tree, release calendar, and interactive probe map. <kbd>Tab</kbd> switches panels.</dd>
+          <dd><code>mise run example:widgets</code> <a href="https://github.com/nicodes/loon/blob/main/examples/widget_tour.goose">Source</a></dd>
+        </div>
+      </dl>
+      <p>You can also print a preview. Run <code>goose run examples/widget_tour.goose -- map --ansi</code> to see the map with colors.</p>
+    </section>
+    <div class="next-page"><a class="button primary" href="../architecture/">See the architecture</a><a href="../start/">Back to quickstart</a></div>
+  </article>
+</div>
+
+  </main>
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <a class="brand" href="../"><span class="brand-icon" aria-hidden="true">›_</span>Loon</a>
+      <span>A terminal UI toolkit for Goose.</span>
+      <div class="footer-links">
+        <a href="https://github.com/nicodes/loon">Source</a>
+        <a href="https://github.com/nicodes/loon/blob/main/LICENSE">MIT License</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
