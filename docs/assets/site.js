@@ -37,24 +37,24 @@ if (pageSections.length) {
   updateSection();
 }
 
-const tabBar = document.querySelector(".showcase-tabs");
-if (tabBar) {
-  const tabs = Array.from(tabBar.querySelectorAll("button"));
+const showcaseControls = document.querySelector(".showcase-controls");
+if (showcaseControls) {
+  const buttons = showcaseControls.querySelectorAll("button");
   const command = document.querySelector(".showcase .command-bar");
   const commandText = command.querySelector("code");
   const copyButton = command.querySelector("[data-copy]");
-  tabBar.hidden = false;
-  tabBar.addEventListener("click", (event) => {
+  showcaseControls.hidden = false;
+  showcaseControls.addEventListener("click", (event) => {
     const selected = event.target.closest("button");
     if (!selected || selected.getAttribute("aria-pressed") === "true") return;
 
     commandText.textContent = selected.dataset.command;
     delete copyButton.dataset.copyState;
 
-    for (const tab of tabs) {
-      const active = tab === selected;
-      tab.setAttribute("aria-pressed", String(active));
-      document.getElementById(tab.getAttribute("aria-controls")).hidden = !active;
+    for (const button of buttons) {
+      const active = button === selected;
+      button.setAttribute("aria-pressed", String(active));
+      document.getElementById(button.getAttribute("aria-controls")).hidden = !active;
     }
   });
 }

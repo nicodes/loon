@@ -35,14 +35,9 @@
   </div>
   <div class="showcase" aria-label="Loon example previews">
     <div class="command-bar">
-      <span aria-hidden="true">$</span>
+      <span class="terminal-prompt" aria-hidden="true">$</span>
       <code>mise run example:dashboard</code>
       <button type="button" class="copy" data-copy aria-label="Copy example command" title="Copy command" hidden></button>
-    </div>
-    <div class="showcase-tabs" hidden aria-label="Select an example">
-      <button type="button" aria-pressed="true" aria-controls="show-dashboard" data-command="mise run example:dashboard">Dashboard</button>
-      <button type="button" aria-pressed="false" aria-controls="show-search" data-command="mise run example:search">Incident search</button>
-      <button type="button" aria-pressed="false" aria-controls="show-map" data-command="mise run example:widgets">Probe map</button>
     </div>
     <figure id="show-dashboard" class="showcase-panel">
       <img src="./assets/dashboard.webp" width="900" height="468" alt="Loon’s operations dashboard showing service status, live metrics, and a cyan request-rate chart">
@@ -53,6 +48,11 @@
     <figure id="show-map" class="showcase-panel" hidden>
       <img src="./assets/map.webp" width="900" height="468" alt="The widget tour’s world map showing linked probes in New York, London, and Singapore alongside latency bars" loading="lazy">
     </figure>
+    <div class="showcase-controls" role="group" aria-label="Select an example" hidden>
+      <button type="button" aria-label="Dashboard" title="Dashboard" aria-pressed="true" aria-controls="show-dashboard" data-command="mise run example:dashboard"></button>
+      <button type="button" aria-label="Incident search" title="Incident search" aria-pressed="false" aria-controls="show-search" data-command="mise run example:search"></button>
+      <button type="button" aria-label="Probe map" title="Probe map" aria-pressed="false" aria-controls="show-map" data-command="mise run example:widgets"></button>
+    </div>
   </div>
 </section>
 
