@@ -34,6 +34,9 @@ if (pageSections.length) {
   window.addEventListener("scroll", scheduleUpdate, { passive: true });
   window.addEventListener("resize", scheduleUpdate);
   window.addEventListener("pageshow", scheduleUpdate);
+  for (const group of document.querySelectorAll(".on-page details")) {
+    group.addEventListener("toggle", scheduleUpdate);
+  }
   updateSection();
 }
 
