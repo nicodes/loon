@@ -95,7 +95,6 @@ code { overflow-wrap: anywhere; }
   text-decoration: none;
 }
 .navigation a:hover { color: var(--text); }
-.navigation a[aria-current="page"] { color: #9ac7ff; }
 .hero {
   position: relative;
   isolation: isolate;
@@ -220,6 +219,7 @@ code { overflow-wrap: anywhere; }
 .on-page summary { color: var(--text); cursor: pointer; font-size: .91rem; font-weight: 650; }
 .on-page details:not([open]):has(a[aria-current="location"]) > summary { color: var(--mint); }
 .on-page a:hover { text-decoration: underline; }
+.navigation a[aria-current="page"],
 .on-page a[aria-current="location"] { color: var(--mint); text-decoration: underline .14em; }
 .on-page-subsections { display: grid; gap: .52rem; margin-top: .52rem; border-left: 1px solid var(--line); padding-left: .75rem; }
 .article { min-width: 0; max-width: 58rem; }

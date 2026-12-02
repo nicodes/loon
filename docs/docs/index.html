@@ -196,11 +196,22 @@
         </section>
         <section id="examples">
           <h3>Explore complete examples</h3>
-          <p>After following the <a href="../start/#live">mise setup</a>, open any example directly. The data in these applications is simulated.</p>
+          <p>Install <a href="https://mise.jdx.dev/getting-started.html">mise</a> v2026.9.12 or newer, then run these commands in a terminal to install the locked Goose compiler.</p>
+          <div class="listing">
+            <div class="listing-bar">
+              <strong><span class="terminal-prompt" aria-hidden="true">$</span>Terminal</strong>
+              <button type="button" class="copy" data-copy aria-label="Copy commands" title="Copy commands" hidden></button>
+            </div>
+            <pre tabindex="0"><code>git clone https://github.com/nicodes/loon.git
+cd loon
+mise trust
+mise install --locked</code></pre>
+          </div>
+          <p>The examples below use simulated data.</p>
           <dl class="examples">
             <div>
               <dt>Operations dashboard</dt>
-              <dd>Live metric cards, an area chart, service selection, and resource gauges.</dd>
+              <dd>Live metric cards, an area chart, service selection, and resource gauges. Use the arrow keys to select a service or switch views. Press <kbd>Space</kbd> to pause the metrics and <kbd>q</kbd> to quit.</dd>
               <dd><img src="../assets/dashboard.webp" width="900" height="468" alt="Operations dashboard showing service status, live metrics, and a cyan request-rate chart." loading="lazy"></dd>
               <dd><code>mise run example:dashboard</code> <a href="https://github.com/nicodes/loon/blob/main/examples/operations_dashboard.goose">Source</a></dd>
             </div>

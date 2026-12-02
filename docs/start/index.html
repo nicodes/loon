@@ -28,7 +28,6 @@
     <nav aria-label="On this page">
       <a href="#install">Install Goose</a>
       <a href="#draw">Draw a frame</a>
-      <a href="#live">Run the live examples</a>
     </nav>
   </aside>
   <article class="article">
@@ -66,22 +65,6 @@
 └────────────────────┘</pre>
       </figure>
       <p><code>snapshot</code> emits plain text and preserves spaces inside the frame. Use <code>ansi_snapshot</code> to include color and style escapes.</p>
-    </section>
-    <section id="live">
-      <h2>Run the live examples</h2>
-      <p>Install <a href="https://mise.jdx.dev/getting-started.html">mise</a> v2026.9.12 or newer to use the locked compiler. Run these commands in a terminal. On Windows, use Git Bash for the repository’s Bash-based checks.</p>
-      <div class="listing">
-        <div class="listing-bar">
-          <strong><span class="terminal-prompt" aria-hidden="true">$</span>Terminal</strong>
-          <button type="button" class="copy" data-copy aria-label="Copy commands" title="Copy commands" hidden></button>
-        </div>
-        <pre tabindex="0"><code>git clone https://github.com/nicodes/loon.git
-cd loon
-mise trust
-mise install --locked
-mise run example:dashboard</code></pre>
-      </div>
-      <p>Use the arrow keys to select a service or switch views. Press <kbd>Space</kbd> to pause the simulated metrics and <kbd>q</kbd> to quit.</p>
     </section>
     <div class="next-page"><a class="button primary" href="../docs/">Explore the docs</a><a href="../docs/#rendering">See the rendering pipeline</a></div>
   </article>
