@@ -1,10 +1,12 @@
-const pageSections = Array.from(document.querySelectorAll('.on-page a[href^="#"]'), (link) => ({
+const outline = document.querySelector(".on-page nav");
+const pageSections = Array.from(outline?.querySelectorAll('a[href^="#"]') ?? [], (link) => ({
   link,
   section: document.getElementById(link.hash.slice(1)),
 })).filter(({ section }) => section);
 
 if (pageSections.length) {
   const page = document.documentElement;
+  const layout = outline.closest(".docs-layout");
   let current;
   let frame;
 
@@ -34,9 +36,8 @@ if (pageSections.length) {
   window.addEventListener("scroll", scheduleUpdate, { passive: true });
   window.addEventListener("resize", scheduleUpdate);
   window.addEventListener("pageshow", scheduleUpdate);
-  for (const group of document.querySelectorAll(".on-page details")) {
-    group.addEventListener("toggle", scheduleUpdate);
-  }
+  layout.addEventListener("toggle", scheduleUpdate, true);
+  layout.addEventListener("transitionend", scheduleUpdate);
   updateSection();
 }
 
