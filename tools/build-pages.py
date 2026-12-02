@@ -22,6 +22,7 @@ ASSETS = (
     "copy-16.svg", "check-16.svg", "x-16.svg", "file-16.svg", "octicons-LICENSE.txt",
 )
 SNIPPETS = ("hello.goose", "layout.goose", "counter-posix.goose", "headless.goose")
+FRAGMENTS = ("install-goose", "import-loon")
 GOOSE_TOKEN = re.compile(
     r'(?P<string>"(?:[^"\\]|\\.)*")|(?P<keyword>\b(?:assert|const|else|fn|from|if|import|let|match|return|var)\b)'
     r"|(?P<number>\b(?:0x[0-9a-f]+|\d+(?:\.\d+)?)\b)"
@@ -48,8 +49,7 @@ SHELL = Template("""<!doctype html>
   <header class="masthead">
     <div class="wrap masthead-inner">
       <a class="brand" href="$root" aria-label="Loon home"><span class="brand-icon" aria-hidden="true">›_</span>Loon</a>
-      <nav class="navigation" aria-label="Main navigation">$navigation</nav>
-      <a class="repo-link" href="https://github.com/nicodes/loon">GitHub</a>
+      <nav class="navigation" aria-label="Main navigation">$navigation<a href="https://github.com/nicodes/loon">GitHub</a></nav>
     </div>
   </header>
   <main id="main">
@@ -138,6 +138,10 @@ def build(source, output):
         copyfile(source / "assets" / asset, output / "assets" / asset)
 
     snippets = {name: (source / "snippets" / name).read_text(encoding="utf-8") for name in SNIPPETS}
+    fragments = {
+        name: (source / "fragments" / f"{name}.html").read_text(encoding="utf-8").strip()
+        for name in FRAGMENTS
+    }
     snippets["counter-windows.goose"] = snippets["counter-posix.goose"].replace(
         "loon.terminal.posix", "loon.terminal.windows"
     ).replace("loon_posix::Session", "loon_windows::Session")
@@ -155,6 +159,7 @@ def build(source, output):
             current = ' aria-current="page"' if slug == page else ""
             navigation.append(f'<a href="{root}{page}/"{current}>{page_label}</a>')
         content = (source / "pages" / f"{slug or 'home'}.html").read_text(encoding="utf-8")
+        content = re.sub(r"\[\[include:([a-z-]+)\]\]", lambda match: fragments[match[1]], content)
         content = re.sub(
             r"\[\[code:([a-z-]+\.goose)\]\]",
             lambda match: listing(snippets[match[1]], match[1]),

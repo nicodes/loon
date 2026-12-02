@@ -39,18 +39,73 @@ if (pageSections.length) {
 
 const showcaseControls = document.querySelector(".showcase-controls");
 if (showcaseControls) {
-  const buttons = showcaseControls.querySelectorAll("button");
+  const showcase = showcaseControls.parentElement;
+  const buttons = Array.from(showcaseControls.querySelectorAll("button"));
+  const panels = buttons.map((button) => document.getElementById(button.getAttribute("aria-controls")));
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const slide = { duration: 340, easing: "ease-out" };
+  let current = 0;
+  let autoplay = true;
+  let timer;
+  let animations = [];
+
+  function showExample(index, direction) {
+    if (index === current) return;
+
+    const previous = panels[current];
+    const next = panels[index];
+    for (const animation of animations) animation.cancel();
+    animations = [];
+    for (const [position, panel] of panels.entries()) {
+      const active = position === index;
+      panel.hidden = !active;
+      panel.setAttribute("aria-hidden", String(!active));
+      buttons[position].setAttribute("aria-pressed", String(active));
+    }
+    current = index;
+    showcaseControls.style.setProperty("--active-dot", index);
+
+    if (motion.matches || !next.animate) return;
+    previous.hidden = false;
+    const outgoing = previous.animate(
+      [{ transform: "translateX(0)" }, { transform: `translateX(${-direction * 100}%)` }],
+      slide,
+    );
+    const incoming = next.animate(
+      [{ transform: `translateX(${direction * 100}%)` }, { transform: "translateX(0)" }],
+      slide,
+    );
+    animations = [outgoing, incoming];
+    outgoing.onfinish = () => {
+      if (animations[0] === outgoing) previous.hidden = true;
+    };
+  }
+
+  function scheduleRotation() {
+    clearTimeout(timer);
+    if (!autoplay || motion.matches || document.hidden || showcase.matches(":hover, :focus-within")) return;
+    timer = setTimeout(() => {
+      showExample((current + 1) % panels.length, 1);
+      scheduleRotation();
+    }, 6000);
+  }
+
+  showcaseControls.style.setProperty("--slide-duration", `${slide.duration}ms`);
   showcaseControls.hidden = false;
   showcaseControls.addEventListener("click", (event) => {
-    const selected = event.target.closest("button");
-    if (!selected || selected.getAttribute("aria-pressed") === "true") return;
-
-    for (const button of buttons) {
-      const active = button === selected;
-      button.setAttribute("aria-pressed", String(active));
-      document.getElementById(button.getAttribute("aria-controls")).hidden = !active;
-    }
+    const index = buttons.indexOf(event.target.closest("button"));
+    if (index === -1) return;
+    autoplay = false;
+    scheduleRotation();
+    showExample(index, index > current ? 1 : -1);
   });
+  showcase.addEventListener("pointerenter", scheduleRotation);
+  showcase.addEventListener("pointerleave", scheduleRotation);
+  showcase.addEventListener("focusin", scheduleRotation);
+  showcase.addEventListener("focusout", () => queueMicrotask(scheduleRotation));
+  document.addEventListener("visibilitychange", scheduleRotation);
+  motion.addEventListener("change", scheduleRotation);
+  scheduleRotation();
 }
 
 if (navigator.clipboard) {
