@@ -38,7 +38,6 @@
         <div class="on-page-subsections" role="group" aria-label="Usage topics">
           <a href="#usage">Build a layout</a>
           <a href="#terminal">Handle terminal input</a>
-          <a href="#examples">Explore complete examples</a>
         </div>
       </details>
       <details open>
@@ -54,6 +53,15 @@
           <a href="#events">Event loop</a>
           <a href="#sessions">Session backends</a>
           <a href="#api">API map</a>
+        </div>
+      </details>
+      <details open>
+        <summary>Examples</summary>
+        <div class="on-page-subsections" role="group" aria-label="Example topics">
+          <a href="#examples">Run the examples</a>
+          <a href="#operations-dashboard">Operations dashboard</a>
+          <a href="#incident-search">Incident search</a>
+          <a href="#widget-tour">Widget tour</a>
         </div>
       </details>
     </nav>
@@ -79,14 +87,6 @@
         <section id="layout">
           <h3>Build a two-pane layout</h3>
           <p>Use <code>arrange</code> to give the service pane a fixed width and the queue pane the remaining space. Draw a panel in each rectangle and pass its interior to <code>text</code> or <code>line_gauge</code>.</p>
-          <figure class="output">
-            <figcaption class="command-bar">
-              <span class="terminal-prompt" aria-hidden="true">$</span>
-              <code>goose run layout.goose</code>
-              <button type="button" class="copy" data-copy aria-label="Copy command" title="Copy command" hidden></button>
-            </figcaption>
-            <img src="../assets/layout-preview.webp" width="469" height="119" alt="Two bordered panes. Service reads Healthy, and Queue shows a 60% gauge.">
-          </figure>
           <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>layout.goose</strong><button type="button" class="copy" data-copy aria-label="Copy layout.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
 <span class="syntax-keyword">import</span> os;
 
@@ -112,16 +112,12 @@
     loon::snapshot(frame, output);
     write_stdout(output);
 }</code></pre></div>
-          <p>Coordinates start at column 0 and row 0. Loon clips drawing to the supplied rectangle and avoids splitting wide grapheme clusters.</p>
+          <p>Run <code>goose run layout.goose</code>. Coordinates start at column 0 and row 0. Loon clips drawing to the supplied rectangle and avoids splitting wide grapheme clusters.</p>
         </section>
         <section id="terminal">
           <h3>Handle terminal input</h3>
           <p>Use <code>loon_terminal::run</code> to open a terminal session and restore its modes when your callback returns. During the session, <code>run_loop</code> calls <code>paint</code> on the first frame and when <code>update</code> requests a redraw.</p>
           <p>Choose the source for your operating system and run it in a real terminal. Press <kbd>Space</kbd> to increment the counter and <kbd>q</kbd> or <kbd>Esc</kbd> to exit.</p>
-          <figure class="output">
-            <figcaption>After pressing <kbd>Space</kbd> three times</figcaption>
-            <img src="../assets/counter-preview.webp" width="370" height="119" alt="A Counter panel displaying Count: 3, with Space to increment and Q to quit." loading="lazy">
-          </figure>
           <details class="variant" open>
             <summary>Linux and macOS</summary>
             <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>counter-posix.goose</strong><button type="button" class="copy" data-copy aria-label="Copy counter-posix.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
@@ -193,42 +189,6 @@
             <p><code>goose run counter-windows.goose</code></p>
           </details>
           <div class="note"><strong>Choosing a viewport</strong><p>The default opens the alternate screen. Use <code>inline_viewport(height)</code> for a UI that keeps the surrounding terminal output visible, or <code>fixed_viewport(rect)</code> for a specific region. Pass the viewport in <code>TerminalOptions</code>.</p></div>
-        </section>
-        <section id="examples">
-          <h3>Explore complete examples</h3>
-          <p>Install <a href="https://mise.jdx.dev/getting-started.html">mise</a> v2026.9.12 or newer, then run these commands in a terminal to install the locked Goose compiler.</p>
-          <div class="listing">
-            <div class="listing-bar">
-              <strong><span class="terminal-prompt" aria-hidden="true">$</span>Terminal</strong>
-              <button type="button" class="copy" data-copy aria-label="Copy commands" title="Copy commands" hidden></button>
-            </div>
-            <pre tabindex="0"><code>git clone https://github.com/nicodes/loon.git
-cd loon
-mise trust
-mise install --locked</code></pre>
-          </div>
-          <p>The examples below use simulated data.</p>
-          <dl class="examples">
-            <div>
-              <dt>Operations dashboard</dt>
-              <dd>Live metric cards, an area chart, service selection, and resource gauges. Use the arrow keys to select a service or switch views. Press <kbd>Space</kbd> to pause the metrics and <kbd>q</kbd> to quit.</dd>
-              <dd><img src="../assets/dashboard.webp" width="900" height="468" alt="Operations dashboard showing service status, live metrics, and a cyan request-rate chart." loading="lazy"></dd>
-              <dd><code>mise run example:dashboard</code> <a href="https://github.com/nicodes/loon/blob/main/examples/operations_dashboard.goose">Source</a></dd>
-            </div>
-            <div>
-              <dt>Incident search</dt>
-              <dd>Fuzzy search by title, ID, or owner, status tabs, and a detail view. <kbd>Ctrl</kbd>+<kbd>U</kbd> clears the query.</dd>
-              <dd><img src="../assets/search.webp" width="900" height="468" alt="Incident search with severity-colored results, status filters, and details for the selected incident." loading="lazy"></dd>
-              <dd><code>mise run example:search</code> <a href="https://github.com/nicodes/loon/blob/main/examples/incident_search.goose">Source</a></dd>
-            </div>
-            <div>
-              <dt>Widget tour</dt>
-              <dd>An expandable service tree, release calendar, and interactive probe map. <kbd>Tab</kbd> switches panels.</dd>
-              <dd><img src="../assets/map.webp" width="900" height="468" alt="The widget tour’s world map showing linked probes in New York, London, and Singapore alongside latency bars." loading="lazy"></dd>
-              <dd><code>mise run example:widgets</code> <a href="https://github.com/nicodes/loon/blob/main/examples/widget_tour.goose">Source</a></dd>
-            </div>
-          </dl>
-          <p>You can also print a preview. Run <code>goose run examples/widget_tour.goose -- map --ansi</code> to see the map with colors.</p>
         </section>
       </div>
     </section>
@@ -331,7 +291,45 @@ mise install --locked</code></pre>
         </section>
       </div>
     </section>
-    <div class="next-page"><a class="button primary" href="../start/">Back to quickstart</a></div>
+    <section>
+      <h2 id="examples">Examples</h2>
+      <div class="docs-sections">
+        <section id="example-setup">
+          <h3>Run the examples</h3>
+          <p>Install <a href="https://mise.jdx.dev/getting-started.html">mise</a> v2026.9.12 or newer, then run these commands in a terminal to install the locked Goose compiler.</p>
+          <div class="listing">
+            <div class="listing-bar">
+              <strong><span class="terminal-prompt" aria-hidden="true">$</span>Terminal</strong>
+              <button type="button" class="copy" data-copy aria-label="Copy commands" title="Copy commands" hidden></button>
+            </div>
+            <pre tabindex="0"><code>git clone https://github.com/nicodes/loon.git
+cd loon
+mise trust
+mise install --locked</code></pre>
+          </div>
+          <p>The examples below use simulated data.</p>
+        </section>
+        <section id="operations-dashboard">
+          <h3>Operations dashboard</h3>
+          <p>Live metric cards, an area chart, service selection, and resource gauges. Use the arrow keys to select a service or switch views. Press <kbd>Space</kbd> to pause the metrics and <kbd>q</kbd> to quit.</p>
+          <img class="example-preview" src="../assets/dashboard.webp" width="900" height="468" alt="Operations dashboard showing service status, live metrics, and a cyan request-rate chart." loading="lazy">
+          <p><code>mise run example:dashboard</code> <a href="https://github.com/nicodes/loon/blob/main/examples/operations_dashboard.goose">Source</a></p>
+        </section>
+        <section id="incident-search">
+          <h3>Incident search</h3>
+          <p>Fuzzy search by title, ID, or owner, status tabs, and a detail view. <kbd>Ctrl</kbd>+<kbd>U</kbd> clears the query.</p>
+          <img class="example-preview" src="../assets/search.webp" width="900" height="468" alt="Incident search with severity-colored results, status filters, and details for the selected incident." loading="lazy">
+          <p><code>mise run example:search</code> <a href="https://github.com/nicodes/loon/blob/main/examples/incident_search.goose">Source</a></p>
+        </section>
+        <section id="widget-tour">
+          <h3>Widget tour</h3>
+          <p>An expandable service tree, release calendar, and interactive probe map. <kbd>Tab</kbd> switches panels.</p>
+          <img class="example-preview" src="../assets/map.webp" width="900" height="468" alt="The widget tour’s world map showing linked probes in New York, London, and Singapore alongside latency bars." loading="lazy">
+          <p><code>mise run example:widgets</code> <a href="https://github.com/nicodes/loon/blob/main/examples/widget_tour.goose">Source</a></p>
+          <p>You can also print a preview. Run <code>goose run examples/widget_tour.goose -- map --ansi</code> to see the map with colors.</p>
+        </section>
+      </div>
+    </section>
   </article>
 </div>
 
