@@ -160,7 +160,7 @@ code { overflow-wrap: anywhere; }
   background: #111217;
   box-shadow: 0 20px 60px rgb(3 8 10 / 48%);
 }
-.showcase-controls { display: flex; justify-content: center; gap: .15rem; padding: .35rem .65rem; }
+.showcase-controls { display: flex; justify-content: center; gap: .15rem; margin-top: .5rem; }
 .showcase-controls button {
   display: grid;
   place-items: center;

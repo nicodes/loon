@@ -33,25 +33,22 @@
       <a class="button secondary" href="./docs/">Read the docs</a>
     </div>
   </div>
-  <div class="showcase" aria-label="Loon example previews">
-    <div class="command-bar">
-      <span class="terminal-prompt" aria-hidden="true">$</span>
-      <code>mise run example:dashboard</code>
-      <button type="button" class="copy" data-copy aria-label="Copy example command" title="Copy command" hidden></button>
+  <div role="group" aria-label="Loon example previews">
+    <div class="showcase">
+      <figure id="show-dashboard" class="showcase-panel">
+        <img src="./assets/dashboard.webp" width="900" height="468" alt="Loon’s operations dashboard showing service status, live metrics, and a cyan request-rate chart">
+      </figure>
+      <figure id="show-search" class="showcase-panel" hidden>
+        <img src="./assets/search.webp" width="900" height="468" alt="Incident search with severity-colored results, status filters, and details for the selected incident" loading="lazy">
+      </figure>
+      <figure id="show-map" class="showcase-panel" hidden>
+        <img src="./assets/map.webp" width="900" height="468" alt="The widget tour’s world map showing linked probes in New York, London, and Singapore alongside latency bars" loading="lazy">
+      </figure>
     </div>
-    <figure id="show-dashboard" class="showcase-panel">
-      <img src="./assets/dashboard.webp" width="900" height="468" alt="Loon’s operations dashboard showing service status, live metrics, and a cyan request-rate chart">
-    </figure>
-    <figure id="show-search" class="showcase-panel" hidden>
-      <img src="./assets/search.webp" width="900" height="468" alt="Incident search with severity-colored results, status filters, and details for the selected incident" loading="lazy">
-    </figure>
-    <figure id="show-map" class="showcase-panel" hidden>
-      <img src="./assets/map.webp" width="900" height="468" alt="The widget tour’s world map showing linked probes in New York, London, and Singapore alongside latency bars" loading="lazy">
-    </figure>
     <div class="showcase-controls" role="group" aria-label="Select an example" hidden>
-      <button type="button" aria-label="Dashboard" title="Dashboard" aria-pressed="true" aria-controls="show-dashboard" data-command="mise run example:dashboard"></button>
-      <button type="button" aria-label="Incident search" title="Incident search" aria-pressed="false" aria-controls="show-search" data-command="mise run example:search"></button>
-      <button type="button" aria-label="Probe map" title="Probe map" aria-pressed="false" aria-controls="show-map" data-command="mise run example:widgets"></button>
+      <button type="button" aria-label="Dashboard" title="Dashboard" aria-pressed="true" aria-controls="show-dashboard"></button>
+      <button type="button" aria-label="Incident search" title="Incident search" aria-pressed="false" aria-controls="show-search"></button>
+      <button type="button" aria-label="Probe map" title="Probe map" aria-pressed="false" aria-controls="show-map"></button>
     </div>
   </div>
 </section>
