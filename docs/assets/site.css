@@ -94,7 +94,6 @@ code { overflow-wrap: anywhere; }
   font-weight: 550;
   text-decoration: none;
 }
-.navigation a:hover { color: var(--text); }
 .hero {
   position: relative;
   isolation: isolate;
@@ -216,11 +215,13 @@ code { overflow-wrap: anywhere; }
 .on-page nav { position: sticky; top: 6.6rem; display: grid; gap: .52rem; }
 .on-page a { color: var(--muted); font-size: .91rem; text-decoration: none; }
 .on-page details { width: 100%; }
-.on-page summary { color: var(--text); cursor: pointer; font-size: .91rem; font-weight: 650; }
+.on-page summary { color: var(--text); cursor: pointer; font-size: .91rem; }
 .on-page details:not([open]):has(a[aria-current="location"]) > summary { color: var(--mint); }
-.on-page a:hover { text-decoration: underline; }
+.navigation a:hover,
+.on-page a:hover,
+.on-page summary:hover { color: #fff; }
 .navigation a[aria-current="page"],
-.on-page a[aria-current="location"] { color: var(--mint); text-decoration: underline .14em; }
+.on-page a[aria-current="location"] { color: var(--mint); }
 .on-page-subsections { display: grid; gap: .52rem; margin-top: .52rem; border-left: 1px solid var(--line); padding-left: .75rem; }
 .article { min-width: 0; max-width: 58rem; }
 .article > section + section, .docs-sections > section + section { padding-top: 2.4rem; margin-top: 2.5rem; border-top: 1px solid var(--line); }
