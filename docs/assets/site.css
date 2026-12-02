@@ -205,25 +205,8 @@ code { overflow-wrap: anywhere; }
 .showcase-command span { color: var(--mint); font-family: var(--mono); }
 .showcase-command code { color: var(--text); font-size: .88rem; }
 .showcase-command button { margin-left: auto; }
-.learn { padding: 2.5rem 0 4.8rem; border-top: 1px solid var(--line); }
-.learn h2 { font-size: clamp(1.65rem, 3vw, 2.15rem); letter-spacing: -.045em; }
-.learn-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1.35rem; }
-.learn-item {
-  display: block;
-  padding: 1.35rem;
-  border: 1px solid var(--line);
-  border-radius: .7rem;
-  background: var(--panel);
-  text-decoration: none;
-  color: var(--text);
-}
-.learn-item:hover { border-color: var(--mint); background: var(--raised); text-decoration: none; }
-.learn-symbol { display: inline-block; font: 650 1.15rem/1 var(--mono); color: var(--mint); margin-bottom: .85rem; }
-.learn-item h3 { font-size: 1.25rem; letter-spacing: -.02em; }
-.learn-item p { color: var(--muted); margin-top: .52rem; }
 .docs-layout { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); gap: 3.5rem; padding-block: 2.5rem 4.5rem; }
-.on-page nav { position: sticky; top: 6.6rem; display: grid; gap: .52rem; border-left: 1px solid var(--line); padding-left: 1rem; }
-.on-page strong { font-size: .875rem; color: var(--text); margin-bottom: .34rem; }
+.on-page nav { position: sticky; top: 6.6rem; display: grid; gap: .52rem; }
 .on-page a { color: var(--muted); font-size: .91rem; text-decoration: none; }
 .on-page a:hover { color: var(--mint); text-decoration: underline; }
 .on-page a[aria-current="location"] { color: var(--mint); text-decoration: underline .14em; }
@@ -363,14 +346,9 @@ kbd { padding: .13em .35em; border: 1px solid var(--line); border-radius: .25rem
 @media (max-width: 800px) {
   .hero { grid-template-columns: minmax(0, 1fr); padding-block: 3rem; }
   .hero h1 { font-size: clamp(3.3rem, 8vw, 4.55rem); text-wrap: unset; }
-  .learn { padding-bottom: 3rem; }
-  .learn-grid { grid-template-columns: 1fr; gap: .7rem; }
-  .learn-symbol { float: left; width: 2.25rem; }
-  .learn-item h3, .learn-item p { margin-left: 2.25rem; }
   .docs-layout { display: block; padding-block: 1.6rem 3.2rem; }
   .on-page { margin-bottom: 2rem; }
   .on-page nav { position: static; display: flex; align-items: baseline; flex-wrap: wrap; gap: .45rem 1rem; }
-  .on-page strong { flex-basis: 100%; margin: 0; }
   .on-page-subsections { display: flex; flex-basis: 100%; flex-wrap: wrap; gap: .45rem 1rem; }
 }
 @media (max-width: 530px) {
