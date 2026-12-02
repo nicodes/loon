@@ -120,17 +120,6 @@ code { overflow-wrap: anywhere; }
   pointer-events: none;
   background: radial-gradient(ellipse at 68% 48%, rgb(62 134 121 / 17%), transparent 62%);
 }
-.eyebrow {
-  display: flex;
-  align-items: center;
-  gap: .68rem;
-  margin-bottom: 1.25rem;
-  color: var(--mint);
-  font: .875rem/1.4 var(--mono);
-  letter-spacing: .075em;
-  text-transform: uppercase;
-}
-.eyebrow > span { width: .56rem; height: .56rem; border: 1px solid currentColor; border-radius: .12rem; }
 .hero h1 {
   font-size: clamp(3.05rem, 5.65vw, 5.1rem);
   font-weight: 690;
@@ -163,17 +152,6 @@ code { overflow-wrap: anywhere; }
 .primary:hover { background: #d3f7e9; }
 .secondary { background: var(--panel); color: var(--text); border-color: var(--line); }
 .secondary:hover { border-color: var(--mint); }
-.platforms {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .5rem 1.2rem;
-  list-style: none;
-  margin: 1.6rem 0 0;
-  padding: 0;
-  color: var(--muted);
-  font: .875rem/1.5 var(--mono);
-}
-.platforms li + li::before { content: "/"; margin-right: 1.2rem; color: #769495; }
 .showcase {
   overflow: hidden;
   min-width: 0;
