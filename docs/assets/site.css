@@ -215,14 +215,34 @@ code { overflow-wrap: anywhere; }
 .on-page nav { position: sticky; top: 6.6rem; display: grid; gap: .52rem; }
 .on-page a { color: var(--muted); font-size: .91rem; text-decoration: none; }
 .on-page details { width: 100%; }
-.on-page summary { color: var(--text); cursor: pointer; font-size: .91rem; }
+.on-page summary {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  color: var(--text);
+  cursor: pointer;
+  font-size: .91rem;
+  list-style: none;
+}
+.on-page summary::-webkit-details-marker { display: none; }
+.on-page summary::before {
+  box-sizing: border-box;
+  flex: none;
+  width: .4rem;
+  height: .4rem;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  content: "";
+  transform: rotate(-45deg);
+}
+.on-page details[open] > summary::before { transform: rotate(45deg); }
 .on-page details:not([open]):has(a[aria-current="location"]) > summary { color: var(--mint); }
 .navigation a:hover,
 .on-page a:hover,
 .on-page summary:hover { color: #fff; }
 .navigation a[aria-current="page"],
 .on-page a[aria-current="location"] { color: var(--mint); }
-.on-page-subsections { display: grid; gap: .52rem; margin-top: .52rem; border-left: 1px solid var(--line); padding-left: .75rem; }
+.on-page-subsections { display: grid; gap: .52rem; margin-top: .52rem; padding-left: 1rem; }
 .article { min-width: 0; max-width: 58rem; }
 .article > section + section, .docs-sections > section + section { padding-top: 2.4rem; margin-top: 2.5rem; border-top: 1px solid var(--line); }
 .article h2 { margin-bottom: .9rem; font-size: clamp(1.7rem, 3vw, 2.28rem); letter-spacing: -.044em; text-wrap: balance; }
