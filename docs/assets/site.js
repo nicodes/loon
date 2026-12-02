@@ -1,3 +1,42 @@
+const pageSections = Array.from(document.querySelectorAll('.on-page a[href^="#"]'), (link) => ({
+  link,
+  section: document.getElementById(link.hash.slice(1)),
+})).filter(({ section }) => section);
+
+if (pageSections.length) {
+  const page = document.documentElement;
+  let current;
+  let frame;
+
+  function updateSection() {
+    frame = undefined;
+    const readingLine = (parseFloat(getComputedStyle(page).scrollPaddingTop) || 0) + 1;
+    let selected = pageSections[0];
+    if (window.scrollY > 0 && window.scrollY + page.clientHeight >= page.scrollHeight - 1) {
+      selected = pageSections[pageSections.length - 1];
+    } else {
+      for (const entry of pageSections) {
+        if (entry.section.getBoundingClientRect().top > readingLine) break;
+        selected = entry;
+      }
+    }
+
+    if (selected === current) return;
+    current?.link.removeAttribute("aria-current");
+    selected.link.setAttribute("aria-current", "location");
+    current = selected;
+  }
+
+  function scheduleUpdate() {
+    if (frame === undefined) frame = requestAnimationFrame(updateSection);
+  }
+
+  window.addEventListener("scroll", scheduleUpdate, { passive: true });
+  window.addEventListener("resize", scheduleUpdate);
+  window.addEventListener("pageshow", scheduleUpdate);
+  updateSection();
+}
+
 const tabBar = document.querySelector(".showcase-tabs");
 if (tabBar) {
   const tabs = Array.from(tabBar.querySelectorAll("button"));
