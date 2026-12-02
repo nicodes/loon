@@ -3,112 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="How Loon renders frames and handles terminal events">
-  <meta name="theme-color" content="#101419">
-  <meta property="og:title" content="Architecture · Loon">
-  <meta property="og:description" content="How Loon renders frames and handles terminal events">
-  <meta property="og:image" content="https://nicodes.github.io/loon/assets/dashboard.webp">
-  <title>Architecture · Loon</title>
-  <link rel="canonical" href="https://nicodes.github.io/loon/architecture/">
-  <link rel="icon" type="image/png" href="../assets/favicon.png">
-  <link rel="stylesheet" href="../assets/site.css">
-  <script defer src="../assets/site.js"></script>
+  <title>Docs · Loon</title>
+  <link rel="canonical" href="https://nicodes.github.io/loon/docs/">
+  <script>location.replace("../docs/" + location.search + (location.hash || "#architecture"));</script>
 </head>
 <body>
-  <a class="skip" href="#main">Skip to content</a>
-  <header class="masthead">
-    <div class="wrap masthead-inner">
-      <a class="brand" href="../" aria-label="Loon home"><span class="brand-icon" aria-hidden="true">›_</span>Loon</a>
-      <nav class="navigation" aria-label="Main navigation"><a href="../start/">Quickstart</a><a href="../guides/">Guides</a><a href="../architecture/" aria-current="page">Architecture</a></nav>
-      <a class="repo-link" href="https://github.com/nicodes/loon">GitHub</a>
-    </div>
-  </header>
-  <main id="main">
-<div class="docs-heading wrap">
-  <p class="eyebrow"><span aria-hidden="true"></span> Architecture</p>
-  <h1>From model to terminal.</h1>
-  <p class="lede">Follow the path from application state to cells, and from terminal input back to the model.</p>
-</div>
-<div class="docs-layout wrap">
-  <aside class="on-page">
-    <nav aria-label="On this page">
-      <strong>On this page</strong>
-      <a href="#rendering">Rendering</a>
-      <a href="#events">Event loop</a>
-      <a href="#sessions">Session backends</a>
-      <a href="#api">API map</a>
-    </nav>
-  </aside>
-  <article class="article architecture">
-    <section id="rendering">
-      <h2>Rendering pipeline</h2>
-      <p>Rendering starts with a model and ends with a grid of cells. Each cell has a style and width. A wide glyph occupies a leading cell and a continuation cell, with its text written once.</p>
-      <figure class="diagram">
-        <figcaption>Frame lifecycle</figcaption>
-        <ol class="flow">
-          <li><strong>Application state</strong><span>Selection, text, metrics</span></li>
-          <li><strong>Layout and widgets</strong><span>Allocate regions and paint</span></li>
-          <li class="focus-node"><strong>Next frame</strong><span>Cells and cursor state</span></li>
-          <li><strong>Presentation</strong><span>Compare with previous frame</span></li>
-        </ol>
-        <p class="diagram-result"><strong>Terminal</strong> writes ANSI changes. <strong>Headless</strong> keeps the resulting frame available for assertions.</p>
-      </figure>
-      <p>The presentation layer compares cells and cursor state. Live sessions write changes and advance their remembered display after a complete write. A resize or color-profile change can require repainting the viewport.</p>
-    </section>
-    <section id="events">
-      <h2>Events and redraws</h2>
-      <p>The decoder keeps partial input across reads so UTF-8 and terminal escape sequences can arrive in fragments. The event loop also delivers timers, queued messages, and resize events.</p>
-      <figure class="diagram">
-        <figcaption>Application loop</figcaption>
-        <ol class="flow flow-events">
-          <li><strong>Terminal input</strong><span>Bytes or console records</span></li>
-          <li><strong>Typed event</strong><span>Key, mouse, paste, resize</span></li>
-          <li class="focus-node"><strong>Update callback</strong><span>Change application state</span></li>
-          <li><strong>Loop action</strong><span>Draw, wait, quit, or fail</span></li>
-        </ol>
-        <p class="diagram-result"><strong>Draw</strong> paints the next frame and returns to input. <strong>Wait</strong> returns to input directly. <strong>Quit</strong> and <strong>Fail</strong> end the loop.</p>
-      </figure>
-      <p>Use <code>post</code> for a queued message and <code>set_timer</code> for one-shot or repeating ticks. A resize triggers a redraw so the next paint sees the new frame dimensions.</p>
-    </section>
-    <section id="sessions">
-      <h2>One session API, three backends</h2>
-      <p>Live entry points select the backend by importing the matching platform module. A generic app callback can use the same <code>loon_terminal</code> operations with any of these session types.</p>
-      <figure class="diagram session-diagram">
-        <figcaption>Session selection</figcaption>
-        <div class="session-root focus-node"><strong>loon_terminal::run</strong><span>Open, use, restore</span></div>
-        <ul class="branches">
-          <li><code>loon_posix::Session</code><span>Linux and macOS</span></li>
-          <li><code>loon_windows::Session</code><span>Windows console</span></li>
-          <li><code>loon_test::Session</code><span>In-memory input and frames</span></li>
-        </ul>
-      </figure>
-      <div class="note"><strong>Terminal sizing</strong><p>Windows reads the visible console dimensions through the Win32 console API. On POSIX, Loon requests the terminal’s text-area size. Set <code>TerminalOptions.size</code> for terminals that use the fallback.</p></div>
-    </section>
-    <section id="api">
-      <h2>API map</h2>
-      <dl class="api-map">
-        <div><dt>Frames and styles</dt><dd><code>Frame</code>, <code>Rect</code>, <code>Style</code>, <code>ColorProfile</code></dd></div>
-        <div><dt>Layout and text</dt><dd><code>split</code>, <code>arrange</code>, <code>text</code>, <code>paragraph</code></dd></div>
-        <div><dt>Widgets and graphics</dt><dd><code>table</code>, <code>calendar</code>, <code>gauge</code>, <code>chart</code>, <code>Canvas</code></dd></div>
-        <div><dt>Terminal and input</dt><dd><code>run</code>, <code>draw</code>, <code>read_event</code>, <code>run_loop</code>, <code>editor_handle</code></dd></div>
-        <div><dt>Testing</dt><dd><code>snapshot</code>, <code>diff</code>, <code>loon_test::send</code>, <code>loon_test::assert_frame</code></dd></div>
-      </dl>
-      <p>Browse the <a href="https://github.com/nicodes/loon/blob/main/loon.goose">package entry point</a> and the <a href="https://github.com/nicodes/loon/tree/main/src">Goose implementation</a> for full signatures and options.</p>
-    </section>
-    <div class="next-page"><a class="button primary" href="../guides/">Use the API in a guide</a></div>
-  </article>
-</div>
-
-  </main>
-  <footer class="footer">
-    <div class="wrap footer-inner">
-      <a class="brand" href="../"><span class="brand-icon" aria-hidden="true">›_</span>Loon</a>
-      <span>A terminal UI toolkit for Goose.</span>
-      <div class="footer-links">
-        <a href="https://github.com/nicodes/loon">Source</a>
-        <a href="https://github.com/nicodes/loon/blob/main/LICENSE">MIT License</a>
-      </div>
-    </div>
-  </footer>
+  <p>Continue to the <a href="../docs/#architecture">Loon docs</a>.</p>
 </body>
 </html>
