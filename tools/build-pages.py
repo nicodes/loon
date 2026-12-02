@@ -13,10 +13,13 @@ SITE_URL = "https://nicodes.github.io/loon/"
 PAGES = {
     "": ("Home", "A terminal UI toolkit for Goose"),
     "start": ("Quickstart", "Install Goose and draw your first Loon frame"),
-    "guides": ("Guides", "Build layouts, handle terminal input, and test Loon apps"),
-    "architecture": ("Architecture", "How Loon renders frames and handles terminal events"),
+    "docs": ("Docs", "Build, test, and understand Loon terminal apps"),
 }
-ASSETS = ("site.css", "site.js", "favicon.png", "dashboard.webp", "search.webp", "map.webp")
+DOCS_REDIRECTS = {"guides": "", "architecture": "#architecture"}
+ASSETS = (
+    "site.css", "site.js", "favicon.png", "dashboard.webp", "search.webp", "map.webp",
+    "layout-preview.webp", "counter-preview.webp", "headless-preview.webp",
+)
 SNIPPETS = ("hello.goose", "layout.goose", "counter-posix.goose", "headless.goose")
 GOOSE_TOKEN = re.compile(
     r'(?P<string>"(?:[^"\\]|\\.)*")|(?P<keyword>\b(?:assert|const|else|fn|from|if|import|let|match|return|var)\b)'
@@ -51,16 +54,21 @@ SHELL = Template("""<!doctype html>
   <main id="main">
 $content
   </main>
-  <footer class="footer">
-    <div class="wrap footer-inner">
-      <a class="brand" href="$root"><span class="brand-icon" aria-hidden="true">›_</span>Loon</a>
-      <span>A terminal UI toolkit for Goose.</span>
-      <div class="footer-links">
-        <a href="https://github.com/nicodes/loon">Source</a>
-        <a href="https://github.com/nicodes/loon/blob/main/LICENSE">MIT License</a>
-      </div>
-    </div>
-  </footer>
+</body>
+</html>
+""")
+
+REDIRECT = Template("""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Docs · Loon</title>
+  <link rel="canonical" href="$canonical">
+  <script>location.replace("../docs/" + location.search + (location.hash || "$fragment"));</script>
+</head>
+<body>
+  <p>Continue to the <a href="../docs/$fragment">Loon docs</a>.</p>
 </body>
 </html>
 """)
@@ -140,9 +148,11 @@ def build(source, output):
     for slug, (label, description) in PAGES.items():
         root = "../" if slug else "./"
         navigation = []
-        for page in ("start", "guides", "architecture"):
+        for page, (page_label, _) in PAGES.items():
+            if not page:
+                continue
             current = ' aria-current="page"' if slug == page else ""
-            navigation.append(f'<a href="{root}{page}/"{current}>{PAGES[page][0]}</a>')
+            navigation.append(f'<a href="{root}{page}/"{current}>{page_label}</a>')
         content = (source / "pages" / f"{slug or 'home'}.html").read_text(encoding="utf-8")
         content = re.sub(
             r"\[\[code:([a-z-]+\.goose)\]\]",
@@ -164,8 +174,17 @@ def build(source, output):
         links.feed(page)
         html_pages[path] = links
 
+    for slug, fragment in DOCS_REDIRECTS.items():
+        page = REDIRECT.substitute(canonical=SITE_URL + "docs/", fragment=fragment)
+        path = output / slug / "index.html"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(page, encoding="utf-8")
+        links = PageLinks()
+        links.feed(page)
+        html_pages[path] = links
+
     check_links(output, html_pages)
-    print(f"Built {len(html_pages)} pages and {len(snippets)} source downloads in {output}")
+    print(f"Built {len(PAGES)} pages, {len(DOCS_REDIRECTS)} redirects, and {len(snippets)} source downloads in {output}")
 
 
 if __name__ == "__main__":
