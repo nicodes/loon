@@ -40,10 +40,16 @@ if (pageSections.length) {
 const tabBar = document.querySelector(".showcase-tabs");
 if (tabBar) {
   const tabs = Array.from(tabBar.querySelectorAll("button"));
+  const command = document.querySelector(".showcase .command-bar");
+  const commandText = command.querySelector("code");
+  const copyButton = command.querySelector("[data-copy]");
   tabBar.hidden = false;
   tabBar.addEventListener("click", (event) => {
     const selected = event.target.closest("button");
-    if (!selected) return;
+    if (!selected || selected.getAttribute("aria-pressed") === "true") return;
+
+    commandText.textContent = selected.dataset.command;
+    delete copyButton.dataset.copyState;
 
     for (const tab of tabs) {
       const active = tab === selected;
@@ -63,18 +69,21 @@ if (navigator.clipboard) {
   for (const button of document.querySelectorAll("[data-copy]")) {
     button.hidden = false;
     button.addEventListener("click", async () => {
-      const code = button.closest(".listing, figcaption").querySelector("code");
-      clearTimeout(feedback.get(button));
+      const code = button.closest(".listing, .command-bar").querySelector("code");
+      const text = code.textContent.trimEnd();
+      let state = "copied";
       try {
-        await navigator.clipboard.writeText(code.textContent.trimEnd());
-        button.textContent = "Copied";
-        status.textContent = "Copied to clipboard.";
+        await navigator.clipboard.writeText(text);
       } catch {
-        button.textContent = "Copy failed";
-        status.textContent = "Copy failed. Select the text to copy it manually.";
+        state = "failed";
       }
+      clearTimeout(feedback.get(button));
+      if (code.textContent.trimEnd() === text) button.dataset.copyState = state;
+      status.textContent = state === "copied"
+        ? "Copied to clipboard."
+        : "Copy failed. Select the text to copy it manually.";
       feedback.set(button, setTimeout(() => {
-        button.textContent = "Copy";
+        delete button.dataset.copyState;
         status.textContent = "";
       }, 1800));
     });

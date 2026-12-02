@@ -19,6 +19,8 @@ DOCS_REDIRECTS = {"guides": "", "architecture": "#architecture"}
 ASSETS = (
     "site.css", "site.js", "favicon.png", "dashboard.webp", "search.webp", "map.webp",
     "layout-preview.webp", "counter-preview.webp", "headless-preview.webp",
+    "copy-16.svg", "check-16.svg", "x-16.svg", "file-16.svg", "terminal-16.svg",
+    "octicons-LICENSE.txt",
 )
 SNIPPETS = ("hello.goose", "layout.goose", "counter-posix.goose", "headless.goose")
 GOOSE_TOKEN = re.compile(
@@ -85,11 +87,11 @@ def highlight_goose(source):
     return "".join(parts)
 
 
-def listing(source, filename, root):
+def listing(source, filename):
     return (
         '<div class="listing"><div class="listing-bar">'
-        f'<strong>{filename}</strong><div><a href="{root}code/{filename}" download>Download</a>'
-        '<button type="button" class="copy" data-copy hidden>Copy</button></div></div>'
+        f'<strong><span class="file-icon" aria-hidden="true"></span>{filename}</strong>'
+        f'<button type="button" class="copy" data-copy aria-label="Copy {filename}" title="Copy code" hidden></button></div>'
         f'<pre tabindex="0"><code>{highlight_goose(source.rstrip())}</code></pre></div>'
     )
 
@@ -156,7 +158,7 @@ def build(source, output):
         content = (source / "pages" / f"{slug or 'home'}.html").read_text(encoding="utf-8")
         content = re.sub(
             r"\[\[code:([a-z-]+\.goose)\]\]",
-            lambda match: listing(snippets[match[1]], match[1], root),
+            lambda match: listing(snippets[match[1]], match[1]),
             content,
         )
         page = SHELL.substitute(

@@ -34,43 +34,25 @@
     </div>
   </div>
   <div class="showcase" aria-label="Loon example previews">
-    <div class="window-head">
-      <span class="window-mark" aria-hidden="true">›_</span>
-      <span>Terminal</span>
-      <span class="window-platform">LOON EXAMPLES</span>
+    <div class="command-bar">
+      <span aria-hidden="true">$</span>
+      <code>mise run example:dashboard</code>
+      <button type="button" class="copy" data-copy aria-label="Copy example command" title="Copy command" hidden></button>
     </div>
     <div class="showcase-tabs" hidden aria-label="Select an example">
-      <button type="button" aria-pressed="true" aria-controls="show-dashboard">Dashboard</button>
-      <button type="button" aria-pressed="false" aria-controls="show-search">Incident search</button>
-      <button type="button" aria-pressed="false" aria-controls="show-map">Probe map</button>
+      <button type="button" aria-pressed="true" aria-controls="show-dashboard" data-command="mise run example:dashboard">Dashboard</button>
+      <button type="button" aria-pressed="false" aria-controls="show-search" data-command="mise run example:search">Incident search</button>
+      <button type="button" aria-pressed="false" aria-controls="show-map" data-command="mise run example:widgets">Probe map</button>
     </div>
     <figure id="show-dashboard" class="showcase-panel">
       <img src="./assets/dashboard.webp" width="900" height="468" alt="Loon’s operations dashboard showing service status, live metrics, and a cyan request-rate chart">
-      <figcaption class="showcase-command"><span aria-hidden="true">$</span> <code>mise run example:dashboard</code><button type="button" class="copy" data-copy hidden>Copy</button></figcaption>
     </figure>
     <figure id="show-search" class="showcase-panel" hidden>
       <img src="./assets/search.webp" width="900" height="468" alt="Incident search with severity-colored results, status filters, and details for the selected incident" loading="lazy">
-      <figcaption class="showcase-command"><span aria-hidden="true">$</span> <code>mise run example:search</code><button type="button" class="copy" data-copy hidden>Copy</button></figcaption>
     </figure>
     <figure id="show-map" class="showcase-panel" hidden>
       <img src="./assets/map.webp" width="900" height="468" alt="The widget tour’s world map showing linked probes in New York, London, and Singapore alongside latency bars" loading="lazy">
-      <figcaption class="showcase-command"><span aria-hidden="true">$</span> <code>mise run example:widgets</code><button type="button" class="copy" data-copy hidden>Copy</button></figcaption>
     </figure>
-  </div>
-</section>
-<section class="learn wrap" aria-labelledby="learn-title">
-  <h2 id="learn-title">Find your starting point</h2>
-  <div class="learn-grid">
-    <a class="learn-item" href="./start/">
-      <span class="learn-symbol" aria-hidden="true">›_</span>
-      <h3>Quickstart</h3>
-      <p>Install Goose, draw a frame, and run a live example.</p>
-    </a>
-    <a class="learn-item" href="./docs/">
-      <span class="learn-symbol" aria-hidden="true">{ }</span>
-      <h3>Docs</h3>
-      <p>Build layouts, handle input, test frames, and explore the rendering architecture.</p>
-    </a>
   </div>
 </section>
 

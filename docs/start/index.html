@@ -27,7 +27,6 @@
 <div class="docs-layout wrap">
   <aside class="on-page">
     <nav aria-label="On this page">
-      <strong>On this page</strong>
       <a href="#install">Install Goose</a>
       <a href="#draw">Draw a frame</a>
       <a href="#live">Run the live examples</a>
@@ -43,7 +42,7 @@
     <section id="draw">
       <h2>Draw a frame</h2>
       <p>Save the following as <code>hello.goose</code>. <code>begin</code> sets the frame size in columns and rows. <code>panel</code> draws the border and returns the rectangle inside it.</p>
-      <div class="listing"><div class="listing-bar"><strong>hello.goose</strong><div><a href="../code/hello.goose" download>Download</a><button type="button" class="copy" data-copy hidden>Copy</button></div></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>hello.goose</strong><button type="button" class="copy" data-copy aria-label="Copy hello.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
 <span class="syntax-keyword">import</span> os;
 
 <span class="syntax-keyword">fn</span> main() {
@@ -57,9 +56,12 @@
     loon::snapshot(frame, output);
     write_stdout(output);
 }</code></pre></div>
-      <div class="listing command"><div class="listing-bar"><strong>Terminal</strong><button type="button" class="copy" data-copy hidden>Copy</button></div><pre tabindex="0"><code>goose run hello.goose</code></pre></div>
       <figure class="output">
-        <figcaption>Expected output</figcaption>
+        <figcaption class="command-bar">
+          <span class="terminal-icon" aria-hidden="true"></span>
+          <code>goose run hello.goose</code>
+          <button type="button" class="copy" data-copy aria-label="Copy command" title="Copy command" hidden></button>
+        </figcaption>
         <pre>┌ Loon ──────────────┐
 │ Hello, Goose!      │
 └────────────────────┘</pre>
@@ -69,11 +71,17 @@
     <section id="live">
       <h2>Run the live examples</h2>
       <p>Install <a href="https://mise.jdx.dev/getting-started.html">mise</a> v2026.9.12 or newer to use the locked compiler. Run these commands in a terminal. On Windows, use Git Bash for the repository’s Bash-based checks.</p>
-      <div class="listing command"><div class="listing-bar"><strong>Terminal</strong><button type="button" class="copy" data-copy hidden>Copy</button></div><pre tabindex="0"><code>git clone https://github.com/nicodes/loon.git
+      <div class="listing">
+        <div class="listing-bar">
+          <strong><span class="terminal-icon" aria-hidden="true"></span>Terminal</strong>
+          <button type="button" class="copy" data-copy aria-label="Copy commands" title="Copy commands" hidden></button>
+        </div>
+        <pre tabindex="0"><code>git clone https://github.com/nicodes/loon.git
 cd loon
 mise trust
 mise install --locked
-mise run example:dashboard</code></pre></div>
+mise run example:dashboard</code></pre>
+      </div>
       <p>Use the arrow keys to select a service or switch views. Press <kbd>Space</kbd> to pause the simulated metrics and <kbd>q</kbd> to quit.</p>
     </section>
     <div class="next-page"><a class="button primary" href="../docs/">Explore the docs</a><a href="../docs/#rendering">See the rendering pipeline</a></div>
