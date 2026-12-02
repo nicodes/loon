@@ -19,7 +19,8 @@ DOCS_REDIRECTS = {"guides": "", "architecture": "#architecture"}
 ASSETS = (
     "site.css", "site.js", "favicon.png", "dashboard.webp", "search.webp", "map.webp",
     "headless-preview.webp",
-    "copy-16.svg", "check-16.svg", "x-16.svg", "file-16.svg", "octicons-LICENSE.txt",
+    "copy-16.svg", "check-16.svg", "x-16.svg", "file-16.svg", "terminal-16.svg",
+    "octicons-LICENSE.txt",
 )
 SNIPPETS = ("hello.goose", "layout.goose", "counter-posix.goose", "headless.goose")
 FRAGMENTS = ("install-goose", "import-loon")
