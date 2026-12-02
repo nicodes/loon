@@ -89,18 +89,13 @@ code { overflow-wrap: anywhere; }
 .navigation a {
   display: inline-block;
   padding: .4rem .8rem;
-  border: 1px solid transparent;
-  border-radius: .38rem;
   color: var(--muted);
   font-size: .91rem;
   font-weight: 550;
   text-decoration: none;
 }
-.navigation a[aria-current], .navigation a:hover {
-  background: var(--panel);
-  border-color: var(--line);
-  color: var(--text);
-}
+.navigation a:hover { color: var(--text); }
+.navigation a[aria-current="page"] { color: #9ac7ff; }
 .hero {
   position: relative;
   isolation: isolate;
@@ -223,8 +218,8 @@ code { overflow-wrap: anywhere; }
 .on-page a { color: var(--muted); font-size: .91rem; text-decoration: none; }
 .on-page details { width: 100%; }
 .on-page summary { color: var(--text); cursor: pointer; font-size: .91rem; font-weight: 650; }
-.on-page summary:hover, .on-page details:not([open]):has(a[aria-current="location"]) > summary { color: var(--mint); }
-.on-page a:hover { color: var(--mint); text-decoration: underline; }
+.on-page details:not([open]):has(a[aria-current="location"]) > summary { color: var(--mint); }
+.on-page a:hover { text-decoration: underline; }
 .on-page a[aria-current="location"] { color: var(--mint); text-decoration: underline .14em; }
 .on-page-subsections { display: grid; gap: .52rem; margin-top: .52rem; border-left: 1px solid var(--line); padding-left: .75rem; }
 .article { min-width: 0; max-width: 58rem; }
