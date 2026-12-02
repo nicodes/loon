@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A terminal UI toolkit for Goose">
+  <meta name="theme-color" content="#101419">
+  <meta property="og:title" content="Loon · Terminal UI for Goose">
+  <meta property="og:description" content="A terminal UI toolkit for Goose">
+  <meta property="og:image" content="https://nicodes.github.io/loon/assets/dashboard.webp">
+  <title>Loon · Terminal UI for Goose</title>
+  <link rel="canonical" href="https://nicodes.github.io/loon/">
+  <link rel="icon" type="image/png" href="./assets/favicon.png">
+  <link rel="stylesheet" href="./assets/site.css">
+  <script defer src="./assets/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="./" aria-label="Loon home"><span class="brand-icon" aria-hidden="true">›_</span>Loon</a>
+      <nav class="navigation" aria-label="Main navigation"><a href="./start/">Quickstart</a><a href="./guides/">Guides</a><a href="./architecture/">Architecture</a></nav>
+      <a class="repo-link" href="https://github.com/nicodes/loon">GitHub</a>
+    </div>
+  </header>
+  <main id="main">
+<section class="hero wrap">
+  <div class="hero-copy">
+    <p class="eyebrow"><span aria-hidden="true"></span> Terminal UI for Goose</p>
+    <h1>Build for the <em>terminal.</em></h1>
+    <p class="lede">Compose layouts, widgets, and charts in Goose. Run the same UI in a terminal session or test its frames in memory.</p>
+    <div class="actions">
+      <a class="button primary" href="./start/">Get started</a>
+      <a class="button secondary" href="./guides/#examples">Run the examples</a>
+    </div>
+    <ul class="platforms" aria-label="Supported platforms">
+      <li>Linux</li><li>macOS</li><li>Windows</li>
+    </ul>
+  </div>
+  <div class="showcase" aria-label="Loon example previews">
+    <div class="window-head">
+      <span class="window-mark" aria-hidden="true">›_</span>
+      <span>Terminal</span>
+      <span class="window-platform">LOON EXAMPLES</span>
+    </div>
+    <div class="showcase-tabs" hidden aria-label="Select an example">
+      <button type="button" aria-pressed="true" aria-controls="show-dashboard">Dashboard</button>
+      <button type="button" aria-pressed="false" aria-controls="show-search">Incident search</button>
+      <button type="button" aria-pressed="false" aria-controls="show-map">Probe map</button>
+    </div>
+    <figure id="show-dashboard" class="showcase-panel">
+      <img src="./assets/dashboard.webp" width="900" height="468" alt="Loon’s operations dashboard showing service status, live metrics, and a cyan request-rate chart">
+      <figcaption class="showcase-command"><span aria-hidden="true">$</span> <code>mise run example:dashboard</code><button type="button" class="copy" data-copy hidden>Copy</button></figcaption>
+    </figure>
+    <figure id="show-search" class="showcase-panel" hidden>
+      <img src="./assets/search.webp" width="900" height="468" alt="Incident search with severity-colored results, status filters, and details for the selected incident" loading="lazy">
+      <figcaption class="showcase-command"><span aria-hidden="true">$</span> <code>mise run example:search</code><button type="button" class="copy" data-copy hidden>Copy</button></figcaption>
+    </figure>
+    <figure id="show-map" class="showcase-panel" hidden>
+      <img src="./assets/map.webp" width="900" height="468" alt="The widget tour’s world map showing linked probes in New York, London, and Singapore alongside latency bars" loading="lazy">
+      <figcaption class="showcase-command"><span aria-hidden="true">$</span> <code>mise run example:widgets</code><button type="button" class="copy" data-copy hidden>Copy</button></figcaption>
+    </figure>
+  </div>
+</section>
+<section class="learn wrap" aria-labelledby="learn-title">
+  <h2 id="learn-title">Find your starting point</h2>
+  <div class="learn-grid">
+    <a class="learn-item" href="./start/">
+      <span class="learn-symbol" aria-hidden="true">›_</span>
+      <h3>Quickstart</h3>
+      <p>Install Goose, draw a frame, and run a live example.</p>
+    </a>
+    <a class="learn-item" href="./guides/">
+      <span class="learn-symbol" aria-hidden="true">{ }</span>
+      <h3>How-to guides</h3>
+      <p>Build a two-pane layout, handle keyboard input, and test a screen.</p>
+    </a>
+    <a class="learn-item" href="./architecture/">
+      <span class="learn-symbol" aria-hidden="true">∙─∙</span>
+      <h3>Architecture</h3>
+      <p>Follow frames and events through the rendering and session layers.</p>
+    </a>
+  </div>
+</section>
+
+  </main>
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <a class="brand" href="./"><span class="brand-icon" aria-hidden="true">›_</span>Loon</a>
+      <span>A terminal UI toolkit for Goose.</span>
+      <div class="footer-links">
+        <a href="https://github.com/nicodes/loon">Source</a>
+        <a href="https://github.com/nicodes/loon/blob/main/LICENSE">MIT License</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
