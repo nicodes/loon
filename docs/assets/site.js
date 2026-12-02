@@ -37,24 +37,18 @@ if (pageSections.length) {
   updateSection();
 }
 
-const tabBar = document.querySelector(".showcase-tabs");
-if (tabBar) {
-  const tabs = Array.from(tabBar.querySelectorAll("button"));
-  const command = document.querySelector(".showcase .command-bar");
-  const commandText = command.querySelector("code");
-  const copyButton = command.querySelector("[data-copy]");
-  tabBar.hidden = false;
-  tabBar.addEventListener("click", (event) => {
+const showcaseControls = document.querySelector(".showcase-controls");
+if (showcaseControls) {
+  const buttons = showcaseControls.querySelectorAll("button");
+  showcaseControls.hidden = false;
+  showcaseControls.addEventListener("click", (event) => {
     const selected = event.target.closest("button");
     if (!selected || selected.getAttribute("aria-pressed") === "true") return;
 
-    commandText.textContent = selected.dataset.command;
-    delete copyButton.dataset.copyState;
-
-    for (const tab of tabs) {
-      const active = tab === selected;
-      tab.setAttribute("aria-pressed", String(active));
-      document.getElementById(tab.getAttribute("aria-controls")).hidden = !active;
+    for (const button of buttons) {
+      const active = button === selected;
+      button.setAttribute("aria-pressed", String(active));
+      document.getElementById(button.getAttribute("aria-controls")).hidden = !active;
     }
   });
 }
@@ -70,15 +64,14 @@ if (navigator.clipboard) {
     button.hidden = false;
     button.addEventListener("click", async () => {
       const code = button.closest(".listing, .command-bar").querySelector("code");
-      const text = code.textContent.trimEnd();
       let state = "copied";
       try {
-        await navigator.clipboard.writeText(text);
+        await navigator.clipboard.writeText(code.textContent.trimEnd());
       } catch {
         state = "failed";
       }
       clearTimeout(feedback.get(button));
-      if (code.textContent.trimEnd() === text) button.dataset.copyState = state;
+      button.dataset.copyState = state;
       status.textContent = state === "copied"
         ? "Copied to clipboard."
         : "Copy failed. Select the text to copy it manually.";

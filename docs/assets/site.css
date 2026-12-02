@@ -160,23 +160,29 @@ code { overflow-wrap: anywhere; }
   background: #111217;
   box-shadow: 0 20px 60px rgb(3 8 10 / 48%);
 }
-.showcase-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .4rem; padding: .56rem .7rem; }
-.showcase-tabs button {
-  min-height: 2.15rem;
-  padding: .2rem .55rem;
+.showcase-controls { display: flex; justify-content: center; gap: .15rem; margin-top: .5rem; }
+.showcase-controls button {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
   color: var(--muted);
   background: transparent;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: .32rem;
   cursor: pointer;
-  font-size: .875rem;
-  line-height: 1.25;
 }
-.showcase-tabs button[aria-pressed="true"], .showcase-tabs button:hover {
-  color: var(--mint);
-  background: #1b2b2c;
-  border-color: #3a5b56;
+.showcase-controls button::before {
+  content: "";
+  width: .5rem;
+  height: .5rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
 }
+.showcase-controls button[aria-pressed="true"], .showcase-controls button:hover { color: var(--mint); }
+.showcase-controls button[aria-pressed="true"]::before { background: currentColor; }
+.showcase-controls button:focus-visible { outline-offset: -2px; }
 .showcase-panel img { width: 100%; height: auto; }
 .command-bar {
   display: flex;
@@ -188,7 +194,7 @@ code { overflow-wrap: anywhere; }
   border-bottom: 1px solid var(--line);
   background: var(--raised);
 }
-.command-bar span { color: var(--mint); font-family: var(--mono); }
+.terminal-prompt { color: var(--mint); font-family: var(--mono); }
 .command-bar code { color: var(--text); font-size: .88rem; }
 .command-bar button { margin-left: auto; }
 .docs-layout { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); gap: 3.5rem; padding-block: 2.5rem 4.5rem; }
@@ -231,16 +237,14 @@ kbd { padding: .13em .35em; border: 1px solid var(--line); border-radius: .25rem
   font: .875rem/1.45 var(--mono);
 }
 .listing-bar strong { display: inline-flex; align-items: center; gap: .55rem; overflow-wrap: anywhere; }
-.file-icon, .terminal-icon {
+.file-icon {
   flex: none;
   width: 1rem;
   height: 1rem;
   color: var(--mint);
   background: currentColor;
-  mask: var(--icon) center / contain no-repeat;
+  mask: url("file-16.svg") center / contain no-repeat;
 }
-.file-icon { --icon: url("file-16.svg"); }
-.terminal-icon { --icon: url("terminal-16.svg"); }
 .copy {
   display: inline-grid;
   place-items: center;
@@ -368,8 +372,6 @@ kbd { padding: .13em .35em; border: 1px solid var(--line); border-radius: .25rem
   .navigation a, .repo-link { padding: .32rem .55rem; }
   .hero { padding-block: 2.4rem; }
   .hero h1 { font-size: clamp(2.75rem, 13vw, 3.65rem); }
-  .showcase-tabs { padding: .4rem .45rem; gap: .18rem; }
-  .showcase-tabs button { padding-inline: .4rem; }
   .branches { grid-template-columns: 1fr; padding-top: .75rem; }
   .branches::before, .branches li::before { display: none; }
   .api-map > div { grid-template-columns: 1fr; gap: .16rem; }
