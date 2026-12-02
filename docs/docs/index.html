@@ -19,20 +19,30 @@
   <header class="masthead">
     <div class="wrap masthead-inner">
       <a class="brand" href="../" aria-label="Loon home"><span class="brand-icon" aria-hidden="true">›_</span>Loon</a>
-      <nav class="navigation" aria-label="Main navigation"><a href="../start/">Quickstart</a><a href="../docs/" aria-current="page">Docs</a></nav>
-      <a class="repo-link" href="https://github.com/nicodes/loon">GitHub</a>
+      <nav class="navigation" aria-label="Main navigation"><a href="../start/">Quickstart</a><a href="../docs/" aria-current="page">Docs</a><a href="https://github.com/nicodes/loon">GitHub</a></nav>
     </div>
   </header>
   <main id="main">
 <div class="docs-layout wrap">
   <aside class="on-page">
     <nav aria-label="On this page">
-      <a href="#layout">Build a layout</a>
-      <a href="#terminal">Handle terminal input</a>
-      <a href="#testing">Test without a terminal</a>
-      <a href="#examples">Explore complete examples</a>
-      <a href="#architecture">Architecture</a>
-      <div class="on-page-subsections">
+      <a class="section-link" href="#installation">Installation</a>
+      <div class="on-page-subsections" role="group" aria-label="Installation topics">
+        <a href="#install-goose">Install Goose</a>
+        <a href="#import-loon">Import Loon</a>
+      </div>
+      <a class="section-link" href="#usage">Usage</a>
+      <div class="on-page-subsections" role="group" aria-label="Usage topics">
+        <a href="#layout">Build a layout</a>
+        <a href="#terminal">Handle terminal input</a>
+        <a href="#examples">Explore complete examples</a>
+      </div>
+      <a class="section-link" href="#testing">Testing</a>
+      <div class="on-page-subsections" role="group" aria-label="Testing topics">
+        <a href="#headless-testing">Test without a terminal</a>
+      </div>
+      <a class="section-link" href="#architecture">Architecture</a>
+      <div class="on-page-subsections" role="group" aria-label="Architecture topics">
         <a href="#rendering">Rendering</a>
         <a href="#events">Event loop</a>
         <a href="#sessions">Session backends</a>
@@ -42,18 +52,34 @@
   </aside>
   <article class="article">
     <h1 class="visually-hidden">Docs</h1>
-    <section id="layout">
-      <h2>Build a two-pane layout</h2>
-      <p>Use <code>arrange</code> to give the service pane a fixed width and the queue pane the remaining space. Draw a panel in each rectangle and pass its interior to <code>text</code> or <code>line_gauge</code>.</p>
-      <figure class="output">
-        <figcaption class="command-bar">
-          <span class="terminal-prompt" aria-hidden="true">$</span>
-          <code>goose run layout.goose</code>
-          <button type="button" class="copy" data-copy aria-label="Copy command" title="Copy command" hidden></button>
-        </figcaption>
-        <img src="../assets/layout-preview.webp" width="469" height="119" alt="Two bordered panes. Service reads Healthy, and Queue shows a 60% gauge.">
-      </figure>
-      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>layout.goose</strong><button type="button" class="copy" data-copy aria-label="Copy layout.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+    <section id="installation">
+      <h2>Installation</h2>
+      <div class="docs-sections">
+        <section id="install-goose">
+          <h3>Install Goose</h3>
+          <p>Download <a href="https://github.com/aardappel/goose/releases/tag/v2026.4">Goose v2026.4</a> for your platform and add the executable to your <code>PATH</code>. Confirm it is available with <code>goose --version</code>.</p>
+        </section>
+        <section id="import-loon">
+          <h3>Import Loon</h3>
+          <p>Import Loon with <code>import loon from "nicodes/loon@main";</code>. Goose fetches the package when you first run the file. Replace <code>main</code> with a full commit SHA to pin the dependency.</p>
+        </section>
+      </div>
+    </section>
+    <section id="usage">
+      <h2>Usage</h2>
+      <div class="docs-sections">
+        <section id="layout">
+          <h3>Build a two-pane layout</h3>
+          <p>Use <code>arrange</code> to give the service pane a fixed width and the queue pane the remaining space. Draw a panel in each rectangle and pass its interior to <code>text</code> or <code>line_gauge</code>.</p>
+          <figure class="output">
+            <figcaption class="command-bar">
+              <span class="terminal-prompt" aria-hidden="true">$</span>
+              <code>goose run layout.goose</code>
+              <button type="button" class="copy" data-copy aria-label="Copy command" title="Copy command" hidden></button>
+            </figcaption>
+            <img src="../assets/layout-preview.webp" width="469" height="119" alt="Two bordered panes. Service reads Healthy, and Queue shows a 60% gauge.">
+          </figure>
+          <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>layout.goose</strong><button type="button" class="copy" data-copy aria-label="Copy layout.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
 <span class="syntax-keyword">import</span> os;
 
 <span class="syntax-keyword">fn</span> main() {
@@ -78,19 +104,19 @@
     loon::snapshot(frame, output);
     write_stdout(output);
 }</code></pre></div>
-      <p>Coordinates start at column 0 and row 0. Loon clips drawing to the supplied rectangle and avoids splitting wide grapheme clusters.</p>
-    </section>
-    <section id="terminal">
-      <h2>Handle terminal input</h2>
-      <p>Use <code>loon_terminal::run</code> to open a terminal session and restore its modes when your callback returns. During the session, <code>run_loop</code> calls <code>paint</code> on the first frame and when <code>update</code> requests a redraw.</p>
-      <p>Choose the source for your operating system and run it in a real terminal. Press <kbd>Space</kbd> to increment the counter and <kbd>q</kbd> or <kbd>Esc</kbd> to exit.</p>
-      <figure class="output">
-        <figcaption>After pressing <kbd>Space</kbd> three times</figcaption>
-        <img src="../assets/counter-preview.webp" width="370" height="119" alt="A Counter panel displaying Count: 3, with Space to increment and Q to quit." loading="lazy">
-      </figure>
-      <details class="variant" open>
-        <summary>Linux and macOS</summary>
-        <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>counter-posix.goose</strong><button type="button" class="copy" data-copy aria-label="Copy counter-posix.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+          <p>Coordinates start at column 0 and row 0. Loon clips drawing to the supplied rectangle and avoids splitting wide grapheme clusters.</p>
+        </section>
+        <section id="terminal">
+          <h3>Handle terminal input</h3>
+          <p>Use <code>loon_terminal::run</code> to open a terminal session and restore its modes when your callback returns. During the session, <code>run_loop</code> calls <code>paint</code> on the first frame and when <code>update</code> requests a redraw.</p>
+          <p>Choose the source for your operating system and run it in a real terminal. Press <kbd>Space</kbd> to increment the counter and <kbd>q</kbd> or <kbd>Esc</kbd> to exit.</p>
+          <figure class="output">
+            <figcaption>After pressing <kbd>Space</kbd> three times</figcaption>
+            <img src="../assets/counter-preview.webp" width="370" height="119" alt="A Counter panel displaying Count: 3, with Space to increment and Q to quit." loading="lazy">
+          </figure>
+          <details class="variant" open>
+            <summary>Linux and macOS</summary>
+            <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>counter-posix.goose</strong><button type="button" class="copy" data-copy aria-label="Copy counter-posix.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
 <span class="syntax-keyword">import</span> loon.terminal.posix;
 <span class="syntax-keyword">import</span> std;
 
@@ -121,11 +147,11 @@
         loon_terminal::run_loop(session, count, context, update, paint)
     });
 }</code></pre></div>
-        <p><code>goose run counter-posix.goose</code></p>
-      </details>
-      <details class="variant">
-        <summary>Windows</summary>
-        <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>counter-windows.goose</strong><button type="button" class="copy" data-copy aria-label="Copy counter-windows.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+            <p><code>goose run counter-posix.goose</code></p>
+          </details>
+          <details class="variant">
+            <summary>Windows</summary>
+            <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>counter-windows.goose</strong><button type="button" class="copy" data-copy aria-label="Copy counter-windows.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
 <span class="syntax-keyword">import</span> loon.terminal.windows;
 <span class="syntax-keyword">import</span> std;
 
@@ -156,18 +182,48 @@
         loon_terminal::run_loop(session, count, context, update, paint)
     });
 }</code></pre></div>
-        <p><code>goose run counter-windows.goose</code></p>
-      </details>
-      <div class="note"><strong>Choosing a viewport</strong><p>The default opens the alternate screen. Use <code>inline_viewport(height)</code> for a UI that keeps the surrounding terminal output visible, or <code>fixed_viewport(rect)</code> for a specific region. Pass the viewport in <code>TerminalOptions</code>.</p></div>
+            <p><code>goose run counter-windows.goose</code></p>
+          </details>
+          <div class="note"><strong>Choosing a viewport</strong><p>The default opens the alternate screen. Use <code>inline_viewport(height)</code> for a UI that keeps the surrounding terminal output visible, or <code>fixed_viewport(rect)</code> for a specific region. Pass the viewport in <code>TerminalOptions</code>.</p></div>
+        </section>
+        <section id="examples">
+          <h3>Explore complete examples</h3>
+          <p>After following the <a href="../start/#live">mise setup</a>, open any example directly. The data in these applications is simulated.</p>
+          <dl class="examples">
+            <div>
+              <dt>Operations dashboard</dt>
+              <dd>Live metric cards, an area chart, service selection, and resource gauges.</dd>
+              <dd><img src="../assets/dashboard.webp" width="900" height="468" alt="Operations dashboard showing service status, live metrics, and a cyan request-rate chart." loading="lazy"></dd>
+              <dd><code>mise run example:dashboard</code> <a href="https://github.com/nicodes/loon/blob/main/examples/operations_dashboard.goose">Source</a></dd>
+            </div>
+            <div>
+              <dt>Incident search</dt>
+              <dd>Fuzzy search by title, ID, or owner, status tabs, and a detail view. <kbd>Ctrl</kbd>+<kbd>U</kbd> clears the query.</dd>
+              <dd><img src="../assets/search.webp" width="900" height="468" alt="Incident search with severity-colored results, status filters, and details for the selected incident." loading="lazy"></dd>
+              <dd><code>mise run example:search</code> <a href="https://github.com/nicodes/loon/blob/main/examples/incident_search.goose">Source</a></dd>
+            </div>
+            <div>
+              <dt>Widget tour</dt>
+              <dd>An expandable service tree, release calendar, and interactive probe map. <kbd>Tab</kbd> switches panels.</dd>
+              <dd><img src="../assets/map.webp" width="900" height="468" alt="The widget tour’s world map showing linked probes in New York, London, and Singapore alongside latency bars." loading="lazy"></dd>
+              <dd><code>mise run example:widgets</code> <a href="https://github.com/nicodes/loon/blob/main/examples/widget_tour.goose">Source</a></dd>
+            </div>
+          </dl>
+          <p>You can also print a preview. Run <code>goose run examples/widget_tour.goose -- map --ansi</code> to see the map with colors.</p>
+        </section>
+      </div>
     </section>
     <section id="testing">
-      <h2>Test without a terminal</h2>
-      <p>Use <code>loon_test::Session</code> to feed input bytes and inspect the frame that would have been presented. This test decodes Down, draws a selection marker, and verifies both the rendered rows and the cursor.</p>
-      <figure class="output">
-        <figcaption>Frame checked by the test</figcaption>
-        <img src="../assets/headless-preview.webp" width="121" height="62" alt="A down arrow followed by Worker, with the cursor outlined over the W." loading="lazy">
-      </figure>
-      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>headless.goose</strong><button type="button" class="copy" data-copy aria-label="Copy headless.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+      <h2>Testing</h2>
+      <div class="docs-sections">
+        <section id="headless-testing">
+          <h3>Test without a terminal</h3>
+          <p>Use <code>loon_test::Session</code> to feed input bytes and inspect the frame that would have been presented. This test decodes Down, draws a selection marker, and verifies both the rendered rows and the cursor.</p>
+          <figure class="output">
+            <figcaption>Frame checked by the test</figcaption>
+            <img src="../assets/headless-preview.webp" width="121" height="62" alt="A down arrow followed by Worker, with the cursor outlined over the W." loading="lazy">
+          </figure>
+          <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>headless.goose</strong><button type="button" class="copy" data-copy aria-label="Copy headless.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
 
 <span class="syntax-keyword">fn</span> main() {
     <span class="syntax-keyword">var</span> decoder = loon_terminal::EventDecoder { .. };
@@ -192,36 +248,13 @@
         true
     });
 }</code></pre></div>
-      <p>Run <code>goose run --debug headless.goose</code>. A successful run exits without output. Use <code>loon_test::resize</code> to exercise resize handling and <code>assert_frame</code> to compare styled cells as well as text.</p>
-    </section>
-    <section id="examples">
-      <h2>Explore complete examples</h2>
-      <p>After following the <a href="../start/#live">mise setup</a>, open any example directly. The data in these applications is simulated.</p>
-      <dl class="examples">
-        <div>
-          <dt>Operations dashboard</dt>
-          <dd>Live metric cards, an area chart, service selection, and resource gauges.</dd>
-          <dd><img src="../assets/dashboard.webp" width="900" height="468" alt="Operations dashboard showing service status, live metrics, and a cyan request-rate chart." loading="lazy"></dd>
-          <dd><code>mise run example:dashboard</code> <a href="https://github.com/nicodes/loon/blob/main/examples/operations_dashboard.goose">Source</a></dd>
-        </div>
-        <div>
-          <dt>Incident search</dt>
-          <dd>Fuzzy search by title, ID, or owner, status tabs, and a detail view. <kbd>Ctrl</kbd>+<kbd>U</kbd> clears the query.</dd>
-          <dd><img src="../assets/search.webp" width="900" height="468" alt="Incident search with severity-colored results, status filters, and details for the selected incident." loading="lazy"></dd>
-          <dd><code>mise run example:search</code> <a href="https://github.com/nicodes/loon/blob/main/examples/incident_search.goose">Source</a></dd>
-        </div>
-        <div>
-          <dt>Widget tour</dt>
-          <dd>An expandable service tree, release calendar, and interactive probe map. <kbd>Tab</kbd> switches panels.</dd>
-          <dd><img src="../assets/map.webp" width="900" height="468" alt="The widget tour’s world map showing linked probes in New York, London, and Singapore alongside latency bars." loading="lazy"></dd>
-          <dd><code>mise run example:widgets</code> <a href="https://github.com/nicodes/loon/blob/main/examples/widget_tour.goose">Source</a></dd>
-        </div>
-      </dl>
-      <p>You can also print a preview. Run <code>goose run examples/widget_tour.goose -- map --ansi</code> to see the map with colors.</p>
+          <p>Run <code>goose run --debug headless.goose</code>. A successful run exits without output. Use <code>loon_test::resize</code> to exercise resize handling and <code>assert_frame</code> to compare styled cells as well as text.</p>
+        </section>
+      </div>
     </section>
     <section id="architecture">
       <h2>Architecture</h2>
-      <div class="architecture-sections">
+      <div class="docs-sections">
         <section id="rendering">
           <h3>Rendering pipeline</h3>
           <p>Rendering starts with a model and ends with a grid of cells. Each cell has a style and width. A wide glyph occupies a leading cell and a continuation cell, with its text written once.</p>
