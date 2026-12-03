@@ -1,4 +1,4 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 8270e26e1940ce945e898c32b18110f051f9e42d1cde1d6bca140a9f1af45f2b -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 755f8735594ef70fbd2ff3248cd7e3910bd90697e876b38b5998aedc520f9c71 -->
 
 # Loon
 
@@ -16,15 +16,16 @@ cd loon
 goose run examples/operations_dashboard.goose
 ```
 
-After [installing the locked toolchain](#run-checks), run any of the examples interactively by name on Linux, macOS, or Windows.
+For live sessions, install CMake and a C toolchain accessible to Goose. The first live use builds Loon's Goose backend with the stock compiler. Frame rendering and headless apps need only Goose. After [installing the locked toolchain](#run-checks), use the same example commands on Linux, macOS, and Windows.
 
 | Example source | Live command | Controls |
 | --- | --- | --- |
 | [Operations dashboard](examples/operations_dashboard.goose) | `mise run example:dashboard` | Left and Right switch views. Up, Down, or the mouse wheel select a service. Space pauses or resumes the metrics. `q` quits. |
 | [Incident search](examples/incident_search.goose) | `mise run example:search` | Type or paste a title, ID, or owner. Tab switches status, Ctrl+U clears the query, and Enter opens the selected incident. Escape goes back or quits. |
 | [Widget tour](examples/widget_tour.goose) | `mise run example:widgets` | Tab switches among the tree, release calendar, and probe map. Use the arrow keys to browse each panel. The footer shows the available controls. `q` quits. |
+| [File picker](examples/picker/main.goose) | `mise run example:picker` | Use Up and Down to browse files. Enter chooses a name, `r` reloads, and `q` quits. |
 
-Each source file also runs with `goose run` to print a preview. Pass `-- --ansi` for colors. The widget tour previews the tree by default. Run `goose run examples/widget_tour.goose -- calendar` or `goose run examples/widget_tour.goose -- map` to preview either of its other panels.
+The dashboard, incident search, and widget tour also run with `goose run` to print previews. Pass `-- --ansi` for colors. The widget tour previews the tree by default. Run `goose run examples/widget_tour.goose -- calendar` or `goose run examples/widget_tour.goose -- map` to preview either of its other panels.
 
 All three examples share a theme, use sample data, and adapt to terminal size. The dashboard updates on a timer, incident search redraws as you filter, and the widget tour responds to changes in the tree, month, and map layers. The live examples use `loon_terminal::run_loop`.
 
@@ -67,13 +68,13 @@ The included coastlines use [Natural Earth public domain data](https://www.natur
 
 ## Open a terminal session
 
-The Loon package import includes the shared `loon_terminal` API. For a live session, also import `loon.terminal.posix` on Linux and macOS or `loon.terminal.windows` on Windows. Pass the corresponding session type to `loon_terminal::run<loon_posix::Session>(options, app)` or `loon_terminal::run<loon_windows::Session>(options, app)`. The same `fn app<Session>(session: Session&) -> bool` works with either type, and `run` restores terminal modes when it returns.
+Import `loon` and call `loon_terminal::run()` with a session block. Loon selects the terminal backend and restores the terminal modes when the block returns. Run the [counter example](docs/code/counter.goose) with the same Goose commands across supported desktop platforms. For custom options, start with `loon_terminal::options()`, adjust its fields, and pass it to `run`.
 
-Use `loon_terminal::draw` to render a frame at the current viewport size and `loon_terminal::input` to read bytes with a timeout. Call `loon_terminal::refresh_size` to check for a geometry change. The named example tasks select the backend and use the same example source on each platform.
+Use `loon_terminal::draw` to render a frame at the current viewport size and `loon_terminal::input` to read bytes with a timeout. Call `loon_terminal::refresh_size` to check for a geometry change when running a custom loop.
 
 The default viewport uses the alternate screen. Choose `loon::fixed_viewport(rect)` to draw into an existing rectangle or `loon::inline_viewport(height)` to reserve rows in the normal screen. Pass the viewport and a `ColorProfile` through `TerminalOptions`. Sessions require a terminal on standard input and output.
 
-Windows reads the visible console dimensions through the Win32 console API. On POSIX, `refresh_size` waits up to 75 milliseconds for an XTerm text-area-size report. Use `TerminalOptions.size` to supply a fallback and `loon_posix::set_size` when your application obtains a new size elsewhere. To supply fallback dimensions for an example, run `mise run example:dashboard 100 30`.
+Loon uses the console or tty size where available, then checks for terminal size reports. `TerminalOptions.size` supplies the fallback and defaults to 80 by 24 cells. To supply fallback dimensions for an example, run `mise run example:dashboard 100 30`.
 
 Use `loon_terminal::insert_before(session, display, height)` with a drawing block to print styled rows above an inline UI and repaint its last frame. `loon_terminal::scroll_region` scrolls a half-open range of rows in a fullscreen session, with positive counts scrolling up. Use `try_draw` when your draw callback can fail before presentation.
 
@@ -82,6 +83,8 @@ Use `loon_terminal::insert_before(session, display, height)` with a drawing bloc
 Create an `EventDecoder` and pass it with a byte array to `loon_terminal::read_event`. Keep the decoder across calls so it can assemble split UTF-8 and terminal sequences across timeouts. Escape waits briefly for a possible sequence. A key event contains a key code, modifiers, and an action when the terminal supplies it. Paste events write their text into the byte array. Enable mouse, focus, bracketed paste, or extended key reporting through `TerminalOptions.input` as supported by the terminal. Pair `detect_color_profile()` with `TerminalOptions.profile` to select colors using the environment.
 
 `loon_terminal::run_loop` draws a model, dispatches events to an update callback, and redraws when requested. Use `post` to queue a message and `set_timer` to schedule one-shot or repeating ticks. `Editor` and `editor_handle` support single-line and multiline editing, masking, and whole-grapheme deletion. Compose interactive screens with `fuzzy_filter`, `tree`, `file_picker`, `scroll_view`, `paginator`, `key_help`, `spinner`, and `clock_display`.
+
+Use `run_effects<Result>` when an update starts work that will finish later. Supply a nonblocking poll function that returns `EffectCompletion<Result>`, and handle its result through `AppEvent<Result>`. The file picker example uses a Goose worker to list the current directory while the terminal stays responsive. Build apps that use Goose workers with `goose build`.
 
 ## Inspect frames
 

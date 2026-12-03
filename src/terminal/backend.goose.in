@@ -1,0 +1,42 @@
+import loon from "@CMAKE_CURRENT_SOURCE_DIR@";
+import loon.terminal.@LOON_BACKEND@;
+
+var backend = loon_@LOON_BACKEND@::Session { .. };
+
+export fn loon_backend_color(profile: loon::ColorProfile&) {
+    profile = loon::detect_color_profile(loon::ColorProfile.@LOON_DEFAULT_COLOR@);
+}
+
+export fn loon_backend_open(options: loon::TerminalOptions&) -> bool {
+    if !backend.open(options) { return false; }
+    backend.refresh_size();
+    options = backend.options;
+    return true;
+}
+
+export fn loon_backend_close(active: bool&) -> bool {
+    let closed = backend.close();
+    active = backend.active;
+    return closed;
+}
+
+export fn loon_backend_write(bytes: const u8[:]) -> bool {
+    return backend.active && backend.detail_write(bytes);
+}
+
+export fn loon_backend_input(bytes: u8[:], timeout_ms: i32, result: loon_native::ReadResult&) {
+    var received: u8[>..] = [];
+    let input = backend.input(received, timeout_ms);
+    if received.len > bytes.len {
+        result.input = loon::Input.Error;
+        return;
+    }
+    for i in received.len { bytes[i] = received[i]; }
+    result = loon_native::ReadResult { input, backend.options.size, received.len };
+}
+
+export fn loon_backend_resize(size: loon::TerminalSize&) -> bool {
+    let changed = backend.refresh_size();
+    size = backend.options.size;
+    return changed;
+}

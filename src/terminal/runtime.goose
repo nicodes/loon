@@ -80,24 +80,44 @@ fn pending_event(context: EventLoop&, payload: u8[>..]&, now: i64 = clock_ns()) 
 }
 
 fn run_loop<Session, Model, Update, Paint>(session: Session&, model: Model&, context: EventLoop&, resize_poll_ms: i32 = 500) -> bool {
+    fn idle(_model: Model&, _context: EventLoop&) -> LoopAction { return LoopAction.Wait; }
+    return detail_run_loop(session, model, context, resize_poll_ms, Update, Paint, idle);
+}
+
+fn detail_run_loop<Session, Model, Update, Paint, Poll>(session: Session&, model: Model&, context: EventLoop&,
+    resize_poll_ms: i32) -> bool {
     var display = loon::Frame { .. };
     var next = loon::Frame { .. };
     var decoder = EventDecoder { .. };
     var payload: u8[>..] = [];
     var redraw = true;
+    var prefer_input = false;
     let interval = (max(0, resize_poll_ms) as i64) * 1000000;
     var poll_at = clock_ns() + interval;
     while true {
+        match Poll(model, context) {
+            Wait => {},
+            Draw => { redraw = true; },
+            Quit => { return true; },
+            Fail => { return false; },
+        }
         if redraw {
             let painted = draw(session, display, next) { frame => Paint(model, frame); };
             if !painted { return false; }
             redraw = false;
         }
-        var event = pending_event(context, payload);
-        if event == Event.Idle && interval > 0 && clock_ns() >= poll_at
+        var event = Event.Idle;
+        if interval > 0 && clock_ns() >= poll_at
             && !decoder.pasting && decoder.consumed == decoder.bytes.len {
             if refresh_size(session) { event = Event.Resize { session.options.size }; }
             poll_at = clock_ns() + interval;
+        }
+        // Alternate when both the terminal and application have work ready.
+        if event == Event.Idle && prefer_input { event = read_event(session, decoder, payload, 0); }
+        prefer_input = false;
+        if event == Event.Idle {
+            event = pending_event(context, payload);
+            prefer_input = event != Event.Idle;
         }
         if event == Event.Idle {
             let timer = detail_due_timer(context);

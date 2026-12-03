@@ -6,7 +6,7 @@ import loon.examples.widget_tour;
 import os;
 import std;
 
-fn run<Session>(profile: loon::ColorProfile) {
+fn run() {
     let values = args();
     let name = if values.len > 1 { values[1] } else { "" };
     if name != "dashboard" && name != "search" && name != "widgets" {
@@ -22,8 +22,10 @@ fn run<Session>(profile: loon::ColorProfile) {
         write_stderr(usage);
         exit(2);
     }
-    var options = loon::TerminalOptions { profile: profile,
-        input: loon::InputModes { mouse: loon::MouseMode.Buttons, paste: name == "search", extended_keys: true, .. }, .. };
+    let dashboard = name == "dashboard";
+    let search = name == "search";
+    var options = loon_terminal::options();
+    options.input = loon::InputModes { mouse: loon::MouseMode.Buttons, paste: search, extended_keys: true, .. };
     if values.len == 4 {
         let width, have_width = parse_int(values[2]);
         let height, have_height = parse_int(values[3]);
@@ -34,10 +36,9 @@ fn run<Session>(profile: loon::ColorProfile) {
         }
         options.size = loon::TerminalSize { width as i32, height as i32 };
     }
-    let completed = loon_terminal::run<Session>(options) { session =>
-        loon_terminal::refresh_size(session);
-        if name == "dashboard" { operations_dashboard::run(session) }
-        else if name == "search" { incident_search::run(session) }
+    let completed = loon_terminal::run(options) { session =>
+        if dashboard { operations_dashboard::run(session) }
+        else if search { incident_search::run(session) }
         else { widget_tour::run(session) }
     };
     if !completed {

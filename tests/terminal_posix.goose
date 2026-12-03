@@ -31,7 +31,7 @@ fn child() {
     assert(loon_terminal::input(session, keys, 0) == loon::Input.Closed);
     assert(!loon_terminal::refresh_size(session));
     let inline = loon::TerminalOptions { viewport: loon::inline_viewport(2), size: loon::TerminalSize { 10, 4 }, .. };
-    let completed = loon_terminal::run<loon_posix::Session>(inline) { active =>
+    let completed = loon_terminal::run(inline) { active =>
         assert(loon_terminal::draw(active, display, frame) { view =>
             loon::text(view, view.area, 0, 0, "INLINE");
         });
