@@ -1,3 +1,4 @@
+cmake_target = "loon_terminal_backend";
 exclude = ["docs", "examples", "tests", "tools"];
 dylibs_linux = ["loon_posix=libc.so.6"];
 dylibs_macos = ["loon_posix=libSystem.B.dylib"];

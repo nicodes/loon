@@ -101,7 +101,7 @@ fn main() {
 
     let interactive = loon::TerminalOptions { viewport: loon::inline_viewport(2),
         input: loon::InputModes { mouse: loon::MouseMode.Buttons, focus: true, extended_keys: true, .. }, .. };
-    assert(loon_terminal::run<loon_windows::Session>(interactive) { active =>
+    assert(loon_terminal::run(interactive) { active =>
         assert(FlushConsoleInputBuffer(stdin) != 0);
         var decoder = loon_terminal::EventDecoder { .. };
         send_record(stdin, loon_windows::ConsoleRecord { kind: 1, down: 1, repeat: 1, unit: 3, controls: 8, .. });

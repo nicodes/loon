@@ -226,13 +226,14 @@ fn color_profile_for(term: const u8[:], colorterm: const u8[:], no_color: bool =
     return ColorProfile.Ansi16;
 }
 
-fn detect_color_profile() -> ColorProfile {
+fn detect_color_profile(fallback: ColorProfile = ColorProfile.Ansi16) -> ColorProfile {
     var term:      u8[>..] = [];
     var colorterm: u8[>..] = [];
     var no_color:  u8[>..] = [];
     env("TERM", term);
     env("COLORTERM", colorterm);
     env("NO_COLOR", no_color);
+    if term.len == 0 && colorterm.len == 0 && no_color.len == 0 { return fallback; }
     return color_profile_for(term, colorterm, no_color.len != 0);
 }
 

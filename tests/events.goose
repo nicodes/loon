@@ -106,6 +106,8 @@ fn main() {
     simulation();
     fragmented_session_input();
     runtime();
+    runtime_fairness();
+    runtime_effects();
     print("Terminal event and headless session checks passed");
 }
 
@@ -139,4 +141,89 @@ fn runtime() {
         loon_terminal::run_loop(session, count, context, runtime_update, runtime_paint)
     });
     assert(count == 1);
+}
+
+struct Fairness { messages: i32 = 0, keys: i32 = 0 }
+
+fn fairness_update(model: Fairness&, context: loon_terminal::EventLoop&, event: loon_terminal::Event,
+    _payload: const u8[:]) -> loon_terminal::LoopAction {
+    match event {
+        Message message => {
+            model.messages++;
+            assert(model.messages <= 2 && message.id == 1);
+            loon_terminal::post(context, 1);
+            return loon_terminal::LoopAction.Wait;
+        },
+        Key key => {
+            model.keys++;
+            assert(model.messages == model.keys);
+            if key.key.scalar == 'q' { return loon_terminal::LoopAction.Quit; }
+            assert(key.key.scalar == 'a');
+            return loon_terminal::LoopAction.Wait;
+        },
+        _ => { return loon_terminal::LoopAction.Fail; },
+    }
+}
+
+fn fairness_paint(_model: const Fairness&, frame: loon::Frame&) {
+    loon::text(frame, frame.area, 0, 0, "Busy");
+}
+
+fn runtime_fairness() {
+    var context = loon_terminal::EventLoop { .. };
+    var model = Fairness { .. };
+    loon_terminal::post(context, 1);
+    let options = loon::TerminalOptions { size: loon::TerminalSize { 12, 4 }, .. };
+    assert(loon_terminal::run<loon_test::Session>(options) { session =>
+        assert(loon_test::send(session, "aq"));
+        loon_terminal::run_loop(session, model, context, fairness_update, fairness_paint)
+    });
+    assert(model.messages == 2 && model.keys == 2);
+}
+
+struct EffectValue { count: i32 }
+struct EffectModel { keys: i32 = 0, count: i32 = 0 }
+var effect_polls = 0;
+
+fn test_poll() -> loon_terminal::EffectCompletion<EffectValue> {
+    effect_polls++;
+    if effect_polls == 2 {
+        return loon_terminal::EffectCompletion<EffectValue>.Ready { EffectValue { 23 } };
+    }
+    return loon_terminal::EffectCompletion<EffectValue>.Pending;
+}
+
+fn effect_update(model: EffectModel&, _context: loon_terminal::EventLoop&, event: loon_terminal::AppEvent<EffectValue>,
+    _payload: const u8[:]) -> loon_terminal::LoopAction {
+    match event {
+        Effect completion => {
+            assert(model.keys == 1 && model.count == 0);
+            model.count = completion.value.count;
+            return loon_terminal::LoopAction.Draw;
+        },
+        Terminal source => {
+            match source.event {
+                Key pressed => {
+                    model.keys++;
+                    if pressed.key.scalar == 'q' { return loon_terminal::LoopAction.Quit; }
+                    return loon_terminal::LoopAction.Wait;
+                },
+                _ => { return loon_terminal::LoopAction.Fail; },
+            }
+        },
+    }
+}
+
+fn effect_paint(_model: const EffectModel&, frame: loon::Frame&) {
+    loon::text(frame, frame.area, 0, 0, "Effects");
+}
+
+fn runtime_effects() {
+    var model = EffectModel { .. };
+    var context = loon_terminal::EventLoop { .. };
+    assert(loon_terminal::run<loon_test::Session>() { session =>
+        assert(loon_test::send(session, "aq"));
+        loon_terminal::run_effects<EffectValue>(session, model, context, test_poll, effect_update, effect_paint)
+    });
+    assert(model.keys == 2 && model.count == 23);
 }

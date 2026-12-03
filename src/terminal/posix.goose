@@ -21,6 +21,9 @@ extern "loon_posix" {
     fn select(count: i32, read_set: DescriptorSet&, write_set: u64, error_set: u64, timeout: Timeval&) -> i32;
     fn read(fd: i32, buffer: u8&, count: u64) -> i64;
     fn write(fd: i32, buffer: const u8&, count: u64) -> i64;
+    fn popen(command: const u8&, mode: const u8&) -> u64;
+    fn pclose(stream: u64) -> i32;
+    fn fgets(buffer: u8&, limit: i32, stream: u64) -> u64;
 }
 
 root struct Session {
@@ -29,6 +32,7 @@ root struct Session {
     options:      loon::TerminalOptions = loon::TerminalOptions { .. },
     presentation: loon::Presentation    = loon::Presentation { .. },
     pending:      u8[>..]               = [],
+    report_retry: i64                   = 0,
 }
 
 fn detail_write(_session: const Session&, bytes: const u8[:]) -> bool {
@@ -75,6 +79,7 @@ fn open(session: Session&, options: loon::TerminalOptions = loon::TerminalOption
     }
     session.presentation = loon::Presentation { .. };
     session.pending.clear();
+    session.report_retry = 0;
     if !detail_write(session, bytes) {
         close(session);
         return false;
@@ -129,9 +134,39 @@ fn probe_size(session: Session&, timeout_ms: i32 = 75) -> bool {
     return false;
 }
 
+// stty reads the kernel's current tty size on Linux and macOS, including PTYs
+// owned by multiplexers. The command and its arguments are fixed.
+fn detail_system_size() -> loon::TerminalSize {
+    let command = if file_exists("/bin/stty") { "/bin/stty size 2>/dev/null\0" }
+                  else { "/usr/bin/stty size 2>/dev/null\0" };
+    let mode = "r\0";
+    let stream = popen(command[0], mode[0]);
+    var size = loon::TerminalSize { 0, 0 };
+    if stream == 0 { return size; }
+    var bytes: u8[64] = [0; 64];
+    let filled = fgets(bytes[0], 64, stream) != 0;
+    if pclose(stream) != 0 || !filled { return size; }
+    let end = find(bytes[..], "\n");
+    let gap = find(bytes[..], " ");
+    if gap < 1 || end <= gap + 1 { return size; }
+    let height, height_ok = parse_int(bytes[..gap]);
+    let width, width_ok = parse_int(bytes[gap + 1..end]);
+    if height_ok && width_ok && width > 0 && width <= loon::MAX_FRAME_DIMENSION
+        && height > 0 && height <= loon::MAX_FRAME_DIMENSION {
+        size = loon::TerminalSize { width as! i32, height as! i32 };
+    }
+    return size;
+}
+
 fn refresh_size(session: Session&) -> bool {
+    if !session.active { return false; }
     let previous = session.options.size;
-    return probe_size(session) && session.options.size != previous;
+    if set_size(session, detail_system_size()) { return session.options.size != previous; }
+    let now = clock_ns();
+    if session.pending.len != 0 || now < session.report_retry { return false; }
+    if probe_size(session) { return session.options.size != previous; }
+    session.report_retry = now + 5000000000;
+    return false;
 }
 
 fn input(session: Session&, out: u8[>..]&, timeout_ms: i32 = 100) -> loon::Input {

@@ -117,11 +117,8 @@
         <section id="terminal">
           <h3>Handle terminal input</h3>
           <p>Use <code>loon_terminal::run</code> to open a terminal session and restore its modes when your callback returns. During the session, <code>run_loop</code> calls <code>paint</code> on the first frame and when <code>update</code> requests a redraw.</p>
-          <p>Choose the source for your operating system and run it in a real terminal. Press <kbd>Space</kbd> to increment the counter and <kbd>q</kbd> or <kbd>Esc</kbd> to exit.</p>
-          <details class="variant" open>
-            <summary>Linux and macOS</summary>
-            <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>counter-posix.goose</strong><button type="button" class="copy" data-copy aria-label="Copy counter-posix.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
-<span class="syntax-keyword">import</span> loon.terminal.posix;
+          <p>Install CMake and a C toolchain alongside Goose for live sessions. Save <a href="../code/counter.goose" download>counter.goose</a> and run <code>goose run counter.goose</code> from a terminal. Press <kbd>Space</kbd> to increment the counter and <kbd>q</kbd> or <kbd>Esc</kbd> to exit.</p>
+          <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>counter.goose</strong><button type="button" class="copy" data-copy aria-label="Copy counter.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
 <span class="syntax-keyword">import</span> std;
 
 <span class="syntax-keyword">fn</span> paint(count: <span class="syntax-keyword">const</span> i32&amp;, frame: loon::Frame&amp;) {
@@ -145,49 +142,10 @@
 <span class="syntax-keyword">fn</span> main() {
     <span class="syntax-keyword">var</span> count: i32 = <span class="syntax-number">0</span>;
     <span class="syntax-keyword">var</span> context = loon_terminal::EventLoop { .. };
-    <span class="syntax-keyword">let</span> options = loon::TerminalOptions { profile: loon::detect_color_profile(), .. };
-    <span class="syntax-keyword">assert</span>(loon_terminal::run&lt;loon_posix::Session&gt;(options) { session =&gt;
-        loon_terminal::refresh_size(session);
+    <span class="syntax-keyword">assert</span>(loon_terminal::run() { session =&gt;
         loon_terminal::run_loop(session, count, context, update, paint)
     });
 }</code></pre></div>
-            <p><code>goose run counter-posix.goose</code></p>
-          </details>
-          <details class="variant">
-            <summary>Windows</summary>
-            <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>counter-windows.goose</strong><button type="button" class="copy" data-copy aria-label="Copy counter-windows.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
-<span class="syntax-keyword">import</span> loon.terminal.windows;
-<span class="syntax-keyword">import</span> std;
-
-<span class="syntax-keyword">fn</span> paint(count: <span class="syntax-keyword">const</span> i32&amp;, frame: loon::Frame&amp;) {
-    <span class="syntax-keyword">let</span> area = loon::panel(frame, frame.area, <span class="syntax-string">&quot; Counter &quot;</span>);
-    loon::text(frame, area, area.x, area.y, str(<span class="syntax-string">&quot;Count: &quot;</span>, count));
-    loon::text(frame, area, area.x, area.y + <span class="syntax-number">1</span>, <span class="syntax-string">&quot;Space increment   Q quit&quot;</span>);
-}
-
-<span class="syntax-keyword">fn</span> update(count: i32&amp;, _context: loon_terminal::EventLoop&amp;,
-          event: loon_terminal::Event, _payload: <span class="syntax-keyword">const</span> u8[:]) -&gt; loon_terminal::LoopAction {
-    <span class="syntax-keyword">let</span> key = <span class="syntax-keyword">match</span> event { Key pressed =&gt; pressed.key, _ =&gt; { <span class="syntax-keyword">return</span> loon_terminal::LoopAction.Wait; } };
-    <span class="syntax-keyword">if</span> key.action == loon_terminal::KeyAction.Release { <span class="syntax-keyword">return</span> loon_terminal::LoopAction.Wait; }
-    <span class="syntax-keyword">if</span> key.code == loon_terminal::KeyCode.Escape || key.scalar == &#x27;q&#x27; { <span class="syntax-keyword">return</span> loon_terminal::LoopAction.Quit; }
-    <span class="syntax-keyword">if</span> key.scalar == &#x27; &#x27; {
-        count += <span class="syntax-number">1</span>;
-        <span class="syntax-keyword">return</span> loon_terminal::LoopAction.Draw;
-    }
-    <span class="syntax-keyword">return</span> loon_terminal::LoopAction.Wait;
-}
-
-<span class="syntax-keyword">fn</span> main() {
-    <span class="syntax-keyword">var</span> count: i32 = <span class="syntax-number">0</span>;
-    <span class="syntax-keyword">var</span> context = loon_terminal::EventLoop { .. };
-    <span class="syntax-keyword">let</span> options = loon::TerminalOptions { profile: loon::detect_color_profile(), .. };
-    <span class="syntax-keyword">assert</span>(loon_terminal::run&lt;loon_windows::Session&gt;(options) { session =&gt;
-        loon_terminal::refresh_size(session);
-        loon_terminal::run_loop(session, count, context, update, paint)
-    });
-}</code></pre></div>
-            <p><code>goose run counter-windows.goose</code></p>
-          </details>
           <div class="note"><strong>Choosing a viewport</strong><p>The default opens the alternate screen. Use <code>inline_viewport(height)</code> for a UI that keeps the surrounding terminal output visible, or <code>fixed_viewport(rect)</code> for a specific region. Pass the viewport in <code>TerminalOptions</code>.</p></div>
         </section>
       </div>
@@ -251,7 +209,7 @@
         </section>
         <section id="events">
           <h3>Events and redraws</h3>
-          <p>The decoder keeps partial input across reads so UTF-8 and terminal escape sequences can arrive in fragments. The event loop also delivers timers, queued messages, and resize events.</p>
+          <p>The decoder keeps partial input across reads so UTF-8 and terminal escape sequences can arrive in fragments. The event loop gives terminal input a turn while processing timers and queued messages. Use <code>run_effects&lt;Result&gt;</code> with a nonblocking poll function to deliver typed results alongside terminal input.</p>
           <figure class="diagram">
             <figcaption>Application loop</figcaption>
             <ol class="flow flow-events">
@@ -266,7 +224,7 @@
         </section>
         <section id="sessions">
           <h3>One session API, three backends</h3>
-          <p>Live entry points select the backend by importing the matching platform module. A generic app callback can use the same <code>loon_terminal</code> operations with any of these session types.</p>
+          <p>Apps use one terminal API on Linux, macOS, and Windows. The Goose package build selects the host backend and compiles it from Goose source. Apps can exercise the same update and paint callbacks with <code>loon_test::Session</code>.</p>
           <figure class="diagram session-diagram">
             <figcaption>Session selection</figcaption>
             <div class="session-root focus-node"><strong>loon_terminal::run</strong><span>Open, use, restore</span></div>
@@ -276,7 +234,7 @@
               <li><code>loon_test::Session</code><span>In-memory input and frames</span></li>
             </ul>
           </figure>
-          <div class="note"><strong>Terminal sizing</strong><p>Windows reads the visible console dimensions through the Win32 console API. On POSIX, Loon requests the terminal’s text-area size. Set <code>TerminalOptions.size</code> for terminals that use the fallback.</p></div>
+          <div class="note"><strong>Terminal sizing</strong><p>Loon checks the console or tty size, then requests a terminal size report if needed. When neither provides a size, it uses the fallback in <code>TerminalOptions.size</code>.</p></div>
         </section>
         <section id="api">
           <h3>API map</h3>

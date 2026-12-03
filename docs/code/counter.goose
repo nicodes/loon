@@ -1,5 +1,4 @@
 import loon from "nicodes/loon@main";
-import loon.terminal.windows;
 import std;
 
 fn paint(count: const i32&, frame: loon::Frame&) {
@@ -23,9 +22,7 @@ fn update(count: i32&, _context: loon_terminal::EventLoop&,
 fn main() {
     var count: i32 = 0;
     var context = loon_terminal::EventLoop { .. };
-    let options = loon::TerminalOptions { profile: loon::detect_color_profile(), .. };
-    assert(loon_terminal::run<loon_windows::Session>(options) { session =>
-        loon_terminal::refresh_size(session);
+    assert(loon_terminal::run() { session =>
         loon_terminal::run_loop(session, count, context, update, paint)
     });
 }

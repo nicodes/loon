@@ -22,7 +22,7 @@ ASSETS = (
     "copy-16.svg", "check-16.svg", "x-16.svg", "file-16.svg", "terminal-16.svg",
     "octicons-LICENSE.txt",
 )
-SNIPPETS = ("hello.goose", "layout.goose", "counter-posix.goose", "headless.goose")
+SNIPPETS = ("hello.goose", "layout.goose", "counter.goose", "headless.goose")
 FRAGMENTS = ("install-goose", "import-loon")
 GOOSE_TOKEN = re.compile(
     r'(?P<string>"(?:[^"\\]|\\.)*")|(?P<keyword>\b(?:assert|const|else|fn|from|if|import|let|match|return|var)\b)'
@@ -143,9 +143,6 @@ def build(source, output):
         name: (source / "fragments" / f"{name}.html").read_text(encoding="utf-8").strip()
         for name in FRAGMENTS
     }
-    snippets["counter-windows.goose"] = snippets["counter-posix.goose"].replace(
-        "loon.terminal.posix", "loon.terminal.windows"
-    ).replace("loon_posix::Session", "loon_windows::Session")
     (output / "code").mkdir(exist_ok=True)
     for name, snippet in snippets.items():
         (output / "code" / name).write_text(snippet, encoding="utf-8")

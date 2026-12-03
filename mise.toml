@@ -36,16 +36,19 @@ for example in examples/*.goose; do
 done
 goose run examples/widget_tour.goose -- calendar
 goose run examples/widget_tour.goose -- map
-for launcher in tools/examples/{posix,windows}.goose; do
-  goose check "$launcher"
-done
+goose check tools/examples/main.goose
 for example in dashboard search widgets; do
   mise run "example:$example" -- --help
 done
 
+staging=$(mktemp -d)
+trap 'rm -rf -- "$staging"' EXIT
+goose build tests/portable.goose -o "$staging/loon-portable.exe"
+"$staging/loon-portable.exe"
+goose build examples/picker/main.goose -o "$staging/loon-picker.exe"
+"$staging/loon-picker.exe" --check
+
 if [[ "$platform" == linux ]]; then
-  staging=$(mktemp -d)
-  trap 'rm -rf -- "$staging"' EXIT
   goose run examples/operations_dashboard.goose > "$staging/dashboard.jit.txt"
   goose build examples/operations_dashboard.goose -o "$staging/loon-example"
   "$staging/loon-example" > "$staging/dashboard.aot.txt"
@@ -61,15 +64,23 @@ run = [{ task = "lint" }, { task = "test" }]
 
 [tasks."example:dashboard"]
 description = "Open the operations dashboard example"
-run = "goose run tools/examples/posix.goose -- dashboard"
-run_windows = "goose run tools/examples/windows.goose -- dashboard"
+run = "goose run tools/examples/main.goose -- dashboard"
 
 [tasks."example:search"]
 description = "Open the incident search example"
-run = "goose run tools/examples/posix.goose -- search"
-run_windows = "goose run tools/examples/windows.goose -- search"
+run = "goose run tools/examples/main.goose -- search"
 
 [tasks."example:widgets"]
 description = "Open the widget tour example"
-run = "goose run tools/examples/posix.goose -- widgets"
-run_windows = "goose run tools/examples/windows.goose -- widgets"
+run = "goose run tools/examples/main.goose -- widgets"
+
+[tasks."example:picker"]
+description = "Build and open the asynchronous file picker"
+shell = "bash -c"
+run = '''
+set -euo pipefail
+staging=$(mktemp -d)
+trap 'rm -rf -- "$staging"' EXIT
+goose build examples/picker/main.goose -o "$staging/loon-picker.exe"
+"$staging/loon-picker.exe"
+'''
