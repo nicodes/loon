@@ -342,6 +342,85 @@ fn inferred_releases() {
     assert(tracker.held.len == 0);
 }
 
+fn decode_key(decoder: loon_terminal::EventDecoder&, bytes: const u8[:]) -> loon_terminal::Key {
+    var text: u8[>..] = [];
+    assert(loon_terminal::feed_events(decoder, bytes));
+    let event = loon_terminal::next_event(decoder, text);
+    match event {
+        Key value => { return value.key; },
+        _ => { assert(false); },
+    }
+    return loon_terminal::Key { code: loon_terminal::KeyCode.Escape, .. };
+}
+
+fn all_keys_sequences() {
+    var decoder = loon_terminal::EventDecoder { .. };
+    var tracker = loon_terminal::KeyTracker { .. };
+    var out: u8[>..] = [];
+    loon::ansi_input_modes(loon::InputModes { all_keys: true, .. }, true, out);
+    assert(out == "\x1b[>27u");
+    loon::ansi_input_modes(loon::InputModes { all_keys: true, .. }, false, out);
+    assert(out == "\x1b[>27u\x1b[<u");
+    out.clear();
+    loon::ansi_input_modes(loon::InputModes { extended_keys: true, .. }, true, out);
+    assert(out == "\x1b[>3u");
+
+    // Plain letter with associated text, then its release.
+    var key = decode_key(decoder, "\x1b[97;1;97u");
+    assert(key.code == loon_terminal::KeyCode.Character && key.scalar == 'a' && key.action == loon_terminal::KeyAction.Press);
+    loon_terminal::tracker_event(tracker, loon_terminal::Event.Key { key }, 0);
+    assert(loon_terminal::key_down(tracker, loon_terminal::char_id('a')));
+    key = decode_key(decoder, "\x1b[97;1:3u");
+    assert(key.scalar == 'a' && key.action == loon_terminal::KeyAction.Release);
+    loon_terminal::tracker_event(tracker, loon_terminal::Event.Key { key }, 10 * MS);
+    assert(!loon_terminal::key_down(tracker, loon_terminal::char_id('a')) && loon_terminal::tracker_real_releases(tracker));
+    // Shift produces the capital through the text field, or the shifted code without text.
+    key = decode_key(decoder, "\x1b[97:65;2;65u");
+    assert(key.scalar == 'A' && key.modifiers.shift);
+    key = decode_key(decoder, "\x1b[97:65:97;2u");
+    assert(key.scalar == 'A' && key.modifiers.shift);
+    key = decode_key(decoder, "\x1b[49:33;2;33u");
+    assert(key.scalar == '!');
+    // Space press, repeat, release keep a held key exact for any duration.
+    key = decode_key(decoder, "\x1b[32;1;32u");
+    assert(key.scalar == ' ' && key.action == loon_terminal::KeyAction.Press);
+    loon_terminal::tracker_event(tracker, loon_terminal::Event.Key { key }, 100 * MS);
+    key = decode_key(decoder, "\x1b[32;1:2;32u");
+    assert(key.action == loon_terminal::KeyAction.Repeat);
+    loon_terminal::tracker_event(tracker, loon_terminal::Event.Key { key }, 200 * MS);
+    loon_terminal::tracker_tick(tracker, 90000 * MS);
+    assert(loon_terminal::key_down(tracker, loon_terminal::char_id(' ')));
+    key = decode_key(decoder, "\x1b[32;1:3u");
+    assert(key.action == loon_terminal::KeyAction.Release);
+    loon_terminal::tracker_event(tracker, loon_terminal::Event.Key { key }, 90001 * MS);
+    assert(!loon_terminal::key_down(tracker, loon_terminal::char_id(' ')));
+    // Digits, Enter, Tab, and Backspace.
+    key = decode_key(decoder, "\x1b[53;1;53u");
+    assert(key.code == loon_terminal::KeyCode.Character && key.scalar == '5');
+    assert(decode_key(decoder, "\x1b[13;1u").code == loon_terminal::KeyCode.Enter);
+    assert(decode_key(decoder, "\x1b[9;1:3u").code == loon_terminal::KeyCode.Tab);
+    key = decode_key(decoder, "\x1b[127;1:3u");
+    assert(key.code == loon_terminal::KeyCode.Backspace && key.action == loon_terminal::KeyAction.Release);
+    // Malformed sequences are not keys.
+    var text: u8[>..] = [];
+    assert(loon_terminal::feed_events(decoder, "\x1b[0;1u\x1b[97;1;1;1u"));
+    assert(loon_terminal::next_event(decoder, text) == loon_terminal::Event.Unknown);
+    assert(loon_terminal::next_event(decoder, text) == loon_terminal::Event.Unknown);
+
+    // Text input keeps working when plain text arrives as CSI u.
+    var editor = loon::Editor { .. };
+    let sequences = ["\x1b[104;1;104u", "\x1b[104;1:3u", "\x1b[105;1;105u", "\x1b[32;1;32u", "\x1b[119:87;2;87u",
+                     "\x1b[119;1:3u", "\x1b[127;1u", "\x1b[127;1:3u"];
+    for n in sequences.len {
+        assert(loon_terminal::feed_events(decoder, sequences[n]));
+        loon::editor_handle(editor, loon_terminal::next_event(decoder, text), text);
+    }
+    assert(editor.value == "hi ");
+    var matches: loon::FuzzyMatch[>..] = [];
+    loon::fuzzy_filter(editor.value, ["hi there", "nope"], matches);
+    assert(matches.len == 1 && matches[0].index == 0);
+}
+
 fn main() {
     surface_basics();
     drawing();
@@ -350,5 +429,6 @@ fn main() {
     images();
     real_releases();
     inferred_releases();
+    all_keys_sequences();
     print("Pixel surface, image, and held key checks passed");
 }

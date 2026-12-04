@@ -17,6 +17,9 @@ struct InputModes {
     focus:         bool      = false,
     paste:         bool      = false,
     extended_keys: bool      = false,
+    // Kitty flags 1|2|8|16: every key, including plain text, arrives as CSI u with press, repeat,
+    // and release events and the produced text. Implies extended_keys.
+    all_keys: bool = false,
 }
 
 struct Viewport {
@@ -126,7 +129,9 @@ fn ansi_input_modes(modes: InputModes, enable: bool, out: u8[>..]&) {
     }
     if modes.focus { detail_input_mode(out, 1004, enable); }
     if modes.paste { detail_input_mode(out, 2004, enable); }
-    if modes.extended_keys { out.append(if enable { "\x1b[>3u" } else { "\x1b[<u" }); }
+    if modes.extended_keys || modes.all_keys {
+        out.append(if !enable { "\x1b[<u" } else if modes.all_keys { "\x1b[>27u" } else { "\x1b[>3u" });
+    }
 }
 
 const ANSI16: u32[16] = [0x000000, 0x800000, 0x008000, 0x808000, 0x000080, 0x800080, 0x008080, 0xc0c0c0,

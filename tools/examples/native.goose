@@ -27,7 +27,8 @@ fn run() {
     let search = name == "search";
     let pixel_demo = name == "pixels";
     var options = loon_terminal::options();
-    options.input = loon::InputModes { mouse: loon::MouseMode.Buttons, paste: search, extended_keys: true, .. };
+    options.input = loon::InputModes { mouse: loon::MouseMode.Buttons, paste: search, extended_keys: true,
+                                   all_keys: pixel_demo, .. };
     if values.len == 4 {
         let width, have_width = parse_int(values[2]);
         let height, have_height = parse_int(values[3]);

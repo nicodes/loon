@@ -57,6 +57,10 @@ fn plasma(surface: loon::Surface&, colors: const loon::Pixel[:], time: f64) {
     }
 }
 
+fn held(keys: const loon_terminal::KeyTracker&, code: loon_terminal::KeyCode, letter: i64) -> bool {
+    return loon_terminal::key_down(keys, loon_terminal::key_id(code)) || loon_terminal::key_down(keys, loon_terminal::char_id(letter));
+}
+
 fn body_area(model: const Model&) -> loon::Rect {
     return loon::Rect { 0, 1, model.cols, max(0, model.rows - 3) };
 }
@@ -69,10 +73,11 @@ fn step(model: Model&, now: i64) {
     loon_terminal::tracker_tick(model.keys, now);
     var dx = 0.0;
     var dy = 0.0;
-    if loon_terminal::key_down(model.keys, loon_terminal::key_id(loon_terminal::KeyCode.Left)) { dx -= 1.0; }
-    if loon_terminal::key_down(model.keys, loon_terminal::key_id(loon_terminal::KeyCode.Right)) { dx += 1.0; }
-    if loon_terminal::key_down(model.keys, loon_terminal::key_id(loon_terminal::KeyCode.Up)) { dy -= 1.0; }
-    if loon_terminal::key_down(model.keys, loon_terminal::key_id(loon_terminal::KeyCode.Down)) { dy += 1.0; }
+    let keys = model.keys;
+    if held(keys, loon_terminal::KeyCode.Left, 'a') { dx -= 1.0; }
+    if held(keys, loon_terminal::KeyCode.Right, 'd') { dx += 1.0; }
+    if held(keys, loon_terminal::KeyCode.Up, 'w') { dy -= 1.0; }
+    if held(keys, loon_terminal::KeyCode.Down, 's') { dy += 1.0; }
     if dx != 0.0 { model.facing = dx > 0.0; }
     let mode = MODES[model.mode];
     loon::surface_fit(model.surface, body_area(model), mode);
@@ -153,7 +158,7 @@ fn paint(model: const Model&, frame: loon::Frame&) {
     let status = loon::Rect { 0, frame.area.height - 2, frame.area.width, 1 };
     loon::fill(frame, status, example_ui::style(example_ui::MUTED, example_ui::PANEL));
     loon::text(frame, status, 0, status.y, line, example_ui::style(example_ui::MUTED, example_ui::PANEL));
-    example_ui::footer(frame, [example_ui::Hint { "Arrows", "move while held" }, example_ui::Hint { "Tab", "pixel mode" },
+    example_ui::footer(frame, [example_ui::Hint { "Arrows/WASD", "move while held" }, example_ui::Hint { "Tab", "pixel mode" },
                                example_ui::Hint { "q", "quit" }]);
 }
 
