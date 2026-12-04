@@ -2,6 +2,7 @@ namespace native_examples;
 
 import loon.examples.incident_search;
 import loon.examples.operations_dashboard;
+import loon.examples.pixels;
 import loon.examples.widget_tour;
 import os;
 import std;
@@ -9,8 +10,8 @@ import std;
 fn run() {
     let values = args();
     let name = if values.len > 1 { values[1] } else { "" };
-    if name != "dashboard" && name != "search" && name != "widgets" {
-        write_stderr("Run one of: mise run example:dashboard, mise run example:search, or mise run example:widgets.\n");
+    if name != "dashboard" && name != "search" && name != "widgets" && name != "pixels" {
+        write_stderr("Run one of: mise run example:dashboard, mise run example:search, mise run example:widgets, or mise run example:pixels.\n");
         exit(2);
     }
     let usage = str("Usage: mise run example:", name, " [width height]\n");
@@ -24,6 +25,7 @@ fn run() {
     }
     let dashboard = name == "dashboard";
     let search = name == "search";
+    let pixel_demo = name == "pixels";
     var options = loon_terminal::options();
     options.input = loon::InputModes { mouse: loon::MouseMode.Buttons, paste: search, extended_keys: true, .. };
     if values.len == 4 {
@@ -39,6 +41,7 @@ fn run() {
     let completed = loon_terminal::run(options) { session =>
         if dashboard { operations_dashboard::run(session) }
         else if search { incident_search::run(session) }
+        else if pixel_demo { pixels::run(session) }
         else { widget_tour::run(session) }
     };
     if !completed {
