@@ -80,15 +80,21 @@ fn pending_event(context: EventLoop&, payload: u8[>..]&, now: i64 = clock_ns()) 
 }
 
 fn run_loop<Session, Model, Update, Paint>(session: Session&, model: Model&, context: EventLoop&, resize_poll_ms: i32 = 500) -> bool {
+    var decoder = EventDecoder { .. };
+    var display = loon::Frame { .. };
+    return run_loop(session, model, context, decoder, display, resize_poll_ms, Update, Paint);
+}
+
+// Reuse the decoder and last presented frame between loops on the same open session.
+fn run_loop<Session, Model, Update, Paint>(session: Session&, model: Model&, context: EventLoop&,
+    decoder: EventDecoder&, display: loon::Frame&, resize_poll_ms: i32 = 500) -> bool {
     fn idle(_model: Model&, _context: EventLoop&) -> LoopAction { return LoopAction.Wait; }
-    return detail_run_loop(session, model, context, resize_poll_ms, Update, Paint, idle);
+    return detail_run_loop(session, model, context, decoder, display, resize_poll_ms, Update, Paint, idle);
 }
 
 fn detail_run_loop<Session, Model, Update, Paint, Poll>(session: Session&, model: Model&, context: EventLoop&,
-    resize_poll_ms: i32) -> bool {
-    var display = loon::Frame { .. };
+    decoder: EventDecoder&, display: loon::Frame&, resize_poll_ms: i32) -> bool {
     var next = loon::Frame { .. };
-    var decoder = EventDecoder { .. };
     var payload: u8[>..] = [];
     var redraw = true;
     var prefer_input = false;

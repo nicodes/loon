@@ -108,6 +108,7 @@ fn main() {
     runtime();
     runtime_fairness();
     runtime_effects();
+    runtime_view_handoff();
     print("Terminal event and headless session checks passed");
 }
 
@@ -226,4 +227,57 @@ fn runtime_effects() {
         loon_terminal::run_effects<EffectValue>(session, model, context, test_poll, effect_update, effect_paint)
     });
     assert(model.keys == 2 && model.count == 23);
+}
+
+fn view_update(view: i32&, _context: loon_terminal::EventLoop&, event: loon_terminal::Event,
+    _payload: const u8[:]) -> loon_terminal::LoopAction {
+    match event {
+        Key pressed => {
+            if view == 0 {
+                assert(pressed.key.code == loon_terminal::KeyCode.Enter);
+                view = 1;
+                return loon_terminal::LoopAction.Quit;
+            }
+            if view == 1 {
+                assert(pressed.key.code == loon_terminal::KeyCode.Right);
+                view = 2;
+                return loon_terminal::LoopAction.Draw;
+            }
+            assert(view == 2 && pressed.key.code == loon_terminal::KeyCode.Left);
+            view = 3;
+            return loon_terminal::LoopAction.Quit;
+        },
+        _ => { return loon_terminal::LoopAction.Fail; },
+    }
+}
+
+fn view_effect(model: i32&, context: loon_terminal::EventLoop&, event: loon_terminal::AppEvent<bool>,
+    payload: const u8[:]) -> loon_terminal::LoopAction {
+    return match event {
+        Terminal input => view_update(model, context, input.event, payload),
+        Effect _ => loon_terminal::LoopAction.Fail,
+    };
+}
+
+fn view_poll() -> loon_terminal::EffectCompletion<bool> { return loon_terminal::EffectCompletion<bool>.Pending; }
+
+fn view_paint(view: const i32&, frame: loon::Frame&) {
+    loon::text(frame, frame.area, 0, 0, if view == 0 { "First view" } else { "Second view" });
+}
+
+fn runtime_view_handoff() {
+    var decoder = loon_terminal::EventDecoder { .. };
+    var display = loon::Frame { .. };
+    var first = loon_terminal::EventLoop { .. };
+    var second = loon_terminal::EventLoop { .. };
+    var view: i32 = 0;
+    assert(loon_terminal::run<loon_test::Session>() { session =>
+        assert(loon_test::send(session, "\r\x1b[C\x1b["));
+        assert(loon_terminal::run_loop(session, view, first, decoder, display, view_update, view_paint));
+        assert(view == 1 && loon::glyph_at(display, 0, 0) == "F");
+        assert(loon_test::send(session, "D"));
+        assert(loon_terminal::set_timer(second, 1, 1000));
+        assert(loon_terminal::run_effects<bool>(session, view, second, decoder, display, view_poll, view_effect, view_paint));
+        view == 3 && loon::glyph_at(display, 0, 0) == "S"
+    });
 }
