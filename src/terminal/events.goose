@@ -116,7 +116,44 @@ fn detail_mouse(final: u8, flags: i32, x: i32, y: i32) -> Event {
     return Event.Mouse { Mouse { x - 1, y - 1, action, button, detail_modifiers((flags >> 2) & 7) } };
 }
 
+// CSI code[:shifted[:base]] ; modifiers[:event] ; text[:text...] u
+fn detail_csi_u(bytes: const u8[:]) -> Event {
+    var values: i64[9] = [0; 9];
+    var field = 0;
+    var sub = 0;
+    for byte in bytes {
+        if byte == ';' {
+            if field == 2 { return Event.Unknown; }
+            field += 1;
+            sub = 0;
+        } else if byte == ':' { sub += 1; }
+        else if byte >= '0' && byte <= '9' {
+            if sub < 3 && values[field * 3 + sub] <= 1114111 {
+                values[field * 3 + sub] = 10 * values[field * 3 + sub] + byte - '0';
+            }
+        } else { return Event.Unknown; }
+    }
+    let code = values[0];
+    let text = values[6];
+    if code <= 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) || text > 0x10ffff
+        || (text >= 0xd800 && text <= 0xdfff) { return Event.Unknown; }
+    let modifiers = detail_modifiers(max(0, (values[3] as i32) - 1));
+    // Kitty functional keys (modifiers, lock keys, media, keypad) live in the Private Use Area. They
+    // only become text when the terminal supplies it; otherwise they are not characters.
+    let functional = code >= 57344 && code <= 63743;
+    if functional && text == 0 { return Event.Unknown; }
+    var key = detail_codepoint(if functional { text } else { code }, modifiers);
+    key.action = match values[4] { 2 => KeyAction.Repeat, 3 => KeyAction.Release, _ => KeyAction.Press };
+    // The produced character wins: associated text, otherwise the shifted code when Shift is held.
+    if key.code == KeyCode.Character {
+        if text > 0 { key.scalar = text; }
+        else if modifiers.shift && values[1] > 0 { key.scalar = values[1]; }
+    }
+    return Event.Key { key };
+}
+
 fn detail_sequence(bytes: const u8[:], final: u8) -> Event {
+    if final == 'u' { return detail_csi_u(bytes); }
     if bytes.len == 0 && (final == 'I' || final == 'O') { return Event.Focus { final == 'I' }; }
     let is_mouse = bytes.len > 0 && bytes[0] == '<';
     var values: i32[4] = [0; 4];

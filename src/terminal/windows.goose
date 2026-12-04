@@ -185,7 +185,8 @@ fn detail_extended_navigation(record: ConsoleRecord, out: u8[>..]&) {
 }
 
 fn detail_key(session: Session&, record: ConsoleRecord, out: u8[>..]&) {
-    let extended = session.options.input.extended_keys;
+    // Console key-up records always exist, so all_keys means the same as extended_keys here.
+    let extended = session.options.input.extended_keys || session.options.input.all_keys;
     if record.down == 0 && !extended { return; }
     let unit = record.unit;
     if unit >= 0xd800 && unit <= 0xdbff {

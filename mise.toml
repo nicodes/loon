@@ -37,7 +37,7 @@ done
 goose run examples/widget_tour.goose -- calendar
 goose run examples/widget_tour.goose -- map
 goose check tools/examples/main.goose
-for example in dashboard search widgets; do
+for example in dashboard search widgets pixels; do
   mise run "example:$example" -- --help
 done
 
@@ -73,6 +73,10 @@ run = "goose run tools/examples/main.goose -- search"
 [tasks."example:widgets"]
 description = "Open the widget tour example"
 run = "goose run tools/examples/main.goose -- widgets"
+
+[tasks."example:pixels"]
+description = "Open the pixel surface example"
+run = "goose run tools/examples/main.goose -- pixels"
 
 [tasks."example:picker"]
 description = "Build and open the asynchronous file picker"
