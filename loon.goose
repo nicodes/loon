@@ -14,10 +14,12 @@ import .src.widgets.canvas;
 import .src.widgets.chart;
 import .src.widgets.controls;
 import .src.widgets.editor;
+import .src.widgets.image;
 import .src.widgets.indicators;
 import .src.widgets.list;
 import .src.widgets.navigation;
 import .src.widgets.sprite;
+import .src.widgets.surface;
 import .src.widgets.table;
 
 import .src.terminal.ansi;
