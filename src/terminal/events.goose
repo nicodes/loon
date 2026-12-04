@@ -138,7 +138,11 @@ fn detail_csi_u(bytes: const u8[:]) -> Event {
     if code <= 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) || text > 0x10ffff
         || (text >= 0xd800 && text <= 0xdfff) { return Event.Unknown; }
     let modifiers = detail_modifiers(max(0, (values[3] as i32) - 1));
-    var key = detail_codepoint(code, modifiers);
+    // Kitty functional keys (modifiers, lock keys, media, keypad) live in the Private Use Area. They
+    // only become text when the terminal supplies it; otherwise they are not characters.
+    let functional = code >= 57344 && code <= 63743;
+    if functional && text == 0 { return Event.Unknown; }
+    var key = detail_codepoint(if functional { text } else { code }, modifiers);
     key.action = match values[4] { 2 => KeyAction.Repeat, 3 => KeyAction.Release, _ => KeyAction.Press };
     // The produced character wins: associated text, otherwise the shifted code when Shift is held.
     if key.code == KeyCode.Character {

@@ -419,6 +419,20 @@ fn all_keys_sequences() {
     var matches: loon::FuzzyMatch[>..] = [];
     loon::fuzzy_filter(editor.value, ["hi there", "nope"], matches);
     assert(matches.len == 1 && matches[0].index == 0);
+    // Modifier and lock keys are not text; keypad keys type their associated text.
+    let functional = ["\x1b[57441;2u", "\x1b[57441;2:3u", "\x1b[57358;1u", "\x1b[57358;1:3u", "\x1b[57404;1;53u"];
+    for n in functional.len {
+        assert(loon_terminal::feed_events(decoder, functional[n]));
+        let event = loon_terminal::next_event(decoder, text);
+        if n == 4 {
+            match event {
+                Key value => { assert(value.key.code == loon_terminal::KeyCode.Character && value.key.scalar == '5'); },
+                _ => { assert(false); },
+            }
+        } else { assert(event == loon_terminal::Event.Unknown); }
+        loon::editor_handle(editor, event, text);
+    }
+    assert(editor.value == "hi 5");
 }
 
 fn main() {
