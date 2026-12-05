@@ -17,8 +17,10 @@ const FISH_ART = """
     """;
 
 const TICK_TIMER = 1;
-const MODES = [loon::SurfaceMode.HalfBlock, loon::SurfaceMode.Quadrant, loon::SurfaceMode.Sextant, loon::SurfaceMode.Braille];
-const MODE_NAMES = ["half blocks", "quadrants", "sextants", "braille"];
+const MODES = [loon::SurfaceMode.FullBlock, loon::SurfaceMode.HalfBlock, loon::SurfaceMode.Quadrant, loon::SurfaceMode.Sextant,
+               loon::SurfaceMode.Octant, loon::SurfaceMode.Braille];
+const MODE_NAMES = ["full blocks (1x1)", "half blocks (1x2)", "quadrants (2x2)", "sextants (2x3)", "octants (2x4)", "braille (2x4)"];
+const MODE_ARGS = ["full", "half", "quadrant", "sextant", "octant", "braille"];
 
 struct Model {
     surface: loon::Surface&,
@@ -27,7 +29,7 @@ struct Model {
     colors:  loon::Pixel[>..]&,
     cols:    i32  = 80,
     rows:    i32  = 24,
-    mode:    i64  = 2,
+    mode:    i64  = 3,
     x:       f64  = 8.0,
     y:       f64  = 6.0,
     facing:  bool = false,
@@ -144,7 +146,7 @@ fn update(model: Model&, _context: loon_terminal::EventLoop&, event: loon_termin
 fn paint(model: const Model&, frame: loon::Frame&) {
     loon::hide_cursor(frame);
     loon::fill(frame, frame.area, example_ui::style(example_ui::TEXT, example_ui::BACKGROUND));
-    example_ui::header(frame, "Pixel surface", MODE_NAMES[model.mode], example_ui::CYAN, example_ui::CYAN);
+    example_ui::header(frame, "Pixel surface", str("Mode: ", MODE_NAMES[model.mode]), example_ui::CYAN, example_ui::CYAN);
     if frame.area.height < 4 { return; }
     loon::render_surface(frame, loon::Rect { 0, 1, frame.area.width, frame.area.height - 3 }, model.surface, MODES[model.mode]);
     var held: u8[>..] = [];
@@ -158,7 +160,7 @@ fn paint(model: const Model&, frame: loon::Frame&) {
     let status = loon::Rect { 0, frame.area.height - 2, frame.area.width, 1 };
     loon::fill(frame, status, example_ui::style(example_ui::MUTED, example_ui::PANEL));
     loon::text(frame, status, 0, status.y, line, example_ui::style(example_ui::MUTED, example_ui::PANEL));
-    example_ui::footer(frame, [example_ui::Hint { "Arrows/WASD", "move while held" }, example_ui::Hint { "Tab", "pixel mode" },
+    example_ui::footer(frame, [example_ui::Hint { "Arrows/WASD", "move while held" }, example_ui::Hint { "Tab", "next mode" },
                                example_ui::Hint { "q", "quit" }]);
 }
 
@@ -189,6 +191,9 @@ fn ::main() {
     var image = loon::Image { .. };
     var colors: loon::Pixel[>..] = [];
     var model = pixels::make_model(surface, keys, image, colors);
+    for value in args()[1..] {
+        for i in pixels::MODE_ARGS.len { if value == pixels::MODE_ARGS[i] { model.mode = i; } }
+    }
     model.time = 1.5;
     pixels::step(model, 1);
     var frame = loon::Frame { .. };

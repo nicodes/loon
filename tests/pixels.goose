@@ -37,6 +37,18 @@ fn surface_basics() {
     assert(w2 == 10 && h2 == 10);
     assert(loon::surface_fit(surface, loon::Rect { 0, 0, 3, 2 }, loon::SurfaceMode.Braille));
     assert(surface.width == 6 && surface.height == 8);
+
+    let area = loon::Rect { 0, 0, 7, 3 };
+    let fw, fh = loon::surface_size_for(area, loon::SurfaceMode.FullBlock);
+    assert(fw == 7 && fh == 3);
+    let ow, oh = loon::surface_size_for(area, loon::SurfaceMode.Octant);
+    assert(ow == 14 && oh == 12);
+    let nw, nh = loon::surface_size_for(loon::Rect { 0, 0, -4, 3 }, loon::SurfaceMode.Octant);
+    assert(nw == 0 && nh == 12);
+    assert(loon::surface_fit(surface, loon::Rect { 0, 0, 3, 2 }, loon::SurfaceMode.Octant));
+    assert(surface.width == 6 && surface.height == 8);
+    assert(loon::surface_fit(surface, loon::Rect { 0, 0, 3, 2 }, loon::SurfaceMode.FullBlock));
+    assert(surface.width == 3 && surface.height == 2);
 }
 
 fn drawing() {
@@ -170,6 +182,138 @@ fn render_modes() {
     loon::surface_clear(surface, RED);
     loon::render_surface(frame, frame.area, surface, loon::SurfaceMode.Braille);
     assert(loon::glyph_at(frame, 1, 0) == "⣿");
+}
+
+struct Glyph { bytes: u8[4] = [0; 4], length: i64 = 0 }
+
+fn octant_glyph(code: u32) -> u8[>..] {
+    var out: u8[>..] = [];
+    push_utf8(out, code);
+    return out;
+}
+
+fn octant_mask_pixels(surface: loon::Surface&, mask: i32, pixel: loon::Pixel) {
+    loon::surface_clear(surface);
+    for i in 8 as i32 { if (mask & (1 << i)) != 0 { loon::surface_set(surface, i % 2, i / 2, pixel); } }
+}
+
+fn full_block_and_octant() {
+    var frame = loon::Frame { .. };
+    var surface = loon::Surface { .. };
+    assert(loon::begin(frame, 4, 2, loon::Style { bg: loon::rgb(0x202020), .. }));
+
+    // Full block: one pixel per cell, exact color as the background of a space.
+    assert(loon::surface_begin(surface, 3, 2));
+    loon::surface_set(surface, 0, 0, loon::pixel(0x123456));
+    loon::surface_set(surface, 1, 0, RED);
+    loon::surface_set(surface, 1, 1, loon::pixel_rgba(0x00ff00, 40));
+    loon::surface_set(surface, 2, 1, BLUE);
+    loon::render_surface(frame, frame.area, surface, loon::SurfaceMode.FullBlock);
+    var fg, bg = colors(frame, 0, 0);
+    assert(loon::glyph_at(frame, 0, 0) == " " && bg == loon::rgb(0x123456));
+    fg, bg = colors(frame, 1, 0);
+    assert(loon::glyph_at(frame, 1, 0) == " " && bg == loon::rgb(0xff0000));
+    // Transparent pixels leave the cell untouched, including a glyph already there.
+    fg, bg = colors(frame, 2, 0);
+    assert(loon::glyph_at(frame, 2, 0) == " " && bg == loon::rgb(0x202020));
+    fg, bg = colors(frame, 1, 1);
+    assert(bg == loon::rgb(0x202020));
+    fg, bg = colors(frame, 2, 1);
+    assert(bg == loon::rgb(0x0000ff));
+    loon::text(frame, loon::Rect { 0, 0, 4, 2 }, 3, 0, "x", loon::Style { fg: loon::rgb(0xffffff), bg: loon::rgb(0x303030), .. });
+    loon::render_surface(frame, frame.area, surface, loon::SurfaceMode.FullBlock);
+    fg, bg = colors(frame, 3, 0);
+    assert(loon::glyph_at(frame, 3, 0) == "x" && bg == loon::rgb(0x303030));
+
+    // Octant table: 256 distinct single-width glyphs, with existing characters where Unicode has them.
+    var seen: Glyph[>..] = [];
+    for mask in 256 {
+        let glyph = octant_glyph(loon::OCTANT_CODES[mask]);
+        assert(loon::text_width(glyph) == 1 && glyph.len <= 4);
+        var entry = Glyph { .. };
+        entry.length = glyph.len;
+        for i in glyph.len { entry.bytes[i] = glyph[i]; }
+        for other in seen { assert(other != entry); }
+        seen.push(entry);
+    }
+    assert(seen.len == 256);
+    let codes = loon::OCTANT_CODES;
+    assert(codes[0] == 0x20 && codes[255] == 0x2588);
+    assert(codes[15] == 0x2580 && codes[240] == 0x2584 && codes[85] == 0x258c && codes[170] == 0x2590);
+    assert(codes[5] == 0x2598 && codes[10] == 0x259d && codes[80] == 0x2596 && codes[160] == 0x2597);
+    assert(codes[90] == 0x259e && codes[165] == 0x259a && codes[95] == 0x259b && codes[175] == 0x259c);
+    assert(codes[245] == 0x2599 && codes[250] == 0x259f);
+    assert(codes[3] == 0x1fb82 && codes[192] == 0x2582 && codes[63] == 0x1fb85 && codes[252] == 0x2586);
+    assert(codes[20] == 0x1fbe6 && codes[40] == 0x1fbe7);
+    assert(codes[1] == 0x1cea8 && codes[2] == 0x1ceab && codes[64] == 0x1cea3 && codes[128] == 0x1cea0);
+    for mask in 256 {
+        let code = codes[mask];
+        assert(code == 0x20 || (code >= 0x2580 && code <= 0x259f) || (code >= 0x1cd00 && code <= 0x1cde5)
+               || code == 0x1fb82 || code == 0x1fb85 || code == 0x1fbe6 || code == 0x1fbe7
+               || code == 0x1cea0 || code == 0x1cea3 || code == 0x1cea8 || code == 0x1ceab);
+    }
+
+    // Rendered glyphs: single octants and shapes drawn over the frame background.
+    assert(loon::begin(frame, 2, 1, loon::Style { bg: loon::rgb(0x202020), .. }));
+    assert(loon::surface_begin(surface, 2, 4));
+    for i in 8 {
+        octant_mask_pixels(surface, 1 << i, RED);
+        loon::render_surface(frame, frame.area, surface, loon::SurfaceMode.Octant);
+        assert(loon::glyph_at(frame, 0, 0) == octant_glyph(loon::OCTANT_CODES[1 << i]));
+        fg, bg = colors(frame, 0, 0);
+        assert(fg == loon::rgb(0xff0000) && bg == loon::rgb(0x202020));
+    }
+    for mask in [15, 85, 255 - 15, 5, 10, 80, 160, 90, 165, 95, 175, 245, 250, 204, 51, 105, 150] {
+        octant_mask_pixels(surface, mask as i32, RED);
+        loon::render_surface(frame, frame.area, surface, loon::SurfaceMode.Octant);
+        assert(loon::glyph_at(frame, 0, 0) == octant_glyph(loon::OCTANT_CODES[mask]));
+    }
+    octant_mask_pixels(surface, 15, RED);
+    loon::render_surface(frame, frame.area, surface, loon::SurfaceMode.Octant);
+    assert(loon::glyph_at(frame, 0, 0) == "▀");
+    octant_mask_pixels(surface, 85, RED);
+    loon::render_surface(frame, frame.area, surface, loon::SurfaceMode.Octant);
+    assert(loon::glyph_at(frame, 0, 0) == "▌");
+    octant_mask_pixels(surface, 5, RED);
+    loon::render_surface(frame, frame.area, surface, loon::SurfaceMode.Octant);
+    assert(loon::glyph_at(frame, 0, 0) == "▘");
+    octant_mask_pixels(surface, 0x59, RED);
+    loon::render_surface(frame, frame.area, surface, loon::SurfaceMode.Octant);
+    assert(loon::glyph_at(frame, 0, 0) == octant_glyph(loon::OCTANT_CODES[0x59]));
+    // Checkerboard 10100101 / 01011010.
+    octant_mask_pixels(surface, 0x69, RED);
+    loon::render_surface(frame, frame.area, surface, loon::SurfaceMode.Octant);
+    assert(loon::glyph_at(frame, 0, 0) == octant_glyph(loon::OCTANT_CODES[0x69]));
+    assert(loon::OCTANT_CODES[0x69] >= 0x1cd00 && loon::OCTANT_CODES[0x69] <= 0x1cde5);
+    // Fully transparent: the cell keeps the frame.
+    loon::surface_clear(surface);
+    loon::render_surface(frame, frame.area, surface, loon::SurfaceMode.Octant);
+    assert(loon::glyph_at(frame, 0, 0) == octant_glyph(loon::OCTANT_CODES[0x69]));
+
+    // Opaque cells use two colors; uniform ones collapse to a background.
+    assert(loon::begin(frame, 2, 1, loon::Style { bg: loon::rgb(0x202020), .. }));
+    loon::surface_clear(surface, RED);
+    loon::render_surface(frame, frame.area, surface, loon::SurfaceMode.Octant);
+    fg, bg = colors(frame, 0, 0);
+    assert(loon::glyph_at(frame, 0, 0) == " " && bg == loon::rgb(0xff0000));
+    // Left column blue, right column red apart from one near-red pixel: three colors, two groups.
+    for y in 4 as i32 {
+        loon::surface_set(surface, 0, y, BLUE);
+        loon::surface_set(surface, 1, y, RED);
+    }
+    loon::surface_set(surface, 0, 0, loon::pixel(0x1010ee));
+    loon::surface_set(surface, 1, 2, loon::pixel(0xee1010));
+    loon::render_surface(frame, frame.area, surface, loon::SurfaceMode.Octant);
+    fg, bg = colors(frame, 0, 0);
+    assert(loon::glyph_at(frame, 0, 0) == "▌" && fg == loon::rgb(0x0404fb) && bg == loon::rgb(0xfb0404));
+    // A three-colour cell where the split follows a diagonal band.
+    loon::surface_clear(surface, RED);
+    loon::surface_set(surface, 0, 3, BLUE);
+    loon::surface_set(surface, 1, 3, loon::pixel(0x1010ee));
+    loon::surface_set(surface, 1, 2, loon::pixel(0xee1010));
+    loon::render_surface(frame, frame.area, surface, loon::SurfaceMode.Octant);
+    fg, bg = colors(frame, 0, 0);
+    assert(loon::glyph_at(frame, 0, 0) == "🮅" && fg == loon::rgb(0xfc0303) && bg == loon::rgb(0x0808f7));
 }
 
 fn clipping_and_diff() {
@@ -439,6 +583,7 @@ fn main() {
     surface_basics();
     drawing();
     render_modes();
+    full_block_and_octant();
     clipping_and_diff();
     images();
     real_releases();
