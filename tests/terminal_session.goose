@@ -1,0 +1,287 @@
+import loon from "..";
+import os;
+import std;
+
+struct Seen { kind: loon_terminal::Interruption = loon_terminal::Interruption.None, events: i32 = 0, ticks: i32 = 0 }
+
+fn report_update(model: Seen&, _context: loon_terminal::EventLoop&, event: loon_terminal::Event,
+    _payload: const u8[:]) -> loon_terminal::LoopAction {
+    match event {
+        Interrupt interrupt => {
+            model.kind = interrupt.kind;
+            model.events++;
+            return loon_terminal::LoopAction.Quit;
+        },
+        Tick tick => {
+            model.ticks++;
+            // Request an interruption from application code on the third tick.
+            if model.ticks == 3 { loon_terminal::interrupt_request(loon_terminal::Interruption.Terminate); }
+            return loon_terminal::LoopAction.Wait;
+        },
+        _ => { return loon_terminal::LoopAction.Wait; },
+    }
+}
+
+fn quiet_update(model: Seen&, _context: loon_terminal::EventLoop&, event: loon_terminal::Event,
+    _payload: const u8[:]) -> loon_terminal::LoopAction {
+    match event {
+        Interrupt _ => { model.events++; return loon_terminal::LoopAction.Wait; },
+        Tick tick => {
+            model.ticks++;
+            if model.ticks == 2 { loon_terminal::interrupt_request(loon_terminal::Interruption.Hangup); }
+            return loon_terminal::LoopAction.Wait;
+        },
+        _ => { return loon_terminal::LoopAction.Wait; },
+    }
+}
+
+fn paint(_model: const Seen&, frame: loon::Frame&) { loon::text(frame, frame.area, 0, 0, "x"); }
+
+fn interrupts() {
+    assert(!loon_terminal::interrupted());
+    // Report mode hands the application the interruption once and the application decides.
+    var seen = Seen { .. };
+    var context = loon_terminal::EventLoop { .. };
+    loon_terminal::set_timer(context, 1, 5, true);
+    var options = loon::TerminalOptions { size: loon::TerminalSize { 8, 2 }, interrupts: loon::InterruptMode.Report, .. };
+    assert(loon_terminal::run<loon_test::Session>(options) { session =>
+        loon_terminal::run_loop(session, seen, context, report_update, paint)
+    });
+    assert(seen.events == 1 && seen.kind == loon_terminal::Interruption.Terminate);
+    // The flag stays readable after the session is closed and the last trap released.
+    assert(loon_terminal::interrupted() && loon_terminal::interruption() == loon_terminal::Interruption.Terminate);
+    loon_terminal::interrupt_clear();
+    assert(!loon_terminal::interrupted());
+
+    // Quit mode ends the loop without involving the application's update.
+    seen = Seen { .. };
+    var second = loon_terminal::EventLoop { .. };
+    loon_terminal::set_timer(second, 1, 5, true);
+    options.interrupts = loon::InterruptMode.Quit;
+    assert(loon_terminal::run<loon_test::Session>(options) { session =>
+        loon_terminal::run_loop(session, seen, second, quiet_update, paint)
+    });
+    assert(seen.events == 0 && seen.ticks == 2);
+    assert(loon_terminal::interruption() == loon_terminal::Interruption.Hangup);
+
+    // With interruptions off the loop ignores a pending one and the session never traps.
+    seen = Seen { .. };
+    var third = loon_terminal::EventLoop { .. };
+    loon_terminal::set_timer(third, 1, 5, true);
+    options.interrupts = loon::InterruptMode.Off;
+    fn stop_after(model: Seen&, _context: loon_terminal::EventLoop&, event: loon_terminal::Event,
+        _payload: const u8[:]) -> loon_terminal::LoopAction {
+        match event {
+            Tick _ => {
+                model.ticks++;
+                return if model.ticks >= 4 { loon_terminal::LoopAction.Quit } else { loon_terminal::LoopAction.Wait };
+            },
+            _ => { return loon_terminal::LoopAction.Wait; },
+        }
+    }
+    assert(loon_terminal::run<loon_test::Session>(options) { session =>
+        loon_terminal::run_loop(session, seen, third, stop_after, paint)
+    });
+    assert(seen.ticks == 4);
+    loon_terminal::interrupt_clear();
+}
+
+// An application that traps first keeps its own interest across a session, however the session ends.
+fn nested_trap() {
+    assert(loon_terminal::interrupt_trap());
+    let options = loon::TerminalOptions { size: loon::TerminalSize { 8, 2 }, .. };
+    assert(loon_terminal::run<loon_test::Session>(options) { _session => true });
+    assert(!loon_terminal::interrupted());
+    loon_terminal::interrupt_request(loon_terminal::Interruption.Break);
+    assert(loon_terminal::interruption() == loon_terminal::Interruption.Break);
+    // A first request stays; a later one does not replace it.
+    loon_terminal::interrupt_request(loon_terminal::Interruption.Hangup);
+    assert(loon_terminal::interruption() == loon_terminal::Interruption.Break);
+    loon_terminal::interrupt_release();
+    assert(loon_terminal::interruption() == loon_terminal::Interruption.Break);
+    // The next first trap starts clean.
+    assert(loon_terminal::interrupt_trap());
+    assert(!loon_terminal::interrupted());
+    loon_terminal::interrupt_release();
+}
+
+fn replies() {
+    var rest: u8[>..] = [];
+    var found = loon_terminal::Replies { .. };
+    loon_terminal::parse_replies("a\x1b[?31u\x1bP>|kitty(0.35.2)\x1b\\b\x1b[?62;4;22cc", found, rest);
+    assert(rest == "abc");
+    assert(found.kitty && found.kitty_flags == 31 && found.attributes);
+    assert(found.numbers[..] == [62, 4, 22] && found.has_version && found.version[..] == "kitty(0.35.2)");
+
+    // Keystrokes in kitty's own CSI u form are not replies, and an unfinished reply is left alone.
+    rest.clear();
+    found = loon_terminal::Replies { .. };
+    loon_terminal::parse_replies("\x1b[97;1:3u\x1b[?6", found, rest);
+    assert(rest == "\x1b[97;1:3u\x1b[?6" && !found.kitty && !found.attributes);
+
+    // The terminating BEL form of the version report.
+    rest.clear();
+    found = loon_terminal::Replies { .. };
+    loon_terminal::parse_replies("\x1bP>|WezTerm 20240203\x07", found, rest);
+    assert(rest.len == 0 && found.version[..] == "WezTerm 20240203");
+}
+
+fn capabilities() {
+    let kitty = loon_terminal::capabilities_for("", "xterm-kitty", "", "", "1");
+    assert(kitty.name[..] == "kitty" && kitty.keyboard == loon_terminal::KeyboardProtocol.Kitty && !kitty.probed);
+    let wezterm = loon_terminal::capabilities_for("WezTerm", "xterm-256color", "", "", "");
+    assert(wezterm.name[..] == "wezterm" && wezterm.keyboard == loon_terminal::KeyboardProtocol.Kitty);
+    let vte = loon_terminal::capabilities_for("", "xterm-256color", "", "7600", "");
+    assert(vte.name[..] == "vte" && vte.version[..] == "7600" && vte.keyboard == loon_terminal::KeyboardProtocol.Legacy);
+    let tmux = loon_terminal::capabilities_for("WezTerm", "tmux-256color", "", "", "", "/tmp/tmux-1/default,1,0");
+    assert(tmux.name[..] == "tmux" && tmux.multiplexer && tmux.keyboard == loon_terminal::KeyboardProtocol.Legacy);
+    let windows = loon_terminal::capabilities_for("", "", "guid", "", "");
+    assert(windows.name[..] == "windows-terminal");
+    let plain = loon_terminal::capabilities_for("", "linux", "", "", "");
+    assert(plain.name.len == 0 && !plain.multiplexer);
+}
+
+fn options() -> loon::TerminalOptions {
+    return loon::TerminalOptions { size: loon::TerminalSize { 8, 2 }, .. };
+}
+
+fn probe() {
+    let fallback = loon_terminal::capabilities_for("", "xterm-256color", "", "", "");
+    // A terminal that answers all three queries, with typed input around the replies.
+    assert(loon_terminal::run<loon_test::Session>(options()) { session =>
+        var decoder = loon_terminal::EventDecoder { .. };
+        assert(loon_test::send(session, "x\x1b[?27u\x1bP>|ghostty 1.0.1\x1b\\\x1b[?62;22cy"));
+        let caps = loon_terminal::probe_capabilities(session, decoder, 500, fallback);
+        assert(session.writes == "\x1b[?u\x1b[>0q\x1b[c");
+        assert(caps.probed && caps.keyboard == loon_terminal::KeyboardProtocol.Kitty && caps.kitty_flags == 27);
+        assert(caps.name[..] == "ghostty" && caps.version[..] == "1.0.1" && !caps.multiplexer);
+        assert(caps.attributes[..] == [62, 22]);
+        var text: u8[>..] = [];
+        let first = loon_terminal::next_event(decoder, text);
+        let second = loon_terminal::next_event(decoder, text);
+        let typed: loon_terminal::Event = loon_terminal::Event.Key { loon_terminal::Key { code: loon_terminal::KeyCode.Character, scalar: 'x', .. } };
+        assert(first == typed);
+        let later: loon_terminal::Event = loon_terminal::Event.Key { loon_terminal::Key { code: loon_terminal::KeyCode.Character, scalar: 'y', .. } };
+        assert(second == later);
+        true
+    });
+
+    // A terminal without the kitty protocol still answers the last query, so the wait ends at once and
+    // the environment's guess of kitty support is overruled.
+    let guessed = loon_terminal::capabilities_for("", "xterm-kitty", "", "", "1");
+    assert(loon_terminal::run<loon_test::Session>(options()) { session =>
+        var decoder = loon_terminal::EventDecoder { .. };
+        assert(loon_test::send(session, "\x1b[?1;2c"));
+        let started = clock_ns();
+        let caps = loon_terminal::probe_capabilities(session, decoder, 2000, guessed);
+        assert(clock_ns() - started < 1000000000);
+        assert(caps.probed && caps.keyboard == loon_terminal::KeyboardProtocol.Legacy && caps.kitty_flags == 0);
+        assert(caps.name[..] == "kitty");
+        true
+    });
+
+    // No reply at all: the timeout elapses and the environment's answer is used.
+    assert(loon_terminal::run<loon_test::Session>(options()) { session =>
+        var decoder = loon_terminal::EventDecoder { .. };
+        let started = clock_ns();
+        let caps = loon_terminal::probe_capabilities(session, decoder, 120, guessed);
+        let elapsed = clock_ns() - started;
+        assert(!caps.probed && caps.keyboard == loon_terminal::KeyboardProtocol.Kitty && caps.name[..] == "kitty");
+        assert(elapsed >= 100000000 && elapsed < 2000000000);
+        true
+    });
+}
+
+fn input_modes() {
+    assert(loon_terminal::run<loon_test::Session>(options()) { session =>
+        let modes = loon::InputModes { mouse: loon::MouseMode.Motion, extended_keys: true, all_keys: true, .. };
+        assert(loon_terminal::set_input(session, modes));
+        assert(session.options.input == modes);
+        true
+    });
+    var closed = loon_test::Session { .. };
+    assert(!loon_terminal::set_input(closed, loon::InputModes { .. }));
+}
+
+fn processes() {
+    assert(loon_terminal::run<loon_test::Session>(options()) { session =>
+        var display = loon::Frame { .. };
+        var frame = loon::Frame { .. };
+        assert(loon_terminal::draw(session, display, frame) { view => loon::text(view, view.area, 0, 0, "A"); });
+        assert(session.presentation.known);
+        session.process_status = 7;
+        assert(loon_terminal::run_process(session, "editor", ["--wait", "file"]) == 7);
+        // The session is back, and the next frame is a full repaint rather than a diff.
+        assert(session.active && session.process_calls == 1 && !session.presentation.known);
+        session.writes.clear();
+        assert(loon_terminal::draw(session, display, frame) { view => loon::text(view, view.area, 0, 0, "A"); });
+        assert(find(session.writes[..], "A") >= 0);
+        // Arguments with a NUL byte never reach a program.
+        assert(loon_terminal::run_process(session, "editor", ["a\0b"]) == 127);
+        assert(loon_terminal::run_process(session, "") == 127);
+        assert(session.process_calls == 1);
+        // Suspend and resume by hand, as a caller that spawns through another API would.
+        let suspended = loon_terminal::suspend(session);
+        assert(suspended.ok && !session.active);
+        assert(loon_terminal::resume(session, suspended) && session.active);
+        true
+    });
+}
+
+fn tracker() {
+    var tracker = loon_terminal::KeyTracker { .. };
+    tracker.timeouts = loon_terminal::HeldTimeouts { initial_ns: 100, repeat_ns: 50 };
+    let key = loon_terminal::Key { code: loon_terminal::KeyCode.Left, .. };
+    let id = loon_terminal::key_id(loon_terminal::KeyCode.Left);
+    let press = loon_terminal::Event.Key { key };
+    // Without releases: a tap latches for initial_ns, auto-repeats extend it by repeat_ns each.
+    loon_terminal::tracker_event(tracker, press, 1000);
+    assert(loon_terminal::key_down(tracker, id) && loon_terminal::key_pressed(tracker, id));
+    assert(loon_terminal::key_events(tracker, id) == 1);
+    loon_terminal::tracker_tick(tracker, 1099);
+    assert(loon_terminal::key_down(tracker, id));
+    loon_terminal::tracker_end_frame(tracker);
+    assert(loon_terminal::key_events(tracker, id) == 0 && !loon_terminal::key_pressed(tracker, id));
+    loon_terminal::tracker_tick(tracker, 1100);
+    assert(!loon_terminal::key_down(tracker, id) && loon_terminal::key_released(tracker, id));
+    loon_terminal::tracker_end_frame(tracker);
+    // A hold: the delay before repeats is bridged by initial_ns only when it is long enough.
+    loon_terminal::tracker_event(tracker, press, 2000);
+    loon_terminal::tracker_event(tracker, press, 2090);
+    assert(loon_terminal::key_events(tracker, id) == 2);
+    loon_terminal::tracker_tick(tracker, 2130);
+    assert(loon_terminal::key_down(tracker, id));
+    loon_terminal::tracker_tick(tracker, 2140);
+    assert(!loon_terminal::key_down(tracker, id));
+    assert(!loon_terminal::tracker_real_releases(tracker));
+
+    // Probed capabilities make held state exact from the first key.
+    var exact = loon_terminal::KeyTracker { .. };
+    var caps = loon_terminal::TerminalCapabilities { .. };
+    caps.keyboard = loon_terminal::KeyboardProtocol.Kitty;
+    loon_terminal::tracker_configure(exact, caps, loon::InputModes { extended_keys: true, .. });
+    assert(exact.release_keys && !exact.release_text && loon_terminal::tracker_real_releases(exact));
+    loon_terminal::tracker_event(exact, press, 0);
+    loon_terminal::tracker_tick(exact, 10000000000);
+    assert(loon_terminal::key_down(exact, id));
+    loon_terminal::tracker_configure(exact, caps, loon::InputModes { all_keys: true, .. });
+    assert(exact.release_text);
+    var legacy = loon_terminal::KeyTracker { .. };
+    loon_terminal::tracker_configure(legacy, loon_terminal::TerminalCapabilities { .. }, loon::InputModes { all_keys: true, .. });
+    assert(!legacy.release_keys && !legacy.release_text);
+    caps.keyboard = loon_terminal::KeyboardProtocol.Console;
+    loon_terminal::tracker_configure(legacy, caps, loon::InputModes { .. });
+    assert(legacy.release_keys && legacy.release_text);
+}
+
+fn main() {
+    interrupts();
+    nested_trap();
+    replies();
+    capabilities();
+    probe();
+    input_modes();
+    processes();
+    tracker();
+    print("Terminal session checks passed");
+}

@@ -3,6 +3,7 @@ namespace loon_windows;
 import std;
 import os;
 import .ansi;
+import .interrupt;
 import .session;
 import src.core.frame;
 import src.core.layout;
@@ -37,7 +38,18 @@ extern "kernel32.dll" {
     fn WaitForSingleObject(handle: u64, timeout: u32) -> u32;
     fn ReadConsoleInputW(console: u64, record: ConsoleRecord&, length: u32, count: u32&) -> i32;
     fn WriteConsoleW(console: u64, buffer: const u16&, length: u32, count: u32&, reserved: u64) -> i32;
+    fn MultiByteToWideChar(page: u32, flags: u32, input: const u8&, count: i32, output: u16&, capacity: i32) -> i32;
+    fn CreateProcessW(application: u64, command: u16&, process_attributes: u64, thread_attributes: u64,
+        inherit_handles: i32, flags: u32, environment: u64, directory: u64,
+        startup: const StartupInfo&, result: ProcessInfo&) -> i32;
+    fn GetExitCodeProcess(handle: u64, code: u32&) -> i32;
+    fn TerminateProcess(handle: u64, code: u32) -> i32;
+    fn CloseHandle(handle: u64) -> i32;
 }
+
+// Opaque STARTUPINFOW storage for the supported 64-bit Windows target.
+struct StartupInfo { words: u64[13] = [0; 13] }
+struct ProcessInfo { process: u64 = 0, thread: u64 = 0, process_id: u32 = 0, thread_id: u32 = 0 }
 
 struct Session {
     active:        bool                  = false,
@@ -49,6 +61,7 @@ struct Session {
     presentation:  loon::Presentation    = loon::Presentation { .. },
     surrogate:     u16                   = 0,
     mouse_buttons: u32                   = 0,
+    trapped:       bool                  = false,
 }
 
 fn detail_console_size(console: u64) -> loon::TerminalSize, bool {
@@ -94,11 +107,17 @@ fn open_handles(session: Session&, stdin: u64, stdout: u64,
     if !loon::ansi_begin(options.viewport, size, bytes) { return false; }
     var mode = (input_mode & ~(0x257 as u32)) | 0x88;
     if options.input.mouse != loon::MouseMode.Off { mode |= 0x10; }
-    if SetConsoleMode(stdin, mode) == 0 { return false; }
-    if SetConsoleMode(stdout, output_mode | 0x5) == 0 {
-        SetConsoleMode(stdin, input_mode);
+    let trapped = loon_terminal::detail_enter(options.interrupts);
+    if SetConsoleMode(stdin, mode) == 0 {
+        loon_terminal::detail_leave(trapped);
         return false;
     }
+    if SetConsoleMode(stdout, output_mode | 0x5) == 0 {
+        SetConsoleMode(stdin, input_mode);
+        loon_terminal::detail_leave(trapped);
+        return false;
+    }
+    session.trapped = trapped;
     flush_stdout();
     session.active = true;
     session.stdin = stdin;
@@ -135,8 +154,120 @@ fn close(session: Session&) -> bool {
         session.active = false;
         session.presentation.known = false;
         session.surrogate = 0;
+        loon_terminal::detail_leave(session.trapped);
+        session.trapped = false;
     }
     return sent && input && output;
+}
+
+fn detail_wide(text: const u8[:]) -> u16[>..] {
+    if text.len == 0 || text.len > 131068 { return []; }
+    var output: u16[>..] = [];
+    output.resize(text.len + 1, 0);
+    let count = MultiByteToWideChar(65001, 8, text[0], text.len as i32, output[0], text.len as i32);
+    if count == 0 { return []; }
+    output.resize(count + 1);
+    output[count] = 0;
+    return output;
+}
+
+fn detail_append_quoted(command: u8[>..]&, value: const u8[:]) {
+    command.push('"');
+    var slashes = 0;
+    for byte in value {
+        if byte == '\\' { slashes++; continue; }
+        let count = if byte == '"' { slashes * 2 + 1 } else { slashes };
+        for _ in count { command.push('\\'); }
+        command.push(byte);
+        slashes = 0;
+    }
+    for _ in slashes * 2 { command.push('\\'); }
+    command.push('"');
+}
+
+// Run a program with this process's console. `executable` and every argument in `packed` end in a NUL.
+// Returns its exit status, or 127 if it did not start. When the child fails and left the console modes
+// changed, `recovery` is written and the modes restored. An interrupted wait ends the child after two seconds.
+fn process(executable: const u8[:], packed: const u8[:], recovery: const u8[:]) -> i32 {
+    if executable.len <= 1 { return 127; }
+    var command: u8[>..] = [];
+    detail_append_quoted(command, executable[..executable.len - 1]);
+    var start = 0;
+    for byte, end in packed {
+        if byte != 0 { continue; }
+        command.push(' ');
+        detail_append_quoted(command, packed[start..end]);
+        start = end + 1;
+    }
+    var text = detail_wide(command);
+    if text.len == 0 || text.len > 32767 { return 127; }
+
+    let input = GetStdHandle(0xfffffff6);
+    let output = GetStdHandle(0xfffffff5);
+    let error = GetStdHandle(0xfffffff4);
+    var startup = StartupInfo { .. };
+    startup.words[0] = 104;
+    startup.words[7] = (256 as u64) << 32;
+    startup.words[10] = input;
+    startup.words[11] = output;
+    startup.words[12] = error;
+
+    var saved_input:  u32 = 0;
+    var saved_output: u32 = 0;
+    let terminal = recovery.len > 0 && GetConsoleMode(input, saved_input) != 0 && GetConsoleMode(output, saved_output) != 0;
+    let trapped = loon_terminal::interrupt_trap();
+    flush_stdout();
+    var child = ProcessInfo { .. };
+    var status: u32 = 127;
+    if CreateProcessW(0, text[0], 0, 0, 1, 0, 0, 0, startup, child) != 0 {
+        CloseHandle(child.thread);
+        var sent_at = 0;
+        loop {
+            let waited = WaitForSingleObject(child.process, 20);
+            if waited == 0 { GetExitCodeProcess(child.process, status); break; }
+            if waited != 258 { break; }
+            if trapped && loon_terminal::interrupted() {
+                let now = clock_ns();
+                if sent_at == 0 { sent_at = now; }
+                else if now - sent_at >= 2000000000 { TerminateProcess(child.process, 1); }
+            }
+        }
+        CloseHandle(child.process);
+    }
+
+    if terminal && status != 0 {
+        var current_input:  u32 = 0;
+        var current_output: u32 = 0;
+        GetConsoleMode(input, current_input);
+        GetConsoleMode(output, current_output);
+        if current_input != saved_input || current_output != saved_output {
+            let ansi = detail_wide(recovery);
+            var written: u32 = 0;
+            if ansi.len > 0 { WriteConsoleW(output, ansi[0], (ansi.len - 1) as u32, written, 0); }
+            SetConsoleMode(input, saved_input);
+            SetConsoleMode(output, saved_output);
+        }
+    }
+    if trapped { loon_terminal::interrupt_release(); }
+    return status as! i32;
+}
+
+fn detail_process(_session: const Session&, executable: const u8[:], packed: const u8[:], recovery: const u8[:]) -> i32 {
+    return process(executable, packed, recovery);
+}
+
+// The console reports key releases and size changes itself and does not answer escape queries.
+fn detail_queries(_session: const Session&) -> bool { return false; }
+
+// Change which mouse, focus and key modes are on. Console key releases are always available.
+fn set_input(session: Session&, modes: loon::InputModes) -> bool {
+    if !session.active { return false; }
+    var mode: u32 = 0;
+    if GetConsoleMode(session.stdin, mode) == 0 { return false; }
+    mode = if modes.mouse != loon::MouseMode.Off { mode | 0x10 } else { mode & ~(0x10 as u32) };
+    if SetConsoleMode(session.stdin, mode) == 0 { return false; }
+    session.options.input = modes;
+    return true;
 }
 
 fn area(session: const Session&) -> loon::Rect {

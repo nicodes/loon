@@ -1,5 +1,6 @@
 namespace loon_test;
 
+import .interrupt;
 import .session;
 import src.core.frame;
 import src.core.memory;
@@ -12,13 +13,17 @@ struct WindowSize {
 }
 
 root struct Session {
-    active:       bool                  = false,
-    options:      loon::TerminalOptions = loon::TerminalOptions { .. },
-    presentation: loon::Presentation    = loon::Presentation { .. },
-    pixel_width:  i32                   = 0,
-    pixel_height: i32                   = 0,
-    resized:      bool                  = false,
-    pending:      u8[>..]               = [],
+    active:         bool                  = false,
+    options:        loon::TerminalOptions = loon::TerminalOptions { .. },
+    presentation:   loon::Presentation    = loon::Presentation { .. },
+    pixel_width:    i32                   = 0,
+    pixel_height:   i32                   = 0,
+    resized:        bool                  = false,
+    pending:        u8[>..]               = [],
+    writes:         u8[>..]               = [],
+    trapped:        bool                  = false,
+    process_calls:  i32                   = 0,
+    process_status: i32                   = 0,
 }
 
 fn open(session: Session&, options: loon::TerminalOptions) -> bool {
@@ -30,6 +35,8 @@ fn open(session: Session&, options: loon::TerminalOptions) -> bool {
     session.pixel_height = 0;
     session.resized = false;
     session.pending.clear();
+    session.writes.clear();
+    session.trapped = loon_terminal::detail_enter(options.interrupts);
     session.active = true;
     return true;
 }
@@ -37,10 +44,31 @@ fn open(session: Session&, options: loon::TerminalOptions) -> bool {
 fn close(session: Session&) -> bool {
     session.active = false;
     session.pending.clear();
+    loon_terminal::detail_leave(session.trapped);
+    session.trapped = false;
     return true;
 }
 
-fn detail_write(session: const Session&, _bytes: const u8[:]) -> bool { return session.active; }
+// Everything the session was asked to write since it opened, for tests of what an application sends.
+fn detail_write(session: Session&, bytes: const u8[:]) -> bool {
+    if session.active { session.writes.append(bytes); }
+    return session.active;
+}
+
+fn set_input(session: Session&, modes: loon::InputModes) -> bool {
+    if !session.active { return false; }
+    session.options.input = modes;
+    return true;
+}
+
+// The test session answers escape queries like a terminal when a reply was queued with `send`.
+fn detail_queries(_session: const Session&) -> bool { return true; }
+
+// A scripted child program: the next `run_process` returns this status.
+fn detail_process(session: Session&, _executable: const u8[:], _packed: const u8[:], _recovery: const u8[:]) -> i32 {
+    session.process_calls++;
+    return session.process_status;
+}
 
 fn window_size(session: const Session&) -> WindowSize {
     return WindowSize { session.options.size, session.pixel_width, session.pixel_height };

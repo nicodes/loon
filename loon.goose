@@ -23,9 +23,12 @@ import .src.widgets.surface;
 import .src.widgets.table;
 
 import .src.terminal.ansi;
+import .src.terminal.capabilities;
 import .src.terminal.effects;
+import .src.terminal.interrupt;
 import .src.terminal.keys;
 import .src.terminal.native_run;
+import .src.terminal.process;
 import .src.terminal.runtime;
 import .src.terminal.session;
 import .src.terminal.testing;

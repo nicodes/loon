@@ -1,5 +1,6 @@
 namespace loon_terminal;
 
+import .interrupt;
 import .session;
 import os;
 import std;
@@ -101,6 +102,7 @@ fn detail_run_loop<Session, Model, Update, Paint, Poll>(session: Session&, model
     let interval = (max(0, resize_poll_ms) as i64) * 1000000;
     var poll_at = clock_ns() + interval;
     while true {
+        if session.options.interrupts == loon::InterruptMode.Quit && interrupted() { return true; }
         match Poll(model, context) {
             Wait => {},
             Draw => { redraw = true; },

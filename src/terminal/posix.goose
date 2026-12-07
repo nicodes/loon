@@ -3,6 +3,7 @@ namespace loon_posix;
 import std;
 import os;
 import .ansi;
+import .interrupt;
 import .session;
 import src.core.frame;
 import src.core.layout;
@@ -24,6 +25,12 @@ extern "loon_posix" {
     fn popen(command: const u8&, mode: const u8&) -> u64;
     fn pclose(stream: u64) -> i32;
     fn fgets(buffer: u8&, limit: i32, stream: u64) -> u64;
+    fn fork() -> i32;
+    fn execvp(program: const u8&, arguments: const u64&) -> i32;
+    fn waitpid(id: i32, status: i32&, options: i32) -> i32;
+    fn kill(id: i32, signal: i32) -> i32;
+    fn _exit(status: i32);
+    fn memchr(bytes: const u8&, byte: i32, count: u64) -> u64;
 }
 
 root struct Session {
@@ -33,6 +40,7 @@ root struct Session {
     presentation: loon::Presentation    = loon::Presentation { .. },
     pending:      u8[>..]               = [],
     report_retry: i64                   = 0,
+    trapped:      bool                  = false,
 }
 
 fn detail_write(_session: const Session&, bytes: const u8[:]) -> bool {
@@ -51,7 +59,8 @@ fn detail_read(out: u8[>..]&, timeout_ms: i32) -> loon::Input {
     descriptors.words[0] = 1;
     var timeout = Timeval { delay / 1000, ((delay % 1000) * 1000) as u32, .. };
     let ready = select(1, descriptors, 0, 0, timeout);
-    if ready < 0 { return loon::Input.Error; }
+    // An interruption wakes the wait early; the caller sees it as a timeout and checks the flag.
+    if ready < 0 { return if loon_terminal::interrupted() { loon::Input.Timeout } else { loon::Input.Error }; }
     if ready == 0 { return loon::Input.Timeout; }
     var bytes: u8[256];
     let count = read(0, bytes[0], 256);
@@ -69,8 +78,14 @@ fn open(session: Session&, options: loon::TerminalOptions = loon::TerminalOption
     if tcgetattr(0, session.saved) != 0 { return false; }
     var raw = session.saved;
     cfmakeraw(raw);
+    // Trap before the terminal changes, so an interruption can never find it raw and unguarded.
+    session.trapped = loon_terminal::detail_enter(options.interrupts);
     // TCSANOW is zero on Linux and Darwin.
-    if tcsetattr(0, 0, raw) != 0 { return false; }
+    if tcsetattr(0, 0, raw) != 0 {
+        loon_terminal::detail_leave(session.trapped);
+        session.trapped = false;
+        return false;
+    }
     flush_stdout();
     session.active = true;
     session.options = options;
@@ -98,8 +113,97 @@ fn close(session: Session&) -> bool {
         session.active = false;
         session.presentation.known = false;
         session.pending.clear();
+        loon_terminal::detail_leave(session.trapped);
+        session.trapped = false;
     }
     return sent && restored;
+}
+
+// What the kernel says about the terminal's modes, compared before and after a child program so a child
+// that crashed with the terminal in raw mode can be put right.
+fn detail_modes_differ(saved: const TerminalAttributes&) -> bool {
+    var current = TerminalAttributes { [0; 16] };
+    if tcgetattr(0, current) != 0 { return false; }
+    return current != saved;
+}
+
+// Run a program with this process's terminal. `executable` and every argument in `packed` end in a NUL.
+// The child is sent SIGTERM when this process is interrupted and SIGKILL if it ignores that for two
+// seconds. When it fails and left the terminal's modes changed, `recovery` is written and the modes
+// restored. Returns the exit status, 128 plus the signal for a killed child, or 127 if it did not start.
+fn process(executable: const u8[:], packed: const u8[:], recovery: const u8[:]) -> i32 {
+    if executable.len <= 1 { return 127; }
+    var argv: u64[>..] = [];
+    // memchr returns an actual C address without exposing Goose's references to code outside the
+    // duration of this call.
+    argv.push(memchr(executable[0], executable[0], 1));
+    var start = 0;
+    for byte, end in packed {
+        if byte != 0 { continue; }
+        argv.push(memchr(packed[start], packed[start], 1));
+        start = end + 1;
+    }
+    argv.push(0);
+
+    var saved = TerminalAttributes { [0; 16] };
+    let terminal = recovery.len > 0 && isatty(1) == 1 && tcgetattr(0, saved) == 0;
+    let trapped = loon_terminal::interrupt_trap();
+    flush_stdout();
+    let child = fork();
+    if child == 0 {
+        execvp(executable[0], argv[0]);
+        _exit(127);
+        return 127;
+    }
+
+    var code: i32 = 127;
+    var sent_at = 0;
+    while child > 0 {
+        let now = clock_ns();
+        if trapped && loon_terminal::interrupted() {
+            if sent_at == 0 { kill(child, 15); sent_at = now; }
+            else if now - sent_at >= 2000000000 { kill(child, 9); }
+        }
+        var status: i32 = 0;
+        let waited = waitpid(child, status, if trapped { 1 } else { 0 });
+        if waited == child {
+            let signal = status & 127;
+            code = if signal == 0 { (status >> 8) & 255 } else { 128 + signal };
+            break;
+        }
+        if waited < 0 { break; }
+        sleep_ms(20);
+    }
+    if terminal && code != 0 && detail_modes_differ(saved) {
+        var at = 0;
+        while at < recovery.len {
+            let count = write(1, recovery[at], (recovery.len - at) as u64);
+            if count <= 0 { break; }
+            at += count;
+        }
+        tcsetattr(0, 0, saved);
+    }
+    if trapped { loon_terminal::interrupt_release(); }
+    return code;
+}
+
+fn detail_process(_session: const Session&, executable: const u8[:], packed: const u8[:], recovery: const u8[:]) -> i32 {
+    return process(executable, packed, recovery);
+}
+
+// Terminals answer escape queries (device attributes, keyboard protocol, version).
+fn detail_queries(_session: const Session&) -> bool { return true; }
+
+// Change which mouse, focus, paste and keyboard modes are on, for example once the terminal's keyboard
+// protocol is known.
+fn set_input(session: Session&, modes: loon::InputModes) -> bool {
+    if !session.active { return false; }
+    var bytes: u8[>..] = [];
+    loon::ansi_input_modes(session.options.input, false, bytes);
+    loon::ansi_input_modes(modes, true, bytes);
+    if bytes.len > 0 && !detail_write(session, bytes) { return false; }
+    session.options.input = modes;
+    return true;
 }
 
 fn area(session: const Session&) -> loon::Rect {

@@ -26,7 +26,10 @@ struct Mouse {
     modifiers: Modifiers = Modifiers { .. },
 }
 
-enum Event { Idle, Closed, Error, Key { key: Key }, Mouse { mouse: Mouse }, Focus { focused: bool }, Paste, Resize { size: loon::TerminalSize }, Tick { id: i32 }, Message { id: i32 }, Unknown }
+enum Interruption { None, Interrupt, Terminate, Hangup, Break }
+
+// `Interrupt` reports a process interruption once (see `loon::InterruptMode`).
+enum Event { Idle, Closed, Error, Interrupt { kind: Interruption }, Key { key: Key }, Mouse { mouse: Mouse }, Focus { focused: bool }, Paste, Resize { size: loon::TerminalSize }, Tick { id: i32 }, Message { id: i32 }, Unknown }
 
 root struct EventDecoder {
     bytes:           u8[>..] = [],
