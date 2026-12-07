@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Run terminal sessions, event loops, timers, effects and inline viewports">
+  <meta name="theme-color" content="#101419">
+  <meta property="og:title" content="Sessions and viewports · Loon">
+  <meta property="og:description" content="Run terminal sessions, event loops, timers, effects and inline viewports">
+  <meta property="og:image" content="https://nicodes.github.io/loon/assets/dashboard.webp">
+  <title>Sessions and viewports · Loon</title>
+  <link rel="canonical" href="https://nicodes.github.io/loon/guides/sessions/">
+  <link rel="icon" type="image/png" href="../../assets/favicon.png">
+  <link rel="stylesheet" href="../../assets/site.css">
+  <script defer src="../../assets/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="../../" aria-label="Loon home"><span class="brand-icon" aria-hidden="true">›_</span>Loon</a>
+      <nav class="navigation" aria-label="Main navigation"><a href="../../start/">Quickstart</a><a href="../../guides/" aria-current="page">Guides</a><a href="../../api/">API</a><a href="../../docs/">Docs</a><a href="../../contribute/">Contribute</a><a href="https://github.com/nicodes/loon">GitHub</a></nav>
+    </div>
+  </header>
+  <main id="main">
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      <details open><summary>Guides</summary><div class="on-page-subsections" role="group" aria-label="Guides"><a href="../../guides/">Overview</a><a href="../../guides/layout/">Layout and widgets</a><a href="../../guides/styling/">Styling and color profiles</a><a href="../../guides/pixels/">Pixels and images</a><a href="../../guides/input/">Input, keys and mouse</a><a href="../../guides/sessions/" aria-current="page">Sessions and viewports</a><a href="../../guides/interrupts/">Interrupts</a><a href="../../guides/processes/">Child processes</a><a href="../../guides/capabilities/">Capabilities</a><a href="../../guides/testing/">Headless testing</a></div></details>
+<details open>
+        <summary>On this page</summary>
+        <div class="on-page-subsections" role="group" aria-label="Page topics">
+          <a href="#run">Open a session</a>
+          <a href="#loop">The event loop</a>
+          <a href="#effects">Background work</a>
+          <a href="#viewports">Viewports</a>
+          <a href="#size">Size and color</a>
+        </div>
+      </details>
+    </nav>
+  </aside>
+  <article class="article rich">
+    <h1 class="visually-hidden">Sessions and viewports</h1>
+    <section id="run">
+      <h2>Open a session</h2>
+      <p><code>loon_terminal::run() { session =&gt; ... }</code> opens the native terminal session, runs your block and always restores the terminal, even if the block returns early. It needs a real terminal on standard input and output. It returns the block's result, or <code>false</code> if the session could not open. Start from <code>loon_terminal::options()</code> to get <code>TerminalOptions</code> with the color profile already detected, change fields, and pass it in: <code>run(options) { ... }</code>.</p>
+      <div class="table-wrap"><table><thead><tr><th scope="col">TerminalOptions field</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>viewport</code></td><td>Fullscreen (default, alternate screen), <code>inline_viewport(height)</code> or <code>fixed_viewport(rect)</code>.</td></tr><tr><td><code>size</code></td><td>Fallback terminal size (default 80 by 24). Used only when neither the console or tty nor a size report supplies one.</td></tr><tr><td><code>profile</code></td><td>The <a href="../../guides/styling/#profiles"><code>ColorProfile</code></a> used when frames are written.</td></tr><tr><td><code>input</code></td><td><a href="../../guides/input/#modes"><code>InputModes</code></a>: mouse, focus, paste, extended keys, all keys.</td></tr><tr><td><code>interrupts</code></td><td><code>Quit</code> (default), <code>Report</code> or <code>Off</code>. See <a href="../../guides/interrupts/">interrupts</a>.</td></tr></tbody></table></div>
+      <p>For custom loops, the pieces are <code>open</code>, <code>show</code> (present a frame, writing only what differs from the display frame), <code>draw</code> and <code>try_draw</code> (size a frame to the viewport, paint it and show it), <code>input</code> and <code>read_event</code>, <code>refresh_size</code> and <code>close</code>. Loon checks the console or tty size first, then asks the terminal for a size report, then uses <code>TerminalOptions.size</code>.</p>
+
+    </section>
+    <section id="loop">
+      <h2>The event loop</h2>
+      <p><code>run_loop(session, model, context, update, paint)</code> owns the loop: it draws the first frame, reads events, calls your <code>update</code> and redraws when it returns <code>LoopAction.Draw</code>. Return <code>Wait</code> to do nothing, <code>Quit</code> to stop successfully or <code>Fail</code> to stop with <code>false</code>. A closed terminal or read error ends the loop with <code>false</code>. A resize triggers a redraw so the next paint sees the new frame size, and the loop re-reads the size every 500 ms by default for terminals that do not report it.</p>
+      <p><code>update(model, context, event, payload)</code> receives key, mouse, paste, focus and resize events plus the loop's own: <code>set_timer(context, id, delay_ms, repeat)</code> schedules <code>Tick { id }</code> events, <code>cancel_timer</code> stops one, and <code>post(context, id, payload)</code> queues a <code>Message { id }</code> with a payload. Setting a timer with an existing id replaces it. <code>paint(model, frame)</code> draws the model into a blank frame of the viewport size.</p>
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>counter.goose</strong><button type="button" class="copy" data-copy aria-label="Copy counter.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+<span class="syntax-keyword">import</span> std;
+
+<span class="syntax-keyword">fn</span> paint(count: <span class="syntax-keyword">const</span> i32&amp;, frame: loon::Frame&amp;) {
+    <span class="syntax-keyword">let</span> area = loon::panel(frame, frame.area, <span class="syntax-string">&quot; Counter &quot;</span>);
+    loon::text(frame, area, area.x, area.y, str(<span class="syntax-string">&quot;Count: &quot;</span>, count));
+    loon::text(frame, area, area.x, area.y + <span class="syntax-number">1</span>, <span class="syntax-string">&quot;Space increment   Q quit&quot;</span>);
+}
+
+<span class="syntax-keyword">fn</span> update(count: i32&amp;, _context: loon_terminal::EventLoop&amp;,
+          event: loon_terminal::Event, _payload: <span class="syntax-keyword">const</span> u8[:]) -&gt; loon_terminal::LoopAction {
+    <span class="syntax-keyword">let</span> key = <span class="syntax-keyword">match</span> event { Key pressed =&gt; pressed.key, _ =&gt; { <span class="syntax-keyword">return</span> loon_terminal::LoopAction.Wait; } };
+    <span class="syntax-keyword">if</span> key.action == loon_terminal::KeyAction.Release { <span class="syntax-keyword">return</span> loon_terminal::LoopAction.Wait; }
+    <span class="syntax-keyword">if</span> key.code == loon_terminal::KeyCode.Escape || key.scalar == &#x27;q&#x27; { <span class="syntax-keyword">return</span> loon_terminal::LoopAction.Quit; }
+    <span class="syntax-keyword">if</span> key.scalar == &#x27; &#x27; {
+        count += <span class="syntax-number">1</span>;
+        <span class="syntax-keyword">return</span> loon_terminal::LoopAction.Draw;
+    }
+    <span class="syntax-keyword">return</span> loon_terminal::LoopAction.Wait;
+}
+
+<span class="syntax-keyword">fn</span> main() {
+    <span class="syntax-keyword">var</span> count: i32 = <span class="syntax-number">0</span>;
+    <span class="syntax-keyword">var</span> context = loon_terminal::EventLoop { .. };
+    <span class="syntax-keyword">assert</span>(loon_terminal::run() { session =&gt;
+        loon_terminal::run_loop(session, count, context, update, paint)
+    });
+}</code></pre></div>
+      <p>Pass a long-lived <code>EventDecoder</code> and display <code>Frame</code> to the longer <code>run_loop</code> overload when you need to share them with code outside the loop. <a href="../../guides/capabilities/">Probing</a> before the loop does that, as the held-keys example does.</p>
+
+    </section>
+    <section id="effects">
+      <h2>Background work: effects</h2>
+      <p>Do not block <code>update</code>. Start work on a Goose thread and use <code>run_effects&lt;Result&gt;(session, model, context, poll, update, paint)</code> instead of <code>run_loop</code>. <code>poll</code> is called each turn and must return at once with <code>EffectCompletion.Pending</code> or <code>Ready { value }</code>. Your <code>update</code> receives an <code>AppEvent&lt;Result&gt;</code>: <code>Terminal { event }</code> for terminal and loop events, or <code>Effect { value }</code> when work finished. Build programs that use threads with <code>goose build</code>.</p>
+      <p>The file picker example reads a directory on a worker with <code>thread_spawn</code> and <code>qput</code>, polls with <code>qpoll</code>, and keeps the interface responsive while it loads:</p>
+      <div class="listing"><div class="listing-bar"><strong><span class="terminal-icon" aria-hidden="true"></span>Terminal</strong><button type="button" class="copy" data-copy aria-label="Copy commands" title="Copy commands" hidden></button></div><pre tabindex="0"><code>mise run example:picker</code></pre></div>
+      <p><a href="https://github.com/nicodes/loon/blob/main/examples/picker/main.goose">Read its source</a> for the complete pattern.</p>
+
+    </section>
+    <section id="viewports">
+      <h2>Viewports</h2>
+      <p>The default viewport opens the alternate screen and fills the terminal. <code>inline_viewport(height)</code> reserves rows in the normal screen, so output above stays visible and the UI sits at the bottom. <code>fixed_viewport(rect)</code> draws into a fixed rectangle. <code>viewport_area</code> computes the rectangle for a viewport and terminal size, and <code>loon_terminal::area(session)</code> returns it for a live session. This program prints the three areas for an 80 by 24 terminal and draws into an inline session.</p>
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>viewports.goose</strong><button type="button" class="copy" data-copy aria-label="Copy viewports.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+
+<span class="syntax-keyword">fn</span> main() {
+    <span class="syntax-keyword">let</span> size = loon::TerminalSize { <span class="syntax-number">80</span>, <span class="syntax-number">24</span> };
+    <span class="syntax-keyword">let</span> full = loon::viewport_area(loon::Viewport { .. }, size);
+    <span class="syntax-keyword">let</span> inline = loon::viewport_area(loon::inline_viewport(<span class="syntax-number">6</span>), size);
+    <span class="syntax-keyword">let</span> fixed = loon::viewport_area(loon::fixed_viewport(loon::Rect { <span class="syntax-number">10</span>, <span class="syntax-number">4</span>, <span class="syntax-number">40</span>, <span class="syntax-number">10</span> }), size);
+    print(<span class="syntax-string">&quot;fullscreen &quot;</span>, full);
+    print(<span class="syntax-string">&quot;inline     &quot;</span>, inline);
+    print(<span class="syntax-string">&quot;fixed      &quot;</span>, fixed);
+
+    // An inline session draws into the rows the application reserved and leaves the output above it.
+    <span class="syntax-keyword">var</span> display = loon::Frame { .. };
+    <span class="syntax-keyword">var</span> frame = loon::Frame { .. };
+    <span class="syntax-keyword">let</span> options = loon::TerminalOptions { viewport: loon::inline_viewport(<span class="syntax-number">2</span>), size: loon::TerminalSize { <span class="syntax-number">16</span>, <span class="syntax-number">8</span> }, .. };
+    <span class="syntax-keyword">assert</span>(loon_terminal::run&lt;loon_test::Session&gt;(options) { session =&gt;
+        <span class="syntax-keyword">let</span> area = loon_terminal::area(session);
+        print(<span class="syntax-string">&quot;session area &quot;</span>, area);
+        <span class="syntax-keyword">assert</span>(loon_terminal::draw(session, display, frame) { view =&gt; loon::text(view, view.area, <span class="syntax-number">0</span>, <span class="syntax-number">0</span>, <span class="syntax-string">&quot;inline UI&quot;</span>); });
+        loon_test::assert_frame_lines(display, [<span class="syntax-string">&quot;inline UI       &quot;</span>, <span class="syntax-string">&quot;                &quot;</span>]);
+        true
+    });
+}</code></pre></div>
+      <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run viewports.goose</code><button type="button" class="copy" data-copy aria-label="Copy command" title="Copy command" hidden></button></figcaption><pre>fullscreen loon::Rect { 0, 0, 80, 24 }
+inline     loon::Rect { 0, 0, 80, 6 }
+fixed      loon::Rect { 10, 4, 40, 10 }
+session area loon::Rect { 0, 0, 16, 2 }</pre></figure>
+      <p>With an inline viewport, <code>insert_before(session, display, height)</code> with a drawing block prints styled rows above the UI and repaints the last frame below them, which is how progress logs scroll above a status area. <code>scroll_region(session, start, end, rows)</code> scrolls a half-open range of rows in a fullscreen session; positive counts scroll up. <code>loon::scroll_region</code> does the same for an in-memory frame.</p>
+
+    </section>
+    <section id="size">
+      <h2>Size, color and resize</h2>
+      <p>Colors: <code>options()</code> detects the profile (see <a href="../../guides/styling/#profiles">color profiles</a>). Size: the viewport size follows the terminal and is delivered as <code>Resize</code> events. Run an example with fallback dimensions by passing them to the task, for example <code>mise run example:dashboard 100 30</code>.</p>
+
+    </section>
+
+    <div class="next-page"><a class="button primary" href="../../guides/interrupts/">Next: interrupts</a><a href="../../api/">Browse the API reference</a></div>
+  </article>
+</div>
+
+  </main>
+</body>
+</html>

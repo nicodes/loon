@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Test applications with an in-memory session, frame assertions and scrollback">
+  <meta name="theme-color" content="#101419">
+  <meta property="og:title" content="Headless testing · Loon">
+  <meta property="og:description" content="Test applications with an in-memory session, frame assertions and scrollback">
+  <meta property="og:image" content="https://nicodes.github.io/loon/assets/dashboard.webp">
+  <title>Headless testing · Loon</title>
+  <link rel="canonical" href="https://nicodes.github.io/loon/guides/testing/">
+  <link rel="icon" type="image/png" href="../../assets/favicon.png">
+  <link rel="stylesheet" href="../../assets/site.css">
+  <script defer src="../../assets/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="../../" aria-label="Loon home"><span class="brand-icon" aria-hidden="true">›_</span>Loon</a>
+      <nav class="navigation" aria-label="Main navigation"><a href="../../start/">Quickstart</a><a href="../../guides/" aria-current="page">Guides</a><a href="../../api/">API</a><a href="../../docs/">Docs</a><a href="../../contribute/">Contribute</a><a href="https://github.com/nicodes/loon">GitHub</a></nav>
+    </div>
+  </header>
+  <main id="main">
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      <details open><summary>Guides</summary><div class="on-page-subsections" role="group" aria-label="Guides"><a href="../../guides/">Overview</a><a href="../../guides/layout/">Layout and widgets</a><a href="../../guides/styling/">Styling and color profiles</a><a href="../../guides/pixels/">Pixels and images</a><a href="../../guides/input/">Input, keys and mouse</a><a href="../../guides/sessions/">Sessions and viewports</a><a href="../../guides/interrupts/">Interrupts</a><a href="../../guides/processes/">Child processes</a><a href="../../guides/capabilities/">Capabilities</a><a href="../../guides/testing/" aria-current="page">Headless testing</a></div></details>
+<details open>
+        <summary>On this page</summary>
+        <div class="on-page-subsections" role="group" aria-label="Page topics">
+          <a href="#session">In-memory session</a>
+          <a href="#assert">Assertions</a>
+          <a href="#inspect">Inspect and compare</a>
+          <a href="#patterns">Patterns</a>
+        </div>
+      </details>
+    </nav>
+  </aside>
+  <article class="article rich">
+    <h1 class="visually-hidden">Headless testing</h1>
+    <section id="session">
+      <h2>The in-memory session</h2>
+      <p><code>loon_test::Session</code> is a terminal that lives in memory. It satisfies the same session interface as the native one, so the code you run in <code>loon_terminal::run()</code> runs unchanged with <code>loon_terminal::run&lt;loon_test::Session&gt;(options) { session =&gt; ... }</code>. Choose the size with <code>TerminalOptions.size</code>, the viewport and color profile as usual.</p>
+      <ul>
+        <li><code>loon_test::send(session, bytes)</code> queues input as if the terminal sent it. Feed text, escape sequences, mouse reports and kitty keys.</li>
+        <li><code>loon_test::resize(session, WindowSize)</code> simulates a window size change. The next input read reports <code>Resized</code>.</li>
+        <li><code>session.writes</code> holds the bytes written to the terminal. <code>session.process_status</code> sets what <code>run_process</code> returns.</li>
+        <li>Interrupts work too: use <code>interrupt_request</code> or send <code>"\x03"</code> to test Ctrl+C handling.</li>
+      </ul>
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>headless.goose</strong><button type="button" class="copy" data-copy aria-label="Copy headless.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+
+<span class="syntax-keyword">fn</span> main() {
+    <span class="syntax-keyword">var</span> decoder = loon_terminal::EventDecoder { .. };
+    <span class="syntax-keyword">var</span> payload: u8[&gt;..] = [];
+    <span class="syntax-keyword">var</span> frame = loon::Frame { .. };
+    <span class="syntax-keyword">var</span> screen = loon::Frame { .. };
+    <span class="syntax-keyword">let</span> options = loon::TerminalOptions { size: loon::TerminalSize { <span class="syntax-number">9</span>, <span class="syntax-number">2</span> }, .. };
+
+    <span class="syntax-keyword">assert</span>(loon_terminal::run&lt;loon_test::Session&gt;(options) { session =&gt;
+        <span class="syntax-keyword">assert</span>(loon_test::send(session, <span class="syntax-string">&quot;\x1b[B&quot;</span>));
+        <span class="syntax-keyword">let</span> down = loon_terminal::Key { loon_terminal::KeyCode.Down, .. };
+        <span class="syntax-keyword">let</span> expected: loon_terminal::Event = loon_terminal::Event.Key { down };
+        <span class="syntax-keyword">let</span> event = loon_terminal::read_event(session, decoder, payload, <span class="syntax-number">0</span>);
+        <span class="syntax-keyword">assert</span>(event == expected);
+
+        <span class="syntax-keyword">assert</span>(loon_terminal::draw(session, screen, frame) { view =&gt;
+            loon::text(view, view.area, <span class="syntax-number">0</span>, <span class="syntax-number">0</span>, <span class="syntax-string">&quot;↓ Worker&quot;</span>);
+            loon::set_cursor(view, <span class="syntax-number">2</span>, <span class="syntax-number">0</span>);
+        });
+        loon_test::assert_frame_lines(screen, [<span class="syntax-string">&quot;↓ Worker &quot;</span>, <span class="syntax-string">&quot;         &quot;</span>]);
+        loon_test::assert_cursor(screen, loon::Cursor { <span class="syntax-number">2</span>, <span class="syntax-number">0</span>, true });
+        true
+    });
+}</code></pre></div>
+      <figure class="output">
+        <figcaption>Frame checked by the test</figcaption>
+        <img src="../../assets/headless-preview.webp" width="121" height="62" alt="A down arrow followed by Worker, with the cursor outlined over the W." loading="lazy">
+      </figure>
+      <p>Run it with <code>goose run --debug headless.goose</code>. A successful run exits without output.</p>
+
+    </section>
+    <section id="assert">
+      <h2>Assertions</h2>
+      <p>Compare what was displayed with what you expect:</p>
+      <ul>
+        <li><code>assert_frame_lines(frame, rows)</code> checks every row of text, including trailing spaces.</li>
+        <li><code>assert_frame(frame, expected)</code> compares size, text, cell styles and the cursor between two frames.</li>
+        <li><code>assert_cursor(frame, Cursor { x, y, visible })</code> checks the cursor.</li>
+        <li><code>assert_scrollback_lines(history, rows)</code> checks rows that <code>scroll_up</code> moved out of a frame into a <code>Scrollback</code>.</li>
+      </ul>
+      <p>A failed assertion stops the program with a message, so run test programs with <code>goose run --debug</code>.</p>
+
+    </section>
+    <section id="inspect">
+      <h2>Inspect and compare frames</h2>
+      <p>You do not need a session to test drawing code. Draw into a <code>Frame</code> and inspect it: <code>snapshot</code> gives plain text, <code>ansi_snapshot</code> adds styles, <code>cell_at</code> and <code>glyph_at</code> read a cell, and <code>diff</code> lists changed cells between two frames. <code>present</code> updates a second frame that acts as the in-memory display. <code>resize</code> keeps visible content, <code>blit</code> copies rectangles, <code>join_frames</code> stacks frames, and <code>scroll_up</code> moves old rows into a <code>Scrollback</code>.</p>
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>compare.goose</strong><button type="button" class="copy" data-copy aria-label="Copy compare.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+<span class="syntax-keyword">import</span> os;
+
+<span class="syntax-keyword">fn</span> main() {
+    // Two frames that differ in one cell, compared the way a live session decides what to send.
+    <span class="syntax-keyword">var</span> before = loon::Frame { .. };
+    <span class="syntax-keyword">var</span> after = loon::Frame { .. };
+    <span class="syntax-keyword">assert</span>(loon::begin(before, <span class="syntax-number">14</span>, <span class="syntax-number">2</span>));
+    <span class="syntax-keyword">assert</span>(loon::begin(after, <span class="syntax-number">14</span>, <span class="syntax-number">2</span>));
+    loon::text(before, before.area, <span class="syntax-number">0</span>, <span class="syntax-number">0</span>, <span class="syntax-string">&quot;build: ok&quot;</span>);
+    loon::text(after, after.area, <span class="syntax-number">0</span>, <span class="syntax-number">0</span>, <span class="syntax-string">&quot;build: ok&quot;</span>);
+    loon::text(after, after.area, <span class="syntax-number">7</span>, <span class="syntax-number">0</span>, <span class="syntax-string">&quot;failed&quot;</span>, loon::Style { fg: loon::Color.Indexed { <span class="syntax-number">1</span> }, .. });
+
+    <span class="syntax-keyword">var</span> changed: loon::Point[&gt;..] = [];
+    <span class="syntax-keyword">let</span> damage = loon::diff(before, after, changed);
+    print(<span class="syntax-string">&quot;changed cells: &quot;</span>, changed.len, <span class="syntax-string">&quot; full=&quot;</span>, damage.full);
+
+    // present updates an in-memory display and reports the same damage.
+    <span class="syntax-keyword">var</span> display = loon::Frame { .. };
+    loon::present(display, before, changed);
+    loon::present(display, after, changed);
+    print(<span class="syntax-string">&quot;presented: &quot;</span>, changed.len, <span class="syntax-string">&quot; cells&quot;</span>);
+    loon::present(display, after, changed);
+    print(<span class="syntax-string">&quot;presented again: &quot;</span>, changed.len, <span class="syntax-string">&quot; cells&quot;</span>);
+
+    // Stack two frames and print them; ansi_snapshot keeps the colors.
+    <span class="syntax-keyword">var</span> both = loon::Frame { .. };
+    <span class="syntax-keyword">assert</span>(loon::join_frames(both, before, after, loon::Axis.Vertical));
+    <span class="syntax-keyword">var</span> text: u8[&gt;..] = [];
+    loon::snapshot(both, text);
+    write_stdout(text);
+    loon_test::assert_frame_lines(after, [<span class="syntax-string">&quot;build: failed &quot;</span>, <span class="syntax-string">&quot;              &quot;</span>]);
+}</code></pre></div>
+      <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run compare.goose</code><button type="button" class="copy" data-copy aria-label="Copy command" title="Copy command" hidden></button></figcaption><pre>changed cells: 6 full=false
+presented: 6 cells
+presented again: 0 cells
+build: ok     
+              
+build: failed</pre></figure>
+
+    </section>
+    <section id="patterns">
+      <h2>Patterns</h2>
+      <ul>
+        <li>Keep a model, an <code>update</code> and a <code>paint</code> function. Test <code>update</code> directly with synthetic <code>Event</code> values, and <code>paint</code> against a frame with <code>assert_frame_lines</code>.</li>
+        <li>Test the whole loop by sending input and a final <kbd>q</kbd>, then run <code>run_loop</code> in a <code>loon_test::Session</code>.</li>
+        <li>Test keys held over time by feeding <code>tracker_event</code> and <code>tracker_tick</code> explicit timestamps. They take the current time as an argument.</li>
+        <li>The same style of tests runs Loon's own suite: <code>mise run test</code>. See <a href="../../contribute/">contributing</a>.</li>
+      </ul>
+
+    </section>
+
+    <div class="next-page"><a class="button primary" href="../../api/">API reference</a><a href="../../api/">Browse the API reference</a></div>
+  </article>
+</div>
+
+  </main>
+</body>
+</html>

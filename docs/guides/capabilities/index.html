@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Probe what the terminal supports and detect it from the environment">
+  <meta name="theme-color" content="#101419">
+  <meta property="og:title" content="Capabilities · Loon">
+  <meta property="og:description" content="Probe what the terminal supports and detect it from the environment">
+  <meta property="og:image" content="https://nicodes.github.io/loon/assets/dashboard.webp">
+  <title>Capabilities · Loon</title>
+  <link rel="canonical" href="https://nicodes.github.io/loon/guides/capabilities/">
+  <link rel="icon" type="image/png" href="../../assets/favicon.png">
+  <link rel="stylesheet" href="../../assets/site.css">
+  <script defer src="../../assets/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="../../" aria-label="Loon home"><span class="brand-icon" aria-hidden="true">›_</span>Loon</a>
+      <nav class="navigation" aria-label="Main navigation"><a href="../../start/">Quickstart</a><a href="../../guides/" aria-current="page">Guides</a><a href="../../api/">API</a><a href="../../docs/">Docs</a><a href="../../contribute/">Contribute</a><a href="https://github.com/nicodes/loon">GitHub</a></nav>
+    </div>
+  </header>
+  <main id="main">
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      <details open><summary>Guides</summary><div class="on-page-subsections" role="group" aria-label="Guides"><a href="../../guides/">Overview</a><a href="../../guides/layout/">Layout and widgets</a><a href="../../guides/styling/">Styling and color profiles</a><a href="../../guides/pixels/">Pixels and images</a><a href="../../guides/input/">Input, keys and mouse</a><a href="../../guides/sessions/">Sessions and viewports</a><a href="../../guides/interrupts/">Interrupts</a><a href="../../guides/processes/">Child processes</a><a href="../../guides/capabilities/" aria-current="page">Capabilities</a><a href="../../guides/testing/">Headless testing</a></div></details>
+<details open>
+        <summary>On this page</summary>
+        <div class="on-page-subsections" role="group" aria-label="Page topics">
+          <a href="#why">Why probe</a>
+          <a href="#probe">probe_capabilities</a>
+          <a href="#env">Environment detection</a>
+          <a href="#replies">Parsing replies</a>
+        </div>
+      </details>
+    </nav>
+  </aside>
+  <article class="article rich">
+    <h1 class="visually-hidden">Capabilities</h1>
+    <section id="why">
+      <h2>Why probe</h2>
+      <p>Terminals differ in what they report. Whether key releases exist, which terminal and version you are on, and whether a multiplexer such as tmux sits in the way all change what is safe to enable. Loon can ask the terminal, and falls back to guessing from the environment.</p>
+
+    </section>
+    <section id="probe">
+      <h2>probe_capabilities</h2>
+      <p><code>probe_capabilities(session, decoder, timeout_ms, fallback)</code> asks for the kitty keyboard flags, the terminal's name and version (XTVERSION) and its primary device attributes, last. Every terminal answers the last query, so a live terminal ends the wait immediately. Without an answer the full timeout (default 200 ms) elapses and the result comes from <code>fallback</code>, which defaults to <code>detect_capabilities()</code>. Call it right after the session opens, before the first frame. Keys typed during the probe reach the <code>decoder</code> in order. On a Windows console the answer is <code>Console</code> without asking.</p>
+      <div class="table-wrap"><table><thead><tr><th scope="col">TerminalCapabilities field</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>probed</code></td><td><code>true</code> when the terminal answered, <code>false</code> when the fields are guesses from the environment.</td></tr><tr><td><code>keyboard</code></td><td><code>KeyboardProtocol.Legacy</code> (no releases), <code>Kitty</code> (the kitty keyboard protocol) or <code>Console</code> (native Windows console events).</td></tr><tr><td><code>kitty_flags</code></td><td>The kitty keyboard flags active when asked, zero if it did not answer.</td></tr><tr><td><code>name</code>, <code>version</code></td><td>Lowercase terminal name such as <code>kitty</code>, <code>wezterm</code>, <code>ghostty</code>, <code>foot</code>, <code>iterm2</code>, <code>alacritty</code>, <code>vte</code>, <code>xterm</code>, <code>windows-terminal</code> or <code>tmux</code>, and its version. Empty if unknown.</td></tr><tr><td><code>attributes</code></td><td>The numbers from the primary device attributes reply.</td></tr><tr><td><code>multiplexer</code></td><td><code>true</code> when tmux, screen or another multiplexer is between the application and the terminal.</td></tr></tbody></table></div>
+      <p>Use the result to decide what to enable and to configure held-key tracking: <code>tracker_configure(tracker, capabilities, input)</code> (see <a href="../../guides/input/#held">held keys</a>). <code>loon_terminal::set_input(session, modes)</code> changes input modes after the probe.</p>
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>capabilities.goose</strong><button type="button" class="copy" data-copy aria-label="Copy capabilities.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+
+<span class="syntax-keyword">fn</span> show(label: <span class="syntax-keyword">const</span> u8[:], caps: loon_terminal::TerminalCapabilities) {
+    print(label, <span class="syntax-string">&quot;: name=&quot;</span>, caps.name[..], <span class="syntax-string">&quot; keyboard=&quot;</span>, caps.keyboard, <span class="syntax-string">&quot; multiplexer=&quot;</span>, caps.multiplexer, <span class="syntax-string">&quot; probed=&quot;</span>, caps.probed);
+}
+
+<span class="syntax-keyword">fn</span> main() {
+    // Environment guesses: TERM_PROGRAM, TERM, WT_SESSION, VTE_VERSION, KITTY_WINDOW_ID, TMUX.
+    show(<span class="syntax-string">&quot;kitty   &quot;</span>, loon_terminal::capabilities_for(<span class="syntax-string">&quot;&quot;</span>, <span class="syntax-string">&quot;xterm-kitty&quot;</span>, <span class="syntax-string">&quot;&quot;</span>, <span class="syntax-string">&quot;&quot;</span>, <span class="syntax-string">&quot;1&quot;</span>));
+    show(<span class="syntax-string">&quot;wezterm &quot;</span>, loon_terminal::capabilities_for(<span class="syntax-string">&quot;WezTerm&quot;</span>, <span class="syntax-string">&quot;xterm-256color&quot;</span>, <span class="syntax-string">&quot;&quot;</span>, <span class="syntax-string">&quot;&quot;</span>, <span class="syntax-string">&quot;&quot;</span>));
+    show(<span class="syntax-string">&quot;windows &quot;</span>, loon_terminal::capabilities_for(<span class="syntax-string">&quot;&quot;</span>, <span class="syntax-string">&quot;&quot;</span>, <span class="syntax-string">&quot;guid&quot;</span>, <span class="syntax-string">&quot;&quot;</span>, <span class="syntax-string">&quot;&quot;</span>));
+    show(<span class="syntax-string">&quot;in tmux &quot;</span>, loon_terminal::capabilities_for(<span class="syntax-string">&quot;WezTerm&quot;</span>, <span class="syntax-string">&quot;tmux-256color&quot;</span>, <span class="syntax-string">&quot;&quot;</span>, <span class="syntax-string">&quot;&quot;</span>, <span class="syntax-string">&quot;&quot;</span>, <span class="syntax-string">&quot;/tmp/tmux-1/default,1,0&quot;</span>));
+
+    // Probing asks the terminal. This test session plays a terminal that answers all three queries.
+    <span class="syntax-keyword">var</span> decoder = loon_terminal::EventDecoder { .. };
+    <span class="syntax-keyword">let</span> options = loon::TerminalOptions { size: loon::TerminalSize { <span class="syntax-number">10</span>, <span class="syntax-number">2</span> }, .. };
+    <span class="syntax-keyword">assert</span>(loon_terminal::run&lt;loon_test::Session&gt;(options) { session =&gt;
+        <span class="syntax-keyword">assert</span>(loon_test::send(session, <span class="syntax-string">&quot;\x1b[?27u\x1bP&gt;|ghostty 1.0.1\x1b\\x1b[?62;22c&quot;</span>));
+        show(<span class="syntax-string">&quot;probed  &quot;</span>, loon_terminal::probe_capabilities(session, decoder, <span class="syntax-number">500</span>));
+        true
+    });
+}</code></pre></div>
+      <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run capabilities.goose</code><button type="button" class="copy" data-copy aria-label="Copy command" title="Copy command" hidden></button></figcaption><pre>kitty   : name=kitty keyboard=KeyboardProtocol.Kitty multiplexer=false probed=false
+wezterm : name=wezterm keyboard=KeyboardProtocol.Kitty multiplexer=false probed=false
+windows : name=windows-terminal keyboard=KeyboardProtocol.Legacy multiplexer=false probed=false
+in tmux : name=tmux keyboard=KeyboardProtocol.Legacy multiplexer=true probed=false
+probed  : name=ghostty keyboard=KeyboardProtocol.Kitty multiplexer=false probed=true</pre></figure>
+
+    </section>
+    <section id="env">
+      <h2>detect_capabilities and capabilities_for</h2>
+      <p><code>detect_capabilities()</code> guesses from <code>TERM_PROGRAM</code>, <code>TERM</code>, <code>WT_SESSION</code>, <code>VTE_VERSION</code>, <code>KITTY_WINDOW_ID</code> and <code>TMUX</code>. <code>capabilities_for(term_program, term, windows_session, vte_version, kitty_window, tmux)</code> is the same logic as a pure function over those values, so you can test your own handling of a terminal. The example above shows kitty and WezTerm guessed as <code>Kitty</code>, Windows Terminal as <code>Legacy</code>, and tmux flagged as a multiplexer with <code>Legacy</code> keyboard.</p>
+
+    </section>
+    <section id="replies">
+      <h2>Parsing replies yourself</h2>
+      <p>If you run your own input loop, <code>parse_replies(bytes, replies, rest)</code> takes the answers to the probe's queries out of a byte range, appending everything else (typed input) to <code>rest</code>. An unfinished reply at the end stays in <code>rest</code> for the next read. Keystrokes in kitty's CSI u form are not replies and are left alone. <code>Replies</code> holds what was found.</p>
+
+    </section>
+
+    <div class="next-page"><a class="button primary" href="../../guides/testing/">Next: headless testing</a><a href="../../api/">Browse the API reference</a></div>
+  </article>
+</div>
+
+  </main>
+</body>
+</html>

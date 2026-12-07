@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Draw RGBA pixels and images with block, sextant, octant and braille cells">
+  <meta name="theme-color" content="#101419">
+  <meta property="og:title" content="Pixels and images · Loon">
+  <meta property="og:description" content="Draw RGBA pixels and images with block, sextant, octant and braille cells">
+  <meta property="og:image" content="https://nicodes.github.io/loon/assets/dashboard.webp">
+  <title>Pixels and images · Loon</title>
+  <link rel="canonical" href="https://nicodes.github.io/loon/guides/pixels/">
+  <link rel="icon" type="image/png" href="../../assets/favicon.png">
+  <link rel="stylesheet" href="../../assets/site.css">
+  <script defer src="../../assets/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="../../" aria-label="Loon home"><span class="brand-icon" aria-hidden="true">›_</span>Loon</a>
+      <nav class="navigation" aria-label="Main navigation"><a href="../../start/">Quickstart</a><a href="../../guides/" aria-current="page">Guides</a><a href="../../api/">API</a><a href="../../docs/">Docs</a><a href="../../contribute/">Contribute</a><a href="https://github.com/nicodes/loon">GitHub</a></nav>
+    </div>
+  </header>
+  <main id="main">
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      <details open><summary>Guides</summary><div class="on-page-subsections" role="group" aria-label="Guides"><a href="../../guides/">Overview</a><a href="../../guides/layout/">Layout and widgets</a><a href="../../guides/styling/">Styling and color profiles</a><a href="../../guides/pixels/" aria-current="page">Pixels and images</a><a href="../../guides/input/">Input, keys and mouse</a><a href="../../guides/sessions/">Sessions and viewports</a><a href="../../guides/interrupts/">Interrupts</a><a href="../../guides/processes/">Child processes</a><a href="../../guides/capabilities/">Capabilities</a><a href="../../guides/testing/">Headless testing</a></div></details>
+<details open>
+        <summary>On this page</summary>
+        <div class="on-page-subsections" role="group" aria-label="Page topics">
+          <a href="#surface">The pixel Surface</a>
+          <a href="#images">Images and sprites</a>
+          <a href="#animate">Animation and held keys</a>
+        </div>
+      </details>
+    </nav>
+  </aside>
+  <article class="article rich">
+    <h1 class="visually-hidden">Pixels and images</h1>
+    <section id="surface">
+      <h2>The pixel Surface</h2>
+      <p>A <code>Surface</code> holds one RGBA <code>Pixel</code> per position. Transparent pixels (alpha 0) leave the frame's background as it is. <code>surface_fit(surface, area, mode)</code> sizes a surface to cover a cell area exactly in a <code>SurfaceMode</code>; <code>surface_cell_size</code> and <code>surface_size_for</code> give the numbers. A surface can be at most 16384 pixels on a side and 8,388,608 pixels in total, and invalid sizes leave it unchanged.</p>
+      <div class="table-wrap"><table><thead><tr><th scope="col">SurfaceMode</th><th scope="col">Pixels per cell</th><th scope="col">Colors per cell</th><th scope="col">Notes</th></tr></thead><tbody><tr><td><code>FullBlock</code></td><td>1 by 1</td><td>1</td><td>Exact color, lowest resolution.</td></tr><tr><td><code>HalfBlock</code></td><td>1 by 2</td><td>2</td><td>Square pixels in most fonts.</td></tr><tr><td><code>Quadrant</code></td><td>2 by 2</td><td>2</td><td></td></tr><tr><td><code>Sextant</code></td><td>2 by 3</td><td>2</td><td>Needs the Unicode 13 sextant glyphs.</td></tr><tr><td><code>Octant</code></td><td>2 by 4</td><td>2</td><td>Needs a font with the Unicode 16 block octants.</td></tr><tr><td><code>Braille</code></td><td>2 by 4</td><td>1</td><td>Highest resolution, one color per cell.</td></tr></tbody></table></div>
+      <p>Draw with <code>surface_draw</code> (blends over the existing pixel: transparent skips, opaque replaces, translucent blends), <code>surface_set</code> (replaces, including with transparency), <code>surface_fill_rect</code> and <code>surface_line</code>, all clipped. <code>pixel(0xRRGGBB)</code>, <code>pixel_rgba(hex, alpha)</code> and <code>pixel_of(color)</code> build pixels. Colors degrade through <code>ColorProfile</code> like any other style, but <code>pixel_of</code> treats default and palette-indexed colors as transparent because their RGB value is unknown.</p>
+      <p><code>render_surface(frame, area, surface, mode)</code> draws the surface with its top-left pixel at the area's top-left cell. Cells with no opaque pixel keep what the frame already shows, so surfaces compose with text and widgets.</p>
+
+    </section>
+    <section id="images">
+      <h2>Images and sprites</h2>
+      <p>An <code>Image</code> is a small palette-indexed bitmap. <code>image_parse(image, art, keys, palette)</code> builds one from rows of text: each character in <code>keys</code> names the palette entry at the same position, and <code>.</code> is always transparent. A leading and trailing newline are ignored. <code>draw_image(surface, image, x, y, flip_x, flip_y)</code> draws it, optionally mirrored, skipping transparent pixels. Images are at most 4096 pixels on a side. <code>image_pixel</code> reads one pixel.</p>
+      <p>The program below parses a seven-row fish, fits a surface to an 18 by 5 cell area in two modes, draws a translucent band, a line and the fish, and prints the frames. Braille shows four times the vertical detail of full blocks but only one color per cell.</p>
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>pixels.goose</strong><button type="button" class="copy" data-copy aria-label="Copy pixels.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+<span class="syntax-keyword">import</span> os;
+
+<span class="syntax-keyword">const</span> FISH = <span class="syntax-string">&quot;&quot;</span><span class="syntax-string">&quot;
+    ....BBB.........
+    ..BBBBBBB....BB.
+    .BBBWKBBBBB.BBB.
+    BBBBBBBBBBBBBB..
+    .BBBBBBBBBBBBBB.
+    ..BBBBBBBBB.BBB.
+    ....BBB.......BB
+    &quot;</span><span class="syntax-string">&quot;&quot;</span>;
+
+<span class="syntax-keyword">fn</span> main() {
+    // Index the palette by the characters of the art. <span class="syntax-string">&quot;.&quot;</span> is always transparent.
+    <span class="syntax-keyword">var</span> fish = loon::Image { .. };
+    <span class="syntax-keyword">let</span> palette = [loon::pixel(<span class="syntax-number">0x2d7fd3</span>), loon::pixel(<span class="syntax-number">0xffffff</span>), loon::pixel(<span class="syntax-number">0x101820</span>)];
+    <span class="syntax-keyword">assert</span>(loon::image_parse(fish, FISH, <span class="syntax-string">&quot;BWK&quot;</span>, palette));
+
+    for mode in [loon::SurfaceMode.HalfBlock, loon::SurfaceMode.Braille] {
+        <span class="syntax-keyword">var</span> frame = loon::Frame { .. };
+        <span class="syntax-keyword">assert</span>(loon::begin(frame, <span class="syntax-number">18</span>, <span class="syntax-number">5</span>));
+        <span class="syntax-keyword">let</span> area = loon::Rect { <span class="syntax-number">0</span>, <span class="syntax-number">0</span>, <span class="syntax-number">18</span>, <span class="syntax-number">5</span> };
+
+        // Size the surface to cover the cell area exactly in this mode, then draw pixels.
+        <span class="syntax-keyword">var</span> surface = loon::Surface { .. };
+        <span class="syntax-keyword">assert</span>(loon::surface_fit(surface, area, mode));
+        loon::surface_fill_rect(surface, loon::Rect { <span class="syntax-number">0</span>, <span class="syntax-number">0</span>, surface.width, <span class="syntax-number">2</span> }, loon::pixel_rgba(<span class="syntax-number">0x66ccff</span>, <span class="syntax-number">80</span>));
+        loon::surface_line(surface, <span class="syntax-number">0</span>, surface.height - <span class="syntax-number">1</span>, surface.width - <span class="syntax-number">1</span>, surface.height - <span class="syntax-number">1</span>, loon::pixel(<span class="syntax-number">0x88aa44</span>));
+        loon::draw_image(surface, fish, <span class="syntax-number">1</span>, <span class="syntax-number">1</span>);
+        loon::render_surface(frame, area, surface, mode);
+
+        print(mode, <span class="syntax-string">&quot; -&gt; surface &quot;</span>, surface.width, <span class="syntax-string">&quot;x&quot;</span>, surface.height, <span class="syntax-string">&quot; pixels&quot;</span>);
+        <span class="syntax-keyword">var</span> output: u8[&gt;..] = [];
+        loon::snapshot(frame, output);
+        write_stdout(output);
+    }
+}</code></pre></div>
+      <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run pixels.goose</code><button type="button" class="copy" data-copy aria-label="Copy command" title="Copy command" hidden></button></figcaption><pre>SurfaceMode.HalfBlock -&gt; surface 18x10 pixels
+     ▄▄▄          
+  ▄  ▀▀   ▄▄ ▄    
+ ▀             ▄  
+   ▀▀   ▀▀▀▀ ▀▀ ▄ 
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+SurfaceMode.Braille -&gt; surface 36x20 pixels
+ ⣠⣴⣶⣤⣀⢀⣤          
+⠈⠻⢿⣿⠿⠿⠻⢷⡀         
+                  
+                  
+⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀</pre></figure>
+
+    </section>
+    <section id="animate">
+      <h2>Animation and held keys</h2>
+      <p>Pair a surface with <code>run_loop</code> and a repeating timer. On each tick, clear the surface, draw the scene, and let <code>paint</code> call <code>surface_fit</code> and <code>render_surface</code> for the frame area. Use <code>KeyTracker</code> to move things while a key is held; see <a href="../../guides/input/#held">held keys</a>.</p>
+      <p>The repository's pixel example does exactly that. Arrow keys or WASD move the image while held, <kbd>Tab</kbd> cycles all six modes, and the status line shows held keys and whether the terminal reports releases.</p>
+      <div class="listing"><div class="listing-bar"><strong><span class="terminal-icon" aria-hidden="true"></span>Terminal</strong><button type="button" class="copy" data-copy aria-label="Copy commands" title="Copy commands" hidden></button></div><pre tabindex="0"><code>mise run example:pixels
+goose run examples/pixels.goose -- braille    # print a preview instead of opening a session
+goose run examples/pixels.goose -- full --ansi</code></pre></div>
+      <p>The preview argument is one of <code>full</code>, <code>half</code>, <code>quadrant</code>, <code>sextant</code>, <code>octant</code> or <code>braille</code>.</p>
+
+    </section>
+
+    <div class="next-page"><a class="button primary" href="../../guides/input/">Next: input, keys and mouse</a><a href="../../api/">Browse the API reference</a></div>
+  </article>
+</div>
+
+  </main>
+</body>
+</html>

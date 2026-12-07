@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Arrange regions and draw panels, tables, lists, charts and editors">
+  <meta name="theme-color" content="#101419">
+  <meta property="og:title" content="Layout and widgets · Loon">
+  <meta property="og:description" content="Arrange regions and draw panels, tables, lists, charts and editors">
+  <meta property="og:image" content="https://nicodes.github.io/loon/assets/dashboard.webp">
+  <title>Layout and widgets · Loon</title>
+  <link rel="canonical" href="https://nicodes.github.io/loon/guides/layout/">
+  <link rel="icon" type="image/png" href="../../assets/favicon.png">
+  <link rel="stylesheet" href="../../assets/site.css">
+  <script defer src="../../assets/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="../../" aria-label="Loon home"><span class="brand-icon" aria-hidden="true">›_</span>Loon</a>
+      <nav class="navigation" aria-label="Main navigation"><a href="../../start/">Quickstart</a><a href="../../guides/" aria-current="page">Guides</a><a href="../../api/">API</a><a href="../../docs/">Docs</a><a href="../../contribute/">Contribute</a><a href="https://github.com/nicodes/loon">GitHub</a></nav>
+    </div>
+  </header>
+  <main id="main">
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      <details open><summary>Guides</summary><div class="on-page-subsections" role="group" aria-label="Guides"><a href="../../guides/">Overview</a><a href="../../guides/layout/" aria-current="page">Layout and widgets</a><a href="../../guides/styling/">Styling and color profiles</a><a href="../../guides/pixels/">Pixels and images</a><a href="../../guides/input/">Input, keys and mouse</a><a href="../../guides/sessions/">Sessions and viewports</a><a href="../../guides/interrupts/">Interrupts</a><a href="../../guides/processes/">Child processes</a><a href="../../guides/capabilities/">Capabilities</a><a href="../../guides/testing/">Headless testing</a></div></details>
+<details open>
+        <summary>On this page</summary>
+        <div class="on-page-subsections" role="group" aria-label="Page topics">
+          <a href="#frames">Frames and rectangles</a>
+          <a href="#split">split and arrange</a>
+          <a href="#blocks">Blocks and panels</a>
+          <a href="#text">Text and paragraphs</a>
+          <a href="#widgets">Widgets</a>
+          <a href="#charts">Charts and canvases</a>
+          <a href="#live">Live examples</a>
+        </div>
+      </details>
+    </nav>
+  </aside>
+  <article class="article rich">
+    <h1 class="visually-hidden">Layout and widgets</h1>
+    <section id="frames">
+      <h2>Frames and rectangles</h2>
+      <p>A <code>Frame</code> is a grid of cells with a cursor. <code>begin(frame, width, height)</code> clears it and sets its size. It returns <code>false</code> and leaves the frame unchanged for negative sizes, more than 4096 cells on a side, or more than 1,048,576 cells in total. All coordinates start at column 0, row 0.</p>
+      <p><code>Rect</code> helpers: <code>contains</code>, <code>intersect</code>, <code>union</code>, <code>inset(area, horizontal, vertical)</code> and <code>inner(area, Insets)</code>. They never produce a negative size.</p>
+
+    </section>
+    <section id="split">
+      <h2>Divide space: split and arrange</h2>
+      <p><code>split(area, axis, tracks, out)</code> divides an area along an <code>Axis</code> (<code>Horizontal</code> divides columns, <code>Vertical</code> divides rows) into <code>fixed(cells)</code> and <code>flex(weight)</code> tracks. Fixed tracks claim space first and flexible tracks share the rest. The example below uses it for a two-pane layout.</p>
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>layout.goose</strong><button type="button" class="copy" data-copy aria-label="Copy layout.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+<span class="syntax-keyword">import</span> os;
+
+<span class="syntax-keyword">fn</span> main() {
+    <span class="syntax-keyword">var</span> frame = loon::Frame { .. };
+    <span class="syntax-keyword">assert</span>(loon::begin(frame, <span class="syntax-number">44</span>, <span class="syntax-number">5</span>));
+    <span class="syntax-keyword">let</span> tracks: loon::Constraint[<span class="syntax-number">2</span>] = [
+        loon::Constraint.Length { <span class="syntax-number">17</span> },
+        loon::Constraint.Fill { <span class="syntax-number">1</span> },
+    ];
+    <span class="syntax-keyword">var</span> panes: loon::Rect[&gt;..] = [];
+    loon::arrange(frame.area, loon::Axis.Horizontal, tracks, panes,
+                  loon::Layout { spacing: <span class="syntax-number">1</span>, .. });
+
+    <span class="syntax-keyword">let</span> status = loon::panel(frame, panes[<span class="syntax-number">0</span>], <span class="syntax-string">&quot; Service &quot;</span>);
+    loon::text(frame, status, status.x + <span class="syntax-number">1</span>, status.y + <span class="syntax-number">1</span>, <span class="syntax-string">&quot;Healthy&quot;</span>,
+               loon::Style { fg: loon::rgb(<span class="syntax-number">0x88e0b0</span>), bold: true, .. });
+
+    <span class="syntax-keyword">let</span> queue = loon::panel(frame, panes[<span class="syntax-number">1</span>], <span class="syntax-string">&quot; Queue &quot;</span>);
+    loon::line_gauge(frame, queue, <span class="syntax-number">0.6</span>, loon::LineGauge { label: <span class="syntax-string">&quot;60%&quot;</span>, .. });
+
+    <span class="syntax-keyword">var</span> output: u8[&gt;..] = [];
+    loon::snapshot(frame, output);
+    write_stdout(output);
+}</code></pre></div>
+      <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run layout.goose</code><button type="button" class="copy" data-copy aria-label="Copy command" title="Copy command" hidden></button></figcaption><pre>┌ Service ──────┐ ┌ Queue ─────────────────┐
+│               │ │60% ━━━━━━━━━━━━────────│
+│ Healthy       │ │                        │
+│               │ │                        │
+└───────────────┘ └────────────────────────┘</pre></figure>
+      <p><code>arrange</code> accepts richer constraints and layout options. Collect rectangles in a growable array and index them.</p>
+      <div class="table-wrap"><table><thead><tr><th scope="col">Constraint</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>Length { cells }</code></td><td>Exactly this many cells (clipped to the space left).</td></tr><tr><td><code>Min { cells }</code> / <code>Max { cells }</code></td><td>At least or at most this many cells. Min tracks also share leftover space by weight.</td></tr><tr><td><code>Percentage { percent }</code></td><td>A percentage of the area along the axis.</td></tr><tr><td><code>Ratio { numerator, denominator }</code></td><td>A fraction of the area along the axis.</td></tr><tr><td><code>Fill { weight }</code></td><td>Shares the remaining space with other fills in proportion to weight.</td></tr></tbody></table></div>
+      <p><code>Layout</code> adds an outer <code>margin</code> (<code>Insets</code>), <code>spacing</code> between tracks (negative values overlap tracks) and a <code>Justify</code> mode (<code>Start</code>, <code>End</code>, <code>Center</code>, <code>SpaceBetween</code>, <code>SpaceAround</code>, <code>SpaceEvenly</code>, <code>Legacy</code>) for space that no track absorbs. <code>layout_spacers</code> returns the gaps around a set of rectangles.</p>
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>arrange.goose</strong><button type="button" class="copy" data-copy aria-label="Copy arrange.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+<span class="syntax-keyword">import</span> os;
+
+<span class="syntax-keyword">fn</span> main() {
+    <span class="syntax-keyword">var</span> frame = loon::Frame { .. };
+    <span class="syntax-keyword">assert</span>(loon::begin(frame, <span class="syntax-number">40</span>, <span class="syntax-number">9</span>));
+
+    // A <span class="syntax-number">3</span>-row header, a body that fills the rest, and a <span class="syntax-number">1</span>-row footer.
+    <span class="syntax-keyword">var</span> rows: loon::Rect[&gt;..] = [];
+    <span class="syntax-keyword">let</span> bands: loon::Constraint[<span class="syntax-number">3</span>] = [loon::Constraint.Length { <span class="syntax-number">3</span> }, loon::Constraint.Fill { <span class="syntax-number">1</span> }, loon::Constraint.Length { <span class="syntax-number">1</span> }];
+    loon::arrange(frame.area, loon::Axis.Vertical, bands, rows);
+    loon::panel(frame, rows[<span class="syntax-number">0</span>], <span class="syntax-string">&quot; Header &quot;</span>);
+
+    // The body splits <span class="syntax-number">30</span>% / <span class="syntax-number">70</span>% with one cell between the columns.
+    <span class="syntax-keyword">var</span> columns: loon::Rect[&gt;..] = [];
+    <span class="syntax-keyword">let</span> panes: loon::Constraint[<span class="syntax-number">2</span>] = [loon::Constraint.Percentage { <span class="syntax-number">30</span> }, loon::Constraint.Percentage { <span class="syntax-number">70</span> }];
+    loon::arrange(rows[<span class="syntax-number">1</span>], loon::Axis.Horizontal, panes, columns, loon::Layout { spacing: <span class="syntax-number">1</span>, .. });
+    loon::panel(frame, columns[<span class="syntax-number">0</span>], <span class="syntax-string">&quot; Nav &quot;</span>);
+    <span class="syntax-keyword">let</span> main_area = loon::panel(frame, columns[<span class="syntax-number">1</span>], <span class="syntax-string">&quot; Main &quot;</span>);
+    loon::text(frame, main_area, main_area.x, main_area.y, <span class="syntax-string">&quot;inner area&quot;</span>);
+    loon::text(frame, rows[<span class="syntax-number">2</span>], rows[<span class="syntax-number">2</span>].x, rows[<span class="syntax-number">2</span>].y, <span class="syntax-string">&quot;footer&quot;</span>);
+
+    <span class="syntax-keyword">var</span> output: u8[&gt;..] = [];
+    loon::snapshot(frame, output);
+    write_stdout(output);
+}</code></pre></div>
+      <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run arrange.goose</code><button type="button" class="copy" data-copy aria-label="Copy command" title="Copy command" hidden></button></figcaption><pre>┌ Header ──────────────────────────────┐
+│                                      │
+└──────────────────────────────────────┘
+┌ Nav ─────┐ ┌ Main ───────────────────┐
+│          │ │inner area               │
+│          │ │                         │
+│          │ │                         │
+└──────────┘ └─────────────────────────┘
+footer</pre></figure>
+
+    </section>
+    <section id="blocks">
+      <h2>Blocks, borders and panels</h2>
+      <p><code>panel(frame, area, title)</code> draws a plain border with an optional title and returns the interior rectangle. <code>draw_block</code> does more: it fills the area with a base style, draws a <code>Border</code> and any number of <code>Title</code> values (left, centered, right, top or bottom) and returns the interior after <code>Insets</code> padding.</p>
+      <ul>
+        <li><code>BorderKind</code>: <code>Plain</code>, <code>Rounded</code>, <code>Double</code>, <code>Heavy</code>, <code>Ascii</code>, <code>QuadrantInside</code>, <code>QuadrantOutside</code>, <code>Empty</code>. <code>BorderGlyphs</code> supplies custom one-cell glyphs.</li>
+        <li><code>Edges</code> chooses which sides draw. <code>BorderJoin.Merge</code> merges line junctions with borders already in the frame, so adjacent panels join cleanly.</li>
+        <li><code>shadow</code> dims the cells beside and below an area for a drop shadow behind popups.</li>
+      </ul>
+
+    </section>
+    <section id="text">
+      <h2>Text and paragraphs</h2>
+      <p><code>text(frame, clip, x, y, value, style)</code> draws one row. It clips whole grapheme clusters and never splits a wide glyph. <code>text_width</code> uses the same width rules. For several rows, build <code>Line</code> values from <code>Span</code> values and call <code>paragraph</code>. A <code>Paragraph</code> option struct sets alignment (<code>Left</code>, <code>Center</code>, <code>Right</code>), wrapping (<code>None</code>, <code>Word</code>, <code>WordTrim</code>, <code>Character</code>) and scroll offsets. <code>masked_text</code> draws one mask glyph per grapheme for secrets. See <a href="../../guides/styling/">styling</a> for spans.</p>
+
+    </section>
+    <section id="widgets">
+      <h2>Widgets</h2>
+      <p>Every widget is a function that draws into a rectangle of a frame.</p>
+      <div class="table-wrap"><table><thead><tr><th scope="col">Task</th><th scope="col">API</th></tr></thead><tbody><tr><td>Tabs, tables and lists</td><td><code>tabs</code>, <code>table</code> with <code>TableRow</code>, <code>TableCell</code>, <code>TableState</code> and column <code>Constraint</code> values, <code>list</code> with <code>ListState</code>, <code>ListItem</code> and <code>ListOptions</code>.</td></tr><tr><td>Selection and paging</td><td><code>list_move</code>, <code>Paginator</code> with <code>page_move</code>, <code>page_bounds</code> and <code>paginator</code>, <code>ScrollView</code> with <code>view_scroll</code> and <code>scroll_view</code>, and <code>scrollbar</code> for any content length.</td></tr><tr><td>Progress and data</td><td><code>gauge</code> (with gradient stops), <code>line_gauge</code>, <code>sparkline</code>, <code>bar_chart</code>, <code>chart</code>.</td></tr><tr><td>Dates</td><td><code>calendar</code> with <code>CalendarEvent</code> highlights, <code>days_in_month</code>, <code>weekday</code>.</td></tr><tr><td>Trees and files</td><td><code>tree</code> with <code>TreeNode</code> and <code>tree_handle</code>, <code>file_picker</code> with <code>picker_open</code> and <code>picker_handle</code>.</td></tr><tr><td>Search and help</td><td><code>fuzzy_filter</code>, <code>key_help</code> with <code>Binding</code>, <code>spinner</code>, <code>clock_display</code>, <code>Stopwatch</code>, <code>countdown</code>.</td></tr><tr><td>Text input</td><td><code>Editor</code> with <code>editor_handle</code> and <code>editor_draw</code> (see <a href="../../guides/input/#editor">input</a>).</td></tr><tr><td>Art</td><td><code>sprite</code>, <code>loon_logo</code>, <code>loon_mascot</code> and the pixel <a href="../../guides/pixels/"><code>Surface</code></a>.</td></tr></tbody></table></div>
+      <p>This program draws tabs, a table with a selected row, a gauge, a sparkline and a list in one frame. Selection styling does not show in plain text. <code>ansi_snapshot</code> or a real terminal shows it.</p>
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>widgets.goose</strong><button type="button" class="copy" data-copy aria-label="Copy widgets.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+<span class="syntax-keyword">import</span> os;
+
+<span class="syntax-keyword">fn</span> main() {
+    <span class="syntax-keyword">var</span> frame = loon::Frame { .. };
+    <span class="syntax-keyword">assert</span>(loon::begin(frame, <span class="syntax-number">44</span>, <span class="syntax-number">14</span>));
+
+    // Tabs, then a table with a header, flexible columns and a selected row.
+    <span class="syntax-keyword">let</span> labels: <span class="syntax-keyword">const</span> u8[:][<span class="syntax-number">3</span>] = [<span class="syntax-string">&quot;Services&quot;</span>, <span class="syntax-string">&quot;Queue&quot;</span>, <span class="syntax-string">&quot;Logs&quot;</span>];
+    loon::tabs(frame, loon::Rect { <span class="syntax-number">0</span>, <span class="syntax-number">0</span>, <span class="syntax-number">44</span>, <span class="syntax-number">1</span> }, labels, <span class="syntax-number">0</span>);
+
+    <span class="syntax-keyword">let</span> header = [loon::TableCell { <span class="syntax-string">&quot;Service&quot;</span>, .. }, loon::TableCell { <span class="syntax-string">&quot;State&quot;</span>, .. }, loon::TableCell { <span class="syntax-string">&quot;CPU&quot;</span>, .. }];
+    <span class="syntax-keyword">let</span> api = [loon::TableCell { <span class="syntax-string">&quot;api&quot;</span>, .. }, loon::TableCell { <span class="syntax-string">&quot;up&quot;</span>, .. }, loon::TableCell { <span class="syntax-string">&quot;41%&quot;</span>, .. }];
+    <span class="syntax-keyword">let</span> db = [loon::TableCell { <span class="syntax-string">&quot;db&quot;</span>, .. }, loon::TableCell { <span class="syntax-string">&quot;up&quot;</span>, .. }, loon::TableCell { <span class="syntax-string">&quot;77%&quot;</span>, .. }];
+    <span class="syntax-keyword">let</span> rows = [loon::TableRow { api, .. }, loon::TableRow { db, .. }];
+    <span class="syntax-keyword">let</span> widths: loon::Constraint[<span class="syntax-number">3</span>] = [loon::Constraint.Fill { <span class="syntax-number">2</span> }, loon::Constraint.Length { <span class="syntax-number">6</span> }, loon::Constraint.Length { <span class="syntax-number">5</span> }];
+    <span class="syntax-keyword">var</span> table_state = loon::TableState { row: <span class="syntax-number">1</span>, .. };
+    <span class="syntax-keyword">let</span> table_area = loon::panel(frame, loon::Rect { <span class="syntax-number">0</span>, <span class="syntax-number">1</span>, <span class="syntax-number">44</span>, <span class="syntax-number">6</span> }, <span class="syntax-string">&quot; Services &quot;</span>);
+    loon::table(frame, table_area, rows, table_state,
+        loon::Table { header: loon::TableRow { header, .. }, columns: widths, marker: <span class="syntax-string">&quot;&gt; &quot;</span>, .. });
+
+    // A gauge and a sparkline.
+    loon::line_gauge(frame, loon::Rect { <span class="syntax-number">0</span>, <span class="syntax-number">7</span>, <span class="syntax-number">44</span>, <span class="syntax-number">1</span> }, <span class="syntax-number">0.62</span>, loon::LineGauge { label: <span class="syntax-string">&quot;memory &quot;</span>, .. });
+    <span class="syntax-keyword">let</span> samples: u64[<span class="syntax-number">8</span>] = [<span class="syntax-number">3</span>, <span class="syntax-number">5</span>, <span class="syntax-number">2</span>, <span class="syntax-number">8</span>, <span class="syntax-number">6</span>, <span class="syntax-number">9</span>, <span class="syntax-number">4</span>, <span class="syntax-number">7</span>];
+    loon::sparkline(frame, loon::Rect { <span class="syntax-number">0</span>, <span class="syntax-number">8</span>, <span class="syntax-number">44</span>, <span class="syntax-number">1</span> }, samples[..]);
+
+    // A list with a selection that scrolls with the state.
+    <span class="syntax-keyword">let</span> items: <span class="syntax-keyword">const</span> u8[:][<span class="syntax-number">4</span>] = [<span class="syntax-string">&quot;alpha&quot;</span>, <span class="syntax-string">&quot;beta&quot;</span>, <span class="syntax-string">&quot;gamma&quot;</span>, <span class="syntax-string">&quot;delta&quot;</span>];
+    <span class="syntax-keyword">var</span> list_state = loon::ListState { selected: <span class="syntax-number">2</span>, .. };
+    <span class="syntax-keyword">let</span> list_area = loon::panel(frame, loon::Rect { <span class="syntax-number">0</span>, <span class="syntax-number">9</span>, <span class="syntax-number">44</span>, <span class="syntax-number">5</span> }, <span class="syntax-string">&quot; Releases &quot;</span>);
+    loon::list(frame, list_area, items[..], list_state);
+
+    <span class="syntax-keyword">var</span> output: u8[&gt;..] = [];
+    loon::snapshot(frame, output);
+    write_stdout(output);
+}</code></pre></div>
+      <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run widgets.goose</code><button type="button" class="copy" data-copy aria-label="Copy command" title="Copy command" hidden></button></figcaption><pre> Services │ Queue │ Logs                    
+┌ Services ────────────────────────────────┐
+│  Service                     State  CPU  │
+│  api                         up     41%  │
+│&gt; db                          up     77%  │
+│                                          │
+└──────────────────────────────────────────┘
+memory  ━━━━━━━━━━━━━━━━━━━━━━──────────────
+▂▄▁▇▅█▃▆                                    
+┌ Releases ────────────────────────────────┐
+│alpha                                     │
+│beta                                      │
+│gamma                                     │
+└──────────────────────────────────────────┘</pre></figure>
+      <p>Applications own the state. In an event handler call <code>list_move(state, count, delta)</code> or <code>page_move</code>, then draw again. Widgets update the offset in their state to keep the selection visible, so pass the same state value every frame.</p>
+
+    </section>
+    <section id="charts">
+      <h2>Charts and canvases</h2>
+      <p><code>chart</code> draws one or more <code>Dataset</code> values as <code>Scatter</code>, <code>Line</code>, <code>Bar</code> or <code>Area</code> graphs against two <code>ChartAxis</code> values with ticks, a title and a legend (<code>Legend</code> picks a corner or none). <code>bar_chart</code> draws labeled bars, grouped or flat, vertical or horizontal. <code>Canvas</code> maps <code>PlotBounds</code> onto cells at the resolution of its <code>Marker</code> (dots, blocks, bars, half blocks or braille). Add points, lines, rectangles, circles or coastline maps (<code>canvas_map</code>, low or high detail), draw it with <code>render_canvas</code>, and place text at data coordinates with <code>canvas_label</code>. <code>canvas_layer</code> renders a canvas and clears it so you can stack layers.</p>
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>charts.goose</strong><button type="button" class="copy" data-copy aria-label="Copy charts.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+<span class="syntax-keyword">import</span> os;
+
+<span class="syntax-keyword">fn</span> main() {
+    <span class="syntax-keyword">var</span> frame = loon::Frame { .. };
+    <span class="syntax-keyword">assert</span>(loon::begin(frame, <span class="syntax-number">60</span>, <span class="syntax-number">16</span>));
+
+    // A line chart: datasets hold points; axes give the visible range and labelled ticks.
+    <span class="syntax-keyword">let</span> points = [loon::PlotPoint { <span class="syntax-number">0.0</span>, <span class="syntax-number">2.0</span> }, loon::PlotPoint { <span class="syntax-number">1.0</span>, <span class="syntax-number">5.0</span> }, loon::PlotPoint { <span class="syntax-number">2.0</span>, <span class="syntax-number">3.0</span> },
+                  loon::PlotPoint { <span class="syntax-number">3.0</span>, <span class="syntax-number">8.0</span> }, loon::PlotPoint { <span class="syntax-number">4.0</span>, <span class="syntax-number">6.0</span> }];
+    <span class="syntax-keyword">let</span> datasets = [loon::Dataset { points: points, label: <span class="syntax-string">&quot;requests&quot;</span>, graph: loon::GraphType.Line, .. }];
+    <span class="syntax-keyword">let</span> x_ticks = [loon::AxisTick { <span class="syntax-number">0.0</span>, <span class="syntax-string">&quot;0&quot;</span> }, loon::AxisTick { <span class="syntax-number">4.0</span>, <span class="syntax-string">&quot;4&quot;</span> }];
+    <span class="syntax-keyword">let</span> y_ticks = [loon::AxisTick { <span class="syntax-number">0.0</span>, <span class="syntax-string">&quot;0&quot;</span> }, loon::AxisTick { <span class="syntax-number">8.0</span>, <span class="syntax-string">&quot;8&quot;</span> }];
+    <span class="syntax-keyword">let</span> area = loon::panel(frame, loon::Rect { <span class="syntax-number">0</span>, <span class="syntax-number">0</span>, <span class="syntax-number">36</span>, <span class="syntax-number">10</span> }, <span class="syntax-string">&quot; Requests &quot;</span>);
+    loon::chart(frame, area, datasets, loon::Chart {
+        x:      loon::ChartAxis { min: <span class="syntax-number">0.0</span>, max: <span class="syntax-number">4.0</span>, ticks: x_ticks, .. },
+        y:      loon::ChartAxis { min: <span class="syntax-number">0.0</span>, max: <span class="syntax-number">8.0</span>, ticks: y_ticks, .. },
+        legend: loon::Legend.None,
+        .. });
+
+    // A bar chart <span class="syntax-keyword">from</span> labelled bars.
+    <span class="syntax-keyword">let</span> bars = [loon::Bar { <span class="syntax-number">4</span>, <span class="syntax-string">&quot;api&quot;</span>, <span class="syntax-string">&quot;4&quot;</span>, .. }, loon::Bar { <span class="syntax-number">7</span>, <span class="syntax-string">&quot;db&quot;</span>, <span class="syntax-string">&quot;7&quot;</span>, .. }, loon::Bar { <span class="syntax-number">2</span>, <span class="syntax-string">&quot;web&quot;</span>, <span class="syntax-string">&quot;2&quot;</span>, .. }];
+    <span class="syntax-keyword">let</span> bar_area = loon::panel(frame, loon::Rect { <span class="syntax-number">36</span>, <span class="syntax-number">0</span>, <span class="syntax-number">24</span>, <span class="syntax-number">10</span> }, <span class="syntax-string">&quot; Errors &quot;</span>);
+    loon::bar_chart(frame, bar_area, bars, loon::BarChart { width: <span class="syntax-number">4</span>, .. });
+
+    // A canvas maps data coordinates onto braille dots; render it, then draw layers on top.
+    <span class="syntax-keyword">var</span> canvas = loon::Canvas { .. };
+    <span class="syntax-keyword">assert</span>(loon::canvas_begin(canvas, <span class="syntax-number">20</span>, <span class="syntax-number">5</span>, loon::PlotBounds { -<span class="syntax-number">10.0</span>, <span class="syntax-number">10.0</span>, -<span class="syntax-number">10.0</span>, <span class="syntax-number">10.0</span> }));
+    loon::canvas_circle(canvas, loon::PlotPoint { <span class="syntax-number">0.0</span>, <span class="syntax-number">0.0</span> }, <span class="syntax-number">8.0</span>);
+    loon::canvas_line(canvas, loon::PlotPoint { -<span class="syntax-number">10.0</span>, -<span class="syntax-number">10.0</span> }, loon::PlotPoint { <span class="syntax-number">10.0</span>, <span class="syntax-number">10.0</span> });
+    loon::render_canvas(frame, loon::Rect { <span class="syntax-number">0</span>, <span class="syntax-number">10</span>, <span class="syntax-number">20</span>, <span class="syntax-number">5</span> }, canvas);
+
+    <span class="syntax-keyword">var</span> output: u8[&gt;..] = [];
+    loon::snapshot(frame, output);
+    write_stdout(output);
+}</code></pre></div>
+      <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run charts.goose</code><button type="button" class="copy" data-copy aria-label="Copy command" title="Copy command" hidden></button></figcaption><pre>┌ Requests ────────────────────────┐┌ Errors ──────────────┐
+│8│                      ⡠⠊⠑⠢⠤⣀⡀   ││     █7██             │
+│ │                   ⢀⡠⠊      ⠈⠑⠒⠤││     ████             │
+│ │     ⢀⡠⠔⠒⠤⢄⣀     ⢀⠔⠁            ││     ████             │
+│ │ ⢀⡠⠔⠊⠁      ⠉⠉⠒⠢⠔⠁              ││█4██ ████             │
+│ │⠊⠁                              ││████ ████             │
+│0│                                ││████ ████ █2██        │
+│ └────────────────────────────────││████ ████ ████        │
+│  0                              4││api   db  web         │
+└──────────────────────────────────┘└──────────────────────┘
+     ⢀⣀⡠⠤⠤⠤⠤⠤⣀⡀ ⣀⠤⠒⠉                                        
+  ⢀⠔⠉⠁      ⣀⠤⠚⠉⠢⡀                                          
+  ⡇     ⣀⠤⠒⠉     ⢸                                          
+  ⠈⠢⣀⡤⠒⠉      ⢀⣀⠔⠁                                          
+⣀⠤⠒⠉ ⠈⠉⠒⠒⠒⠒⠒⠊⠉⠁</pre></figure>
+      <p>Coastline data comes from <a href="https://www.naturalearthdata.com/about/terms-of-use/">Natural Earth</a>, which is in the public domain.</p>
+
+    </section>
+    <section id="live">
+      <h2>Live examples</h2>
+      <p>The repository has three full-screen examples that combine these widgets: an operations dashboard, an incident search and a widget tour. They also print previews with <code>goose run</code>. See the <a href="../../docs/#examples">Docs examples</a>.</p>
+
+    </section>
+
+    <div class="next-page"><a class="button primary" href="../../guides/styling/">Next: styling and color profiles</a><a href="../../api/">Browse the API reference</a></div>
+  </article>
+</div>
+
+  </main>
+</body>
+</html>

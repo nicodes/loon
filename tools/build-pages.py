@@ -10,19 +10,37 @@ from string import Template
 from urllib.parse import unquote, urlsplit
 
 SITE_URL = "https://nicodes.github.io/loon/"
+# slug: (navigation group, label, description). Groups appear in the main navigation in this order.
 PAGES = {
-    "": ("Home", "A terminal UI toolkit for Goose"),
-    "start": ("Quickstart", "Install Goose and draw your first Loon frame"),
-    "docs": ("Docs", "Build, test, and understand Loon terminal apps"),
+    "": ("", "Home", "A terminal UI library for Goose: layout, widgets, pixels, input, sessions and headless tests"),
+    "start": ("Quickstart", "Quickstart", "Install Goose, import Loon and draw your first frame"),
+    "guides": ("Guides", "Guides", "Task-oriented guides to every area of Loon"),
+    "guides/layout": ("Guides", "Layout and widgets", "Arrange regions and draw panels, tables, lists, charts and editors"),
+    "guides/styling": ("Guides", "Styling and color profiles", "Styles, patches, palettes and how colors degrade on limited terminals"),
+    "guides/pixels": ("Guides", "Pixels and images", "Draw RGBA pixels and images with block, sextant, octant and braille cells"),
+    "guides/input": ("Guides", "Input, keys and mouse", "Decode events, track held keys and enable mouse, paste and kitty keyboard modes"),
+    "guides/sessions": ("Guides", "Sessions and viewports", "Run terminal sessions, event loops, timers, effects and inline viewports"),
+    "guides/interrupts": ("Guides", "Interrupts", "Handle Ctrl+C, SIGTERM and SIGHUP the same way on every system"),
+    "guides/processes": ("Guides", "Child processes", "Run an editor or shell from inside a session and come back cleanly"),
+    "guides/capabilities": ("Guides", "Capabilities", "Probe what the terminal supports and detect it from the environment"),
+    "guides/testing": ("Guides", "Headless testing", "Test applications with an in-memory session, frame assertions and scrollback"),
+    "api": ("API", "API reference", "Every public function, type and constant in Loon, generated from source"),
+    "docs": ("Docs", "Docs", "How Loon renders, reads events and selects a terminal backend, and how to run its examples"),
+    "contribute": ("Contribute", "Contributing", "Commands for building, testing and publishing Loon"),
 }
-DOCS_REDIRECTS = {"guides": "", "architecture": "#architecture"}
+DOCS_REDIRECTS = {"architecture": "#architecture"}
+PAGE_SCRIPTS = {"api": ("api.js",)}
 ASSETS = (
-    "site.css", "site.js", "favicon.png", "dashboard.webp", "search.webp", "map.webp",
+    "site.css", "site.js", "api.js", "favicon.png", "dashboard.webp", "search.webp", "map.webp",
     "headless-preview.webp",
     "copy-16.svg", "check-16.svg", "x-16.svg", "file-16.svg", "terminal-16.svg",
     "octicons-LICENSE.txt",
 )
-SNIPPETS = ("hello.goose", "layout.goose", "counter.goose", "headless.goose")
+SNIPPETS = (
+    "hello.goose", "layout.goose", "arrange.goose", "widgets.goose", "charts.goose", "styling.goose", "pixels.goose", "editor.goose",
+    "events.goose", "keys.goose", "held.goose", "counter.goose", "viewports.goose", "interrupts.goose",
+    "process.goose", "shellout.goose", "trap.goose", "capabilities.goose", "headless.goose", "compare.goose",
+)
 FRAGMENTS = ("install-goose", "import-loon")
 GOOSE_TOKEN = re.compile(
     r'(?P<string>"(?:[^"\\]|\\.)*")|(?P<keyword>\b(?:assert|const|else|fn|from|if|import|let|match|return|var)\b)'
@@ -43,7 +61,7 @@ SHELL = Template("""<!doctype html>
   <link rel="canonical" href="$canonical">
   <link rel="icon" type="image/png" href="@ROOT@assets/favicon.png">
   <link rel="stylesheet" href="@ROOT@assets/site.css">
-  <script defer src="@ROOT@assets/site.js"></script>
+  <script defer src="@ROOT@assets/site.js"></script>$scripts
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -96,6 +114,38 @@ def listing(source, filename):
     )
 
 
+def shell_listing(source):
+    return (
+        '<div class="listing"><div class="listing-bar">'
+        '<strong><span class="terminal-icon" aria-hidden="true"></span>Terminal</strong>'
+        '<button type="button" class="copy" data-copy aria-label="Copy commands" title="Copy commands" hidden></button></div>'
+        f'<pre tabindex="0"><code>{escape(source.strip())}</code></pre></div>'
+    )
+
+
+def output_figure(command, text):
+    return (
+        '<figure class="output"><figcaption class="command-bar">'
+        f'<span class="terminal-prompt" aria-hidden="true">$</span><code>{escape(command)}</code>'
+        '<button type="button" class="copy" data-copy aria-label="Copy command" title="Copy command" hidden></button>'
+        f'</figcaption><pre>{escape(text.rstrip())}</pre></figure>'
+    )
+
+
+def guide_navigation(current):
+    links = []
+    for slug, (group, label, _) in PAGES.items():
+        if group != "Guides" or slug == "guides":
+            continue
+        marker = ' aria-current="page"' if slug == current else ""
+        links.append(f'<a href="@ROOT@{slug}/"{marker}>{escape(label)}</a>')
+    overview = ' aria-current="page"' if current == "guides" else ""
+    return (
+        '<details open><summary>Guides</summary><div class="on-page-subsections" role="group" aria-label="Guides">'
+        f'<a href="@ROOT@guides/"{overview}>Overview</a>' + "".join(links) + "</div></details>"
+    )
+
+
 class PageLinks(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -129,6 +179,32 @@ def check_links(output, pages):
                 raise ValueError(f"{source.name} links to missing anchor {reference!r}")
 
 
+def render(content, slug, source, snippets, fragments, outputs):
+    content = re.sub(r"\[\[include:([a-z-]+)\]\]", lambda match: fragments[match[1]], content)
+    content = re.sub(
+        r"\[\[code:([a-z-]+\.goose)\]\]",
+        lambda match: listing(snippets[match[1]], match[1]),
+        content,
+    )
+    content = re.sub(
+        r"\[\[output:([a-z-]+\.goose)\]\]",
+        lambda match: output_figure(f"goose run {match[1]}", outputs[match[1]]),
+        content,
+    )
+    content = re.sub(r"\[\[shell\]\]\n?(.*?)\[\[/shell\]\]", lambda match: shell_listing(match[1]), content, flags=re.S)
+    content = re.sub(
+        r"\[\[goose\]\]\n?(.*?)\[\[/goose\]\]",
+        lambda match: listing(match[1].replace("&#91;", "["), "Goose"),
+        content,
+        flags=re.S,
+    )
+    content = content.replace("[[guide-nav]]", guide_navigation(slug))
+    unresolved = re.search(r"\[\[[a-z-]+[:\]]", content)
+    if unresolved:
+        raise ValueError(f"{slug or 'home'}: unresolved macro near {content[unresolved.start():unresolved.start() + 40]!r}")
+    return content
+
+
 def build(source, output):
     source = source.resolve(strict=True)
     output = output.resolve()
@@ -139,6 +215,11 @@ def build(source, output):
         copyfile(source / "assets" / asset, output / "assets" / asset)
 
     snippets = {name: (source / "snippets" / name).read_text(encoding="utf-8") for name in SNIPPETS}
+    outputs = {}
+    for name in SNIPPETS:
+        captured = source / "snippets" / (name[: -len(".goose")] + ".out")
+        if captured.exists():
+            outputs[name] = captured.read_text(encoding="utf-8")
     fragments = {
         name: (source / "fragments" / f"{name}.html").read_text(encoding="utf-8").strip()
         for name in FRAGMENTS
@@ -148,28 +229,27 @@ def build(source, output):
         (output / "code" / name).write_text(snippet, encoding="utf-8")
 
     html_pages = {}
-    for slug, (label, description) in PAGES.items():
-        root = "../" if slug else "./"
+    navigation_groups = {}
+    for slug, (group, label, _) in PAGES.items():
+        if group and group not in navigation_groups:
+            navigation_groups[group] = slug if "/" not in slug else slug.split("/")[0]
+    for slug, (group, label, description) in PAGES.items():
+        root = "../" * (slug.count("/") + 1) if slug else "./"
         navigation = []
-        for page, (page_label, _) in PAGES.items():
-            if not page:
-                continue
-            current = ' aria-current="page"' if slug == page else ""
-            navigation.append(f'<a href="{root}{page}/"{current}>{page_label}</a>')
-        content = (source / "pages" / f"{slug or 'home'}.html").read_text(encoding="utf-8")
-        content = re.sub(r"\[\[include:([a-z-]+)\]\]", lambda match: fragments[match[1]], content)
-        content = re.sub(
-            r"\[\[code:([a-z-]+\.goose)\]\]",
-            lambda match: listing(snippets[match[1]], match[1]),
-            content,
-        )
+        for name, target in navigation_groups.items():
+            current = ' aria-current="page"' if group == name else ""
+            navigation.append(f'<a href="{root}{target}/"{current}>{escape(name)}</a>')
+        content = (source / "pages" / f"{slug.replace('/', '-') or 'home'}.html").read_text(encoding="utf-8")
+        content = render(content, slug, source, snippets, fragments, outputs)
+        scripts = "".join(f'\n  <script defer src="@ROOT@assets/{name}"></script>' for name in PAGE_SCRIPTS.get(slug, ()))
         page = SHELL.substitute(
             title=f"{label} · Loon" if slug else "Loon · Terminal UI for Goose",
-            description=description,
+            description=escape(description),
             canonical=SITE_URL + (slug + "/" if slug else ""),
             root=root,
             navigation="".join(navigation),
             content=content,
+            scripts=scripts,
         ).replace("@ROOT@", root)
         path = output / slug / "index.html"
         path.parent.mkdir(parents=True, exist_ok=True)
