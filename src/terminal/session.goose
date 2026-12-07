@@ -2,6 +2,7 @@ namespace loon_terminal;
 
 import .ansi;
 import .events;
+import .interrupt;
 import os;
 import std;
 import src.core.frame;
@@ -17,6 +18,11 @@ fn close<Session>(session: Session&) -> bool {
 
 fn area<Session>(session: const Session&) -> loon::Rect {
     return loon::viewport_area(session.options.viewport, session.options.size);
+}
+
+// Change which mouse, focus, paste and keyboard modes are on while the session runs.
+fn set_input<Session>(session: Session&, modes: loon::InputModes) -> bool {
+    return session.set_input(modes);
 }
 
 fn refresh_size<Session>(session: Session&) -> bool {
@@ -42,6 +48,10 @@ fn read_event<Session>(session: Session&, decoder: EventDecoder&, text: u8[>..]&
     var bytes: u8[>..] = [];
     var read_once = false;
     loop {
+        if session.options.interrupts == loon::InterruptMode.Report {
+            let kind = kind_of(native_take());
+            if kind != Interruption.None { return Event.Interrupt { kind }; }
+        }
         let event = next_event(decoder, text);
         if event != Event.Idle { return event; }
         let now = clock_ns();

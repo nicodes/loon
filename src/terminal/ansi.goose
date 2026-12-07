@@ -12,6 +12,15 @@ enum ColorProfile { Monochrome, Ansi16, Ansi256, TrueColor }
 enum Input { Data, Timeout, Resized, Closed, Error }
 enum MouseMode { Off, Buttons, Drag, Motion }
 
+// How a session treats interruptions: SIGINT, SIGTERM and SIGHUP on POSIX, and Ctrl+C, Ctrl+Break,
+// console close, logoff and shutdown on Windows. While a terminal is in raw mode the keyboard's
+// Ctrl+C is an ordinary key, so these arrive from outside the terminal (kill, closing the window,
+// Ctrl+Break, a service manager). Off leaves the default action, which ends the process with the
+// terminal still in raw mode. Quit makes `run_loop` and `run_effects` stop cleanly. Report also
+// delivers `Event.Interrupt` to the application, which decides. Quit and Report trap interruptions
+// from `open` until `close`, so a session restores the terminal before the process ends.
+enum InterruptMode { Off, Quit, Report }
+
 struct InputModes {
     mouse:         MouseMode = MouseMode.Off,
     focus:         bool      = false,
@@ -32,6 +41,8 @@ struct TerminalOptions {
     size:     TerminalSize = TerminalSize { 80, 24 },
     profile:  ColorProfile = ColorProfile.TrueColor,
     input:    InputModes   = InputModes { .. },
+    // Quit by default: see `InterruptMode`.
+    interrupts: InterruptMode = InterruptMode.Quit,
 }
 
 struct Presentation {

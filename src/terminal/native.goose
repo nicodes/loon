@@ -1,6 +1,7 @@
 namespace loon_native;
 
 import .ansi;
+import .process;
 
 struct Session {
     active:       bool                  = false,
@@ -21,6 +22,9 @@ extern fn backend_close(active: bool&) -> bool = "loon_backend_close";
 extern fn backend_write(bytes: const u8[:]) -> bool = "loon_backend_write";
 extern fn backend_input(bytes: u8[:], timeout_ms: i32, result: ReadResult&) = "loon_backend_input";
 extern fn backend_resize(size: loon::TerminalSize&) -> bool = "loon_backend_resize";
+extern fn backend_set_input(modes: loon::InputModes&) -> bool = "loon_backend_set_input";
+extern fn backend_process(executable: const u8[:], packed: const u8[:], recovery: const u8[:]) -> i32 = "loon_backend_process";
+extern fn backend_queries() -> bool = "loon_backend_queries";
 
 var backend_initialized = false;
 
@@ -77,4 +81,34 @@ fn input(session: Session&, out: u8[>..]&, timeout_ms: i32) -> loon::Input {
         session.presentation.known = false;
     }
     return result.input;
+}
+
+fn set_input(session: Session&, modes: loon::InputModes) -> bool {
+    if !session.active || !backend_set_input(modes) { return false; }
+    session.options.input = modes;
+    return true;
+}
+
+fn detail_process(_session: const Session&, executable: const u8[:], packed: const u8[:], recovery: const u8[:]) -> i32 {
+    detail_init();
+    return backend_process(executable, packed, recovery);
+}
+
+fn detail_queries(_session: const Session&) -> bool {
+    detail_init();
+    return backend_queries();
+}
+
+// Run a program with this process's terminal and wait for it, without a session (see `run_process` for
+// shelling out of a running one). `executable` is looked up on the path. With `recover`, a child that
+// fails and leaves the terminal's modes changed is cleaned up. Returns the exit status, 128 plus the
+// signal on POSIX, or 127 if it did not start.
+fn run_attached(executable: const u8[:], args: const u8[:][:] = [], recover: bool = false) -> i32 {
+    var path:   u8[>..] = [];
+    var packed: u8[>..] = [];
+    if !loon_terminal::detail_pack(executable, args, path, packed) { return 127; }
+    var recovery: u8[>..] = [];
+    if recover { loon_terminal::detail_recovery(recovery); }
+    detail_init();
+    return backend_process(path, packed, recovery);
 }

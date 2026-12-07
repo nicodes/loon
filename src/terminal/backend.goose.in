@@ -40,3 +40,15 @@ export fn loon_backend_resize(size: loon::TerminalSize&) -> bool {
     size = backend.options.size;
     return changed;
 }
+
+export fn loon_backend_set_input(modes: loon::InputModes&) -> bool {
+    return backend.set_input(modes);
+}
+
+export fn loon_backend_process(executable: const u8[:], packed: const u8[:], recovery: const u8[:]) -> i32 {
+    return backend.detail_process(executable, packed, recovery);
+}
+
+export fn loon_backend_queries() -> bool {
+    return backend.detail_queries();
+}
