@@ -1,4 +1,4 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 19d876979606447d5896d99f4d32d7990efd52600cc12e6830e6ba16bf47aad3 -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: fb0d6725f47ad4819cf5e67d60d92c181f16458bf689df39bfef415e26978b5b -->
 
 # Loon
 
@@ -8,10 +8,10 @@ The documentation site has a quickstart, guides for each area of the library wit
 
 ## Run the examples
 
-Install [Goose v2026.4](https://github.com/aardappel/goose/releases/tag/v2026.4), then run an example from the [Loon v0.0.1](https://github.com/nicodes/loon/releases/tag/v0.0.1) checkout.
+Install [Goose v2026.4](https://github.com/aardappel/goose/releases/tag/v2026.4), then run an example from the [Loon v0.1.0](https://github.com/nicodes/loon/releases/tag/v0.1.0) checkout.
 
 ```sh
-git clone --branch v0.0.1 https://github.com/nicodes/loon.git
+git clone --branch v0.1.0 https://github.com/nicodes/loon.git
 cd loon
 goose run examples/operations_dashboard.goose
 ```
@@ -35,7 +35,7 @@ The examples share a theme, use sample data, and adapt to terminal size. The das
 Declare the tagged package in your Goose entry file. Use a relative directory such as `../loon` to develop against a local checkout.
 
 ```goose
-import loon from "nicodes/loon@v0.0.1";
+import loon from "nicodes/loon@v0.1.0";
 import os;
 
 fn main() {

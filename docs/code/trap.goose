@@ -1,4 +1,4 @@
-import loon from "nicodes/loon@main";
+import loon from "nicodes/loon@v0.1.0";
 
 fn main() {
     // Trap before starting threads or opening resources, release after everything is closed.

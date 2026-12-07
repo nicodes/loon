@@ -1,4 +1,4 @@
-import loon from "nicodes/loon@main";
+import loon from "nicodes/loon@v0.1.0";
 
 struct Seen { ticks: i32 = 0, reported: loon_terminal::Interruption = loon_terminal::Interruption.None }
 
