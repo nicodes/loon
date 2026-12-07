@@ -1,4 +1,4 @@
-import loon from "nicodes/loon@main";
+import loon from "nicodes/loon@v0.1.0";
 import std;
 
 fn paint(count: const i32&, frame: loon::Frame&) {
