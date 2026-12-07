@@ -100,7 +100,8 @@ fn main() {
     assert(loon_windows::GetConsoleMode(stdout, output) != 0 && output == original_out);
 
     let interactive = loon::TerminalOptions { viewport: loon::inline_viewport(2),
-        input: loon::InputModes { mouse: loon::MouseMode.Buttons, focus: true, extended_keys: true, .. }, .. };
+        input: loon::InputModes { mouse: loon::MouseMode.Buttons, focus: true, extended_keys: true, .. },
+        interrupts: loon::InterruptMode.Off, .. };
     assert(loon_terminal::run(interactive) { active =>
         assert(FlushConsoleInputBuffer(stdin) != 0);
         var decoder = loon_terminal::EventDecoder { .. };
@@ -134,6 +135,27 @@ fn main() {
     });
     assert(loon_windows::GetConsoleMode(stdin, input) != 0 && input == original_in);
     assert(loon_windows::GetConsoleMode(stdout, output) != 0 && output == original_out);
+
+    // Ctrl+C is a key in the raw console and the interruption other systems deliver as a signal: Report
+    // delivers it once and a second one before it is cleared reaches the application as a key.
+    let reporting = loon::TerminalOptions { viewport: loon::inline_viewport(2),
+        input: loon::InputModes { extended_keys: true, .. }, interrupts: loon::InterruptMode.Report, .. };
+    assert(loon_terminal::run(reporting) { active =>
+        assert(FlushConsoleInputBuffer(stdin) != 0);
+        var decoder = loon_terminal::EventDecoder { .. };
+        let ctrl_c = loon_windows::ConsoleRecord { kind: 1, down: 1, repeat: 1, unit: 3, controls: 8, .. };
+        send_record(stdin, ctrl_c);
+        let interrupt: loon_terminal::Event = loon_terminal::Event.Interrupt { kind: loon_terminal::Interruption.Interrupt };
+        assert(loon_terminal::read_event(active, decoder, keys, 500) == interrupt);
+        send_record(stdin, ctrl_c);
+        let second: loon_terminal::Event = loon_terminal::Event.Key {
+            loon_terminal::Key { code: loon_terminal::KeyCode.Character, scalar: 'c', modifiers: loon_terminal::Modifiers { control: true, .. }, .. },
+        };
+        assert(loon_terminal::read_event(active, decoder, keys, 500) == second);
+        true
+    });
+    assert(loon_terminal::interruption() == loon_terminal::Interruption.Interrupt);
+    loon_terminal::interrupt_clear();
 
     // Programs run with this console. A failing child that changes the console modes is put right, and the
     // trap installed for the wait is released again.

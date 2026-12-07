@@ -43,16 +43,40 @@ fn detail_escape_deadline(decoder: EventDecoder&, now: i64) -> i64 {
     return decoder.escape_deadline;
 }
 
+// Ctrl+C is an ordinary key while a terminal is in raw mode, on every system. Unless interrupts are Off
+// it is the interruption other systems deliver as a signal: the key is consumed and recorded, so
+// `run_loop` stops (Quit) or `read_event` reports it once (Report). A second Ctrl+C before the first has
+// been cleared reaches the application as a key, so it can still end a program that ignores the first.
+fn detail_keyboard_interrupt<Session>(session: Session&, event: Event) -> Event {
+    if session.options.interrupts == loon::InterruptMode.Off { return event; }
+    match event {
+        Key key => {
+            let modifiers = key.key.modifiers;
+            if key.key.code != KeyCode.Character || !modifiers.control || modifiers.alt || key.key.scalar != 'c' { return event; }
+            if key.key.action == KeyAction.Release { return Event.Idle; }
+            if session.detail_pending() != 0 { return event; }
+            session.detail_request(1);
+            return Event.Idle;
+        },
+        _ => { return event; },
+    }
+}
+
 fn read_event<Session>(session: Session&, decoder: EventDecoder&, text: u8[>..]&, timeout_ms: i32 = 100) -> Event {
     let deadline = clock_ns() + max(timeout_ms as i64, 0) * 1000000;
     var bytes: u8[>..] = [];
     var read_once = false;
     loop {
         if session.options.interrupts == loon::InterruptMode.Report {
-            let kind = kind_of(native_take());
+            let kind = kind_of(session.detail_take());
             if kind != Interruption.None { return Event.Interrupt { kind }; }
         }
-        let event = next_event(decoder, text);
+        let decoded = next_event(decoder, text);
+        let event = detail_keyboard_interrupt(session, decoded);
+        if event != decoded {
+            if session.options.interrupts == loon::InterruptMode.Report { continue; }
+            return Event.Idle;
+        }
         if event != Event.Idle { return event; }
         let now = clock_ns();
         let escape_at = detail_escape_deadline(decoder, now);

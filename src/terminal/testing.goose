@@ -41,6 +41,12 @@ fn open(session: Session&, options: loon::TerminalOptions) -> bool {
     return true;
 }
 
+fn detail_trap(_session: const Session&) -> bool { return loon_terminal::interrupt_trap(); }
+fn detail_untrap(_session: const Session&) { loon_terminal::interrupt_release(); }
+fn detail_pending(_session: const Session&) -> i32 { return loon_terminal::native_pending(); }
+fn detail_take(_session: const Session&) -> i32 { return loon_terminal::native_take(); }
+fn detail_request(_session: const Session&, kind: i32) { loon_terminal::native_request(kind); }
+
 fn close(session: Session&) -> bool {
     session.active = false;
     session.pending.clear();

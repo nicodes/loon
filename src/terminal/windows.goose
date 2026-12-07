@@ -4,6 +4,7 @@ import std;
 import os;
 import .ansi;
 import .interrupt;
+import .interrupt_state;
 import .session;
 import src.core.frame;
 import src.core.layout;
@@ -95,6 +96,36 @@ fn detail_write(session: const Session&, bytes: const u8[:]) -> bool {
     return true;
 }
 
+// Interruptions on Windows. A handler for Ctrl+Break, console close, logoff and shutdown would need a
+// function pointer that a system thread calls, which Goose cannot express, so the console reports none
+// of those and the system applies its default action. What a session can see is the keyboard: in its
+// raw console mode Ctrl+C arrives as a key, which `read_event` turns into an interruption.
+fn interrupt_trap() -> i32 {
+    if loon_terminal::interrupt_state.depth == 0 { loon_terminal::detail_state_start(); }
+    loon_terminal::interrupt_state.depth++;
+    return 1;
+}
+
+fn interrupt_release() {
+    if loon_terminal::interrupt_state.depth > 0 { loon_terminal::interrupt_state.depth--; }
+}
+
+fn interrupt_pending() -> i32 { return loon_terminal::interrupt_state.pending; }
+fn interrupt_take() -> i32 { return loon_terminal::detail_state_take(); }
+fn interrupt_clear() { loon_terminal::detail_state_clear(); }
+fn interrupt_request(kind: i32) { loon_terminal::detail_state_record(kind); }
+// Used by sessions: whether this session should trap, and the matching release.
+fn detail_enter(mode: loon::InterruptMode) -> bool { return mode != loon::InterruptMode.Off && interrupt_trap() == 1; }
+fn detail_leave(trapped: bool) { if trapped { interrupt_release(); } }
+
+fn detail_trap(_session: const Session&) -> bool { return interrupt_trap() == 1; }
+fn detail_untrap(_session: const Session&) { interrupt_release(); }
+fn detail_pending(_session: const Session&) -> i32 { return interrupt_pending(); }
+fn detail_take(_session: const Session&) -> i32 { return interrupt_take(); }
+fn detail_request(_session: const Session&, kind: i32) { interrupt_request(kind); }
+
+fn interrupt_depth() -> i32 { return loon_terminal::interrupt_state.depth; }
+
 fn open_handles(session: Session&, stdin: u64, stdout: u64,
                  options: loon::TerminalOptions = loon::TerminalOptions { .. }) -> bool {
     if session.active { return false; }
@@ -107,14 +138,14 @@ fn open_handles(session: Session&, stdin: u64, stdout: u64,
     if !loon::ansi_begin(options.viewport, size, bytes) { return false; }
     var mode = (input_mode & ~(0x257 as u32)) | 0x88;
     if options.input.mouse != loon::MouseMode.Off { mode |= 0x10; }
-    let trapped = loon_terminal::detail_enter(options.interrupts);
+    let trapped = detail_enter(options.interrupts);
     if SetConsoleMode(stdin, mode) == 0 {
-        loon_terminal::detail_leave(trapped);
+        detail_leave(trapped);
         return false;
     }
     if SetConsoleMode(stdout, output_mode | 0x5) == 0 {
         SetConsoleMode(stdin, input_mode);
-        loon_terminal::detail_leave(trapped);
+        detail_leave(trapped);
         return false;
     }
     session.trapped = trapped;
@@ -154,7 +185,7 @@ fn close(session: Session&) -> bool {
         session.active = false;
         session.presentation.known = false;
         session.surrogate = 0;
-        loon_terminal::detail_leave(session.trapped);
+        detail_leave(session.trapped);
         session.trapped = false;
     }
     return sent && input && output;
@@ -215,7 +246,7 @@ fn process(executable: const u8[:], packed: const u8[:], recovery: const u8[:]) 
     var saved_input:  u32 = 0;
     var saved_output: u32 = 0;
     let terminal = recovery.len > 0 && GetConsoleMode(input, saved_input) != 0 && GetConsoleMode(output, saved_output) != 0;
-    let trapped = loon_terminal::interrupt_trap();
+    let trapped = (interrupt_trap() == 1);
     flush_stdout();
     var child = ProcessInfo { .. };
     var status: u32 = 127;
@@ -226,7 +257,7 @@ fn process(executable: const u8[:], packed: const u8[:], recovery: const u8[:]) 
             let waited = WaitForSingleObject(child.process, 20);
             if waited == 0 { GetExitCodeProcess(child.process, status); break; }
             if waited != 258 { break; }
-            if trapped && loon_terminal::interrupted() {
+            if trapped && (interrupt_pending() != 0) {
                 let now = clock_ns();
                 if sent_at == 0 { sent_at = now; }
                 else if now - sent_at >= 2000000000 { TerminateProcess(child.process, 1); }
@@ -248,7 +279,7 @@ fn process(executable: const u8[:], packed: const u8[:], recovery: const u8[:]) 
             SetConsoleMode(output, saved_output);
         }
     }
-    if trapped { loon_terminal::interrupt_release(); }
+    if trapped { interrupt_release(); }
     return status as! i32;
 }
 

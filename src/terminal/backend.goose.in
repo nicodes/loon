@@ -52,3 +52,12 @@ export fn loon_backend_process(executable: const u8[:], packed: const u8[:], rec
 export fn loon_backend_queries() -> bool {
     return backend.detail_queries();
 }
+
+// Process-wide interruption trapping (see loon_terminal::interrupt_trap), kept in this backend.
+export fn loon_interrupt_trap() -> i32 { return loon_@LOON_BACKEND@::interrupt_trap(); }
+export fn loon_interrupt_release() { loon_@LOON_BACKEND@::interrupt_release(); }
+export fn loon_interrupt_pending() -> i32 { return loon_@LOON_BACKEND@::interrupt_pending(); }
+export fn loon_interrupt_take() -> i32 { return loon_@LOON_BACKEND@::interrupt_take(); }
+export fn loon_interrupt_clear() { loon_@LOON_BACKEND@::interrupt_clear(); }
+export fn loon_interrupt_request(kind: i32) { loon_@LOON_BACKEND@::interrupt_request(kind); }
+export fn loon_interrupt_depth() -> i32 { return loon_@LOON_BACKEND@::interrupt_depth(); }

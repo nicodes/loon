@@ -233,6 +233,22 @@ fn signalled(mode: loon::InterruptMode) {
         loon_terminal::run_loop(session, seen, context, signal_update, signal_paint)
     };
     assert(completed);
+    let kind = loon_posix::interrupt_pending();
+    assert(kind != 0);
+    write_stdout(str("DONE:", match kind {
+        1 => "interrupt", 2 => "terminate", 3 => "hangup", 4 => "break", _ => "none",
+    }, "\n"));
+}
+
+fn signalled_native(mode: loon::InterruptMode) {
+    var seen = Seen { .. };
+    var context = loon_terminal::EventLoop { .. };
+    loon_terminal::set_timer(context, 1, 20, true);
+    let options = loon::TerminalOptions { size: loon::TerminalSize { 40, 6 }, interrupts: mode, .. };
+    let completed = loon_terminal::run(options) { session =>
+        loon_terminal::run_loop(session, seen, context, signal_update, signal_paint)
+    };
+    assert(completed);
     assert(loon_terminal::interrupted());
     write_stdout(str("DONE:", match loon_terminal::interruption() {
         Interrupt => "interrupt", Terminate => "terminate", Hangup => "hangup", Break => "break", None => "none",
@@ -241,30 +257,71 @@ fn signalled(mode: loon::InterruptMode) {
 
 fn signalled_quit() { signalled(loon::InterruptMode.Quit); }
 fn signalled_report() { signalled(loon::InterruptMode.Report); }
+fn native_quit() { signalled_native(loon::InterruptMode.Quit); }
+fn native_report() { signalled_native(loon::InterruptMode.Report); }
+
+// Reports the first interruption and keeps running, so only a second one can end it.
+fn stubborn_update(model: Seen&, _context: loon_terminal::EventLoop&, event: loon_terminal::Event,
+    _payload: const u8[:]) -> loon_terminal::LoopAction {
+    match event {
+        Interrupt _ => { write_stdout("FIRST\n"); return loon_terminal::LoopAction.Wait; },
+        _ => { return loon_terminal::LoopAction.Wait; },
+    }
+}
+
+fn stubborn() {
+    var seen = Seen { .. };
+    var context = loon_terminal::EventLoop { .. };
+    let options = loon::TerminalOptions { size: loon::TerminalSize { 40, 6 }, interrupts: loon::InterruptMode.Report, .. };
+    loon_terminal::run(options) { session =>
+        loon_terminal::run_loop(session, seen, context, stubborn_update, signal_paint)
+    };
+}
 
 // Terminals restore exactly, whatever ends the process, and the application learns what happened.
+// Each case runs on the in-process POSIX session and on the native one an application links, and the
+// keyboard's Ctrl+C is the interruption every system reports.
 fn interrupts() {
-    var cases: i32[3] = [15, 2, 1];
-    let names: const u8[:][3] = ["terminate", "interrupt", "hangup"];
-    for report in 2 {
-        for index in cases.len {
-            var pty = Pty { .. };
-            open_pty(pty);
-            var before = loon_posix::TerminalAttributes { [0; 16] };
-            assert(loon_posix::tcgetattr(pty.slave, before) == 0);
-            let pid = if report == 1 { launch(pty) { signalled_report(); } } else { launch(pty) { signalled_quit(); } };
-            var captured: u8[>..] = [];
-            assert(await_text(pty.master, captured, "WAITING"));
-            assert(kill(pid, cases[index]) == 0);
-            assert(await_text(pty.master, captured, "\x1b[?1049l"));
-            assert(await_text(pty.master, captured, str("DONE:", names[index])));
-            if report == 1 { assert(await_text(pty.master, captured, str("REPORT:", names[index]))); }
-            else { assert(find(captured, "REPORT:") < 0); }
-            assert(finish(pid) == 0);
-            assert(same_modes(pty.slave, before));
-            close_pty(pty);
+    // The last case is the Ctrl+C key, sent as a byte to the raw terminal.
+    var cases: i32[4] = [15, 2, 1, 0];
+    let names: const u8[:][4] = ["terminate", "interrupt", "hangup", "interrupt"];
+    for native in 2 {
+        for report in 2 {
+            for index in cases.len {
+                var pty = Pty { .. };
+                open_pty(pty);
+                var before = loon_posix::TerminalAttributes { [0; 16] };
+                assert(loon_posix::tcgetattr(pty.slave, before) == 0);
+                var pid: i32 = 0;
+                if native == 1 {
+                    pid = if report == 1 { launch(pty) { native_report(); } } else { launch(pty) { native_quit(); } };
+                } else {
+                    pid = if report == 1 { launch(pty) { signalled_report(); } } else { launch(pty) { signalled_quit(); } };
+                }
+                var captured: u8[>..] = [];
+                assert(await_text(pty.master, captured, "WAITING"));
+                if cases[index] == 0 { send(pty.master, "\x03"); } else { assert(kill(pid, cases[index]) == 0); }
+                assert(await_text(pty.master, captured, "\x1b[?1049l"));
+                assert(await_text(pty.master, captured, str("DONE:", names[index])));
+                if report == 1 { assert(await_text(pty.master, captured, str("REPORT:", names[index]))); }
+                else { assert(find(captured, "REPORT:") < 0); }
+                assert(finish(pid) == 0);
+                assert(same_modes(pty.slave, before));
+                close_pty(pty);
+            }
         }
     }
+    // A second interruption before the first was handled takes the default action.
+    var pty = Pty { .. };
+    open_pty(pty);
+    let pid = launch(pty) { stubborn(); };
+    var captured: u8[>..] = [];
+    assert(await_text(pty.master, captured, "WAITING"));
+    assert(kill(pid, 15) == 0);
+    assert(await_text(pty.master, captured, "FIRST"));
+    assert(kill(pid, 15) == 0);
+    assert((finish(pid) & 127) == 15);
+    close_pty(pty);
 }
 
 fn editing() {
@@ -286,11 +343,12 @@ fn editing() {
         assert(crashed == 3 && session.active);
         assert(loon_terminal::draw(session, display, frame) { view => loon::text(view, view.area, 0, 0, "AFTER"); });
         assert(loon_terminal::run_process(session, "/nonexistent/loon-program") == 127 && session.active);
+        assert(loon_terminal::run_process(session, "/bin/sh", ["-c", "kill -TERM $$; echo ALIVE; exit 0"]) == 143);
         write_stdout("SLEEPING\n");
         flush_stdout();
         // Interrupting this process ends the child and still returns to the session.
         let terminated = loon_terminal::run_process(session, "/bin/sh", ["-c", "echo SLEEPING; exec sleep 30"]);
-        assert(terminated == 143 && session.active && loon_terminal::interrupted());
+        assert(terminated == 143 && session.active && loon_posix::interrupt_pending() != 0);
         true
     };
     assert(completed);
@@ -303,6 +361,8 @@ fn attached() {
     assert(status == 4);
     assert(same_modes(0, saved));
     assert(loon_terminal::run_attached("/nonexistent/loon-program") == 127);
+    // A child does not inherit the blocked interruptions, so a SIGTERM it sends itself still ends it.
+    assert(loon_terminal::run_attached("/bin/sh", ["-c", "kill -TERM $$; echo ALIVE; exit 0"]) == 143);
     // Without recovery a failing child's modes stay as it left them.
     assert(loon_terminal::run_attached("/bin/sh", ["-c", "exit 5"]) == 5);
     write_stdout("ATTACHED\n");

@@ -105,6 +105,58 @@ fn nested_trap() {
     loon_terminal::interrupt_release();
 }
 
+// Ctrl+C is the same interruption on every system: Quit stops the loop, Report delivers it once, Off leaves
+// it an ordinary key, and a second Ctrl+C before the first is cleared reaches the application as a key.
+struct Typed { keys: i32 = 0, reports: i32 = 0, stay: bool = false }
+
+fn typed_update(model: Typed&, _context: loon_terminal::EventLoop&, event: loon_terminal::Event,
+    _payload: const u8[:]) -> loon_terminal::LoopAction {
+    match event {
+        Key _ => { model.keys++; return loon_terminal::LoopAction.Quit; },
+        Interrupt interrupt => {
+            model.reports++;
+            assert(interrupt.kind == loon_terminal::Interruption.Interrupt);
+            return if model.stay { loon_terminal::LoopAction.Wait } else { loon_terminal::LoopAction.Quit };
+        },
+        _ => { return loon_terminal::LoopAction.Wait; },
+    }
+}
+
+fn typed_paint(_model: const Typed&, frame: loon::Frame&) { loon::text(frame, frame.area, 0, 0, "x"); }
+
+fn typed(mode: loon::InterruptMode, input: const u8[:], stay: bool) -> Typed {
+    var model = Typed { stay: stay, .. };
+    var context = loon_terminal::EventLoop { .. };
+    let options = loon::TerminalOptions { size: loon::TerminalSize { 8, 2 }, interrupts: mode, .. };
+    assert(loon_terminal::run<loon_test::Session>(options) { session =>
+        assert(loon_test::send(session, input));
+        loon_terminal::run_loop(session, model, context, typed_update, typed_paint)
+    });
+    return model;
+}
+
+fn keyboard_interrupt() {
+    // Quit stops the loop without involving the application.
+    var model = typed(loon::InterruptMode.Quit, "\x03", false);
+    assert(model.keys == 0 && model.reports == 0);
+    assert(loon_terminal::interruption() == loon_terminal::Interruption.Interrupt);
+    loon_terminal::interrupt_clear();
+    // Report delivers it once, in the plain and in the kitty keyboard form.
+    for input in ["\x03", "\x1b[99;5u"] {
+        model = typed(loon::InterruptMode.Report, input, false);
+        assert(model.keys == 0 && model.reports == 1);
+        assert(loon_terminal::interruption() == loon_terminal::Interruption.Interrupt);
+        loon_terminal::interrupt_clear();
+    }
+    // A second Ctrl+C before the first is cleared reaches the application as a key.
+    model = typed(loon::InterruptMode.Report, "\x03\x03", true);
+    assert(model.keys == 1 && model.reports == 1);
+    loon_terminal::interrupt_clear();
+    // Off leaves Ctrl+C an ordinary key and records nothing.
+    model = typed(loon::InterruptMode.Off, "\x03", false);
+    assert(model.keys == 1 && model.reports == 0 && !loon_terminal::interrupted());
+}
+
 fn replies() {
     var rest: u8[>..] = [];
     var found = loon_terminal::Replies { .. };
@@ -277,6 +329,7 @@ fn tracker() {
 fn main() {
     interrupts();
     nested_trap();
+    keyboard_interrupt();
     replies();
     capabilities();
     probe();
