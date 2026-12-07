@@ -52,7 +52,7 @@
     <span class="syntax-keyword">var</span> decoder = loon_terminal::EventDecoder { .. };
     <span class="syntax-keyword">var</span> payload: u8[&gt;..] = [];
     <span class="syntax-keyword">let</span> options = loon::TerminalOptions {
-        size: loon::TerminalSize { <span class="syntax-number">20</span>, <span class="syntax-number">3</span> },
+        size:  loon::TerminalSize { <span class="syntax-number">20</span>, <span class="syntax-number">3</span> },
         input: loon::InputModes { mouse: loon::MouseMode.Drag, paste: true, focus: true, .. },
         .. };
 
@@ -105,7 +105,7 @@ paste  &quot;hi there&quot;</pre></figure>
     <span class="syntax-keyword">var</span> tracker = loon_terminal::KeyTracker { .. };
     <span class="syntax-keyword">var</span> payload: u8[&gt;..] = [];
     <span class="syntax-keyword">let</span> options = loon::TerminalOptions {
-        size: loon::TerminalSize { <span class="syntax-number">20</span>, <span class="syntax-number">3</span> },
+        size:  loon::TerminalSize { <span class="syntax-number">20</span>, <span class="syntax-number">3</span> },
         input: loon::InputModes { all_keys: true, .. },
         .. };
 
@@ -208,7 +208,7 @@ struct Game { keys: loon_terminal::KeyTracker&amp;, x: i32 = <span class="syntax
     <span class="syntax-keyword">var</span> decoder = loon_terminal::EventDecoder { .. };
     <span class="syntax-keyword">var</span> payload: u8[&gt;..] = [];
     <span class="syntax-keyword">let</span> options = loon::TerminalOptions {
-        size: loon::TerminalSize { <span class="syntax-number">24</span>, <span class="syntax-number">3</span> },
+        size:  loon::TerminalSize { <span class="syntax-number">24</span>, <span class="syntax-number">3</span> },
         input: loon::InputModes { paste: true, .. },
         .. };
     <span class="syntax-keyword">let</span> editing = loon::EditorOptions { multiline: true, placeholder: <span class="syntax-string">&quot;type here&quot;</span>, .. };

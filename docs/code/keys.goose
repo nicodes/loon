@@ -7,7 +7,7 @@ fn main() {
     var tracker = loon_terminal::KeyTracker { .. };
     var payload: u8[>..] = [];
     let options = loon::TerminalOptions {
-        size: loon::TerminalSize { 20, 3 },
+        size:  loon::TerminalSize { 20, 3 },
         input: loon::InputModes { all_keys: true, .. },
         .. };
 

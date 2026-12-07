@@ -4,7 +4,7 @@ fn main() {
     var decoder = loon_terminal::EventDecoder { .. };
     var payload: u8[>..] = [];
     let options = loon::TerminalOptions {
-        size: loon::TerminalSize { 20, 3 },
+        size:  loon::TerminalSize { 20, 3 },
         input: loon::InputModes { mouse: loon::MouseMode.Drag, paste: true, focus: true, .. },
         .. };
 

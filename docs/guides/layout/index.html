@@ -213,8 +213,8 @@ memory  ━━━━━━━━━━━━━━━━━━━━━━──
     <span class="syntax-keyword">let</span> y_ticks = [loon::AxisTick { <span class="syntax-number">0.0</span>, <span class="syntax-string">&quot;0&quot;</span> }, loon::AxisTick { <span class="syntax-number">8.0</span>, <span class="syntax-string">&quot;8&quot;</span> }];
     <span class="syntax-keyword">let</span> area = loon::panel(frame, loon::Rect { <span class="syntax-number">0</span>, <span class="syntax-number">0</span>, <span class="syntax-number">36</span>, <span class="syntax-number">10</span> }, <span class="syntax-string">&quot; Requests &quot;</span>);
     loon::chart(frame, area, datasets, loon::Chart {
-        x: loon::ChartAxis { min: <span class="syntax-number">0.0</span>, max: <span class="syntax-number">4.0</span>, ticks: x_ticks, .. },
-        y: loon::ChartAxis { min: <span class="syntax-number">0.0</span>, max: <span class="syntax-number">8.0</span>, ticks: y_ticks, .. },
+        x:      loon::ChartAxis { min: <span class="syntax-number">0.0</span>, max: <span class="syntax-number">4.0</span>, ticks: x_ticks, .. },
+        y:      loon::ChartAxis { min: <span class="syntax-number">0.0</span>, max: <span class="syntax-number">8.0</span>, ticks: y_ticks, .. },
         legend: loon::Legend.None,
         .. });
 

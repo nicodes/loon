@@ -13,8 +13,8 @@ fn main() {
     let y_ticks = [loon::AxisTick { 0.0, "0" }, loon::AxisTick { 8.0, "8" }];
     let area = loon::panel(frame, loon::Rect { 0, 0, 36, 10 }, " Requests ");
     loon::chart(frame, area, datasets, loon::Chart {
-        x: loon::ChartAxis { min: 0.0, max: 4.0, ticks: x_ticks, .. },
-        y: loon::ChartAxis { min: 0.0, max: 8.0, ticks: y_ticks, .. },
+        x:      loon::ChartAxis { min: 0.0, max: 4.0, ticks: x_ticks, .. },
+        y:      loon::ChartAxis { min: 0.0, max: 8.0, ticks: y_ticks, .. },
         legend: loon::Legend.None,
         .. });
 

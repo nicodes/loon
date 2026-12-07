@@ -27,7 +27,7 @@ fn main() {
     var context = loon_terminal::EventLoop { .. };
     loon_terminal::set_timer(context, 1, 5, true);
     let options = loon::TerminalOptions {
-        size: loon::TerminalSize { 10, 2 },
+        size:       loon::TerminalSize { 10, 2 },
         interrupts: loon::InterruptMode.Report,
         .. };
     assert(loon_terminal::run<loon_test::Session>(options) { session =>

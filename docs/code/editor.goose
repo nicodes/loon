@@ -6,7 +6,7 @@ fn main() {
     var decoder = loon_terminal::EventDecoder { .. };
     var payload: u8[>..] = [];
     let options = loon::TerminalOptions {
-        size: loon::TerminalSize { 24, 3 },
+        size:  loon::TerminalSize { 24, 3 },
         input: loon::InputModes { paste: true, .. },
         .. };
     let editing = loon::EditorOptions { multiline: true, placeholder: "type here", .. };

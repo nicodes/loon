@@ -80,7 +80,7 @@ struct Seen { ticks: i32 = <span class="syntax-number">0</span>, reported: loon_
     <span class="syntax-keyword">var</span> context = loon_terminal::EventLoop { .. };
     loon_terminal::set_timer(context, <span class="syntax-number">1</span>, <span class="syntax-number">5</span>, true);
     <span class="syntax-keyword">let</span> options = loon::TerminalOptions {
-        size: loon::TerminalSize { <span class="syntax-number">10</span>, <span class="syntax-number">2</span> },
+        size:       loon::TerminalSize { <span class="syntax-number">10</span>, <span class="syntax-number">2</span> },
         interrupts: loon::InterruptMode.Report,
         .. };
     <span class="syntax-keyword">assert</span>(loon_terminal::run&lt;loon_test::Session&gt;(options) { session =&gt;
