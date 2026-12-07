@@ -12,13 +12,16 @@ enum ColorProfile { Monochrome, Ansi16, Ansi256, TrueColor }
 enum Input { Data, Timeout, Resized, Closed, Error }
 enum MouseMode { Off, Buttons, Drag, Motion }
 
-// How a session treats interruptions: SIGINT, SIGTERM and SIGHUP on POSIX, and Ctrl+C, Ctrl+Break,
-// console close, logoff and shutdown on Windows. While a terminal is in raw mode the keyboard's
-// Ctrl+C is an ordinary key, so these arrive from outside the terminal (kill, closing the window,
-// Ctrl+Break, a service manager). Off leaves the default action, which ends the process with the
-// terminal still in raw mode. Quit makes `run_loop` and `run_effects` stop cleanly. Report also
-// delivers `Event.Interrupt` to the application, which decides. Quit and Report trap interruptions
-// from `open` until `close`, so a session restores the terminal before the process ends.
+// How a session treats interruptions. Ctrl+C is the same interruption on every system: in raw mode it
+// arrives as a key, and a session turns it into `Interruption.Interrupt` instead of delivering the key.
+// POSIX adds SIGINT, SIGTERM and SIGHUP (kill, closing the window, a service manager), held pending
+// by blocking them, which is also why they are polled for. Windows delivers no event for Ctrl+Break,
+// console close, logoff or shutdown to a program that cannot register a callback, so those still end
+// the process at once with the console modes left as they were. Off leaves every default action, and
+// Ctrl+C an ordinary key. Quit makes `run_loop` and `run_effects` stop cleanly. Report also delivers
+// `Event.Interrupt` to the application, which decides. Quit and Report trap from `open` until `close`,
+// so a session restores the terminal before the process ends. A second interruption before the first
+// is cleared takes the default action (POSIX signals) or reaches the application as a key (Ctrl+C).
 enum InterruptMode { Off, Quit, Report }
 
 struct InputModes {

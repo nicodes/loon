@@ -4,6 +4,7 @@ import std;
 import os;
 import .ansi;
 import .interrupt;
+import .interrupt_state;
 import .session;
 import src.core.frame;
 import src.core.layout;
@@ -13,6 +14,8 @@ import src.core.layout;
 struct TerminalAttributes { words: u64[16] }
 struct DescriptorSet { words: u64[16] }
 struct Timeval { seconds: i64, microseconds: u32, high: u32 = 0 }
+// Storage for sigset_t, 128 bytes on Linux and 4 on Darwin.
+struct SignalSet { words: u64[16] = [0; 16] }
 
 extern "loon_posix" {
     fn isatty(fd: i32) -> i32;
@@ -30,6 +33,13 @@ extern "loon_posix" {
     fn waitpid(id: i32, status: i32&, options: i32) -> i32;
     fn kill(id: i32, signal: i32) -> i32;
     fn _exit(status: i32);
+    fn uname(name: u8&) -> i32;
+    fn sigemptyset(set: SignalSet&) -> i32;
+    fn sigaddset(set: SignalSet&, signal: i32) -> i32;
+    fn sigismember(set: const SignalSet&, signal: i32) -> i32;
+    fn sigprocmask(how: i32, set: const SignalSet&, previous: SignalSet&) -> i32;
+    fn sigpending(set: SignalSet&) -> i32;
+    fn sigwait(set: const SignalSet&, signal: i32&) -> i32;
     fn memchr(bytes: const u8&, byte: i32, count: u64) -> u64;
 }
 
@@ -54,21 +64,150 @@ fn detail_write(_session: const Session&, bytes: const u8[:]) -> bool {
 }
 
 fn detail_read(out: u8[>..]&, timeout_ms: i32) -> loon::Input {
-    let delay = max(0, timeout_ms) as i64;
-    var descriptors = DescriptorSet { [0; 16] };
-    descriptors.words[0] = 1;
-    var timeout = Timeval { delay / 1000, ((delay % 1000) * 1000) as u32, .. };
-    let ready = select(1, descriptors, 0, 0, timeout);
-    // An interruption wakes the wait early; the caller sees it as a timeout and checks the flag.
-    if ready < 0 { return if loon_terminal::interrupted() { loon::Input.Timeout } else { loon::Input.Error }; }
-    if ready == 0 { return loon::Input.Timeout; }
-    var bytes: u8[256];
-    let count = read(0, bytes[0], 256);
-    if count < 0 { return loon::Input.Error; }
-    if count == 0 { return loon::Input.Closed; }
-    out.append(bytes[..count]);
-    return loon::Input.Data;
+    // Interruptions are blocked rather than delivered, so the wait is sliced to notice one promptly.
+    let limit = clock_ns() + (max(0, timeout_ms) as i64) * 1000000;
+    let known = (interrupt_pending() != 0);
+    loop {
+        let left = limit - clock_ns();
+        let delay = if left <= 0 { 0 } else { min(25, (left + 999999) / 1000000) };
+        var descriptors = DescriptorSet { [0; 16] };
+        descriptors.words[0] = 1;
+        var timeout = Timeval { delay / 1000, ((delay % 1000) * 1000) as u32, .. };
+        let ready = select(1, descriptors, 0, 0, timeout);
+        if ready < 0 { return loon::Input.Error; }
+        if ready > 0 {
+            var bytes: u8[256];
+            let count = read(0, bytes[0], 256);
+            if count < 0 { return loon::Input.Error; }
+            if count == 0 { return loon::Input.Closed; }
+            out.append(bytes[..count]);
+            return loon::Input.Data;
+        }
+        if (!known && (interrupt_pending() != 0)) || limit - clock_ns() <= 0 { return loon::Input.Timeout; }
+    }
 }
+
+// Interruptions without signal handlers (Goose has no function pointers to install one). While trapped,
+// SIGINT, SIGTERM and SIGHUP are blocked for the calling thread, so the kernel holds them pending and
+// the application learns of them by polling `sigpending`. The first one found is consumed with
+// `sigwait` and the previous mask restored, so a second interruption before `interrupt_clear` takes
+// the default action and an application that never polls can still be stopped.
+// Threads started while trapped inherit the block; threads started earlier do not and would take the
+// default action, so applications trap before they start threads.
+struct InterruptSignals {
+    original: SignalSet = SignalSet { .. },
+    blocked:  SignalSet = SignalSet { .. },
+    darwin:   bool      = false,
+    known:    bool      = false,
+    blocking: bool      = false,
+}
+
+var interrupt_signals = InterruptSignals { .. };
+
+const SIGNAL_HANGUP = 1;
+const SIGNAL_INTERRUPT = 2;
+const SIGNAL_TERMINATE = 15;
+
+// `how` for sigprocmask: Linux numbers them 0, 1, 2 and Darwin 1, 2, 3.
+fn detail_how(offset: i32) -> i32 {
+    if !interrupt_signals.known {
+        var system: u8[1536] = [0; 1536];
+        interrupt_signals.darwin = uname(system[0]) == 0 && system[..6] == "Darwin";
+        interrupt_signals.known = true;
+    }
+    return offset + (if interrupt_signals.darwin { 1 } else { 0 });
+}
+
+fn detail_mask(how: i32, set: const SignalSet&) -> bool {
+    var previous = SignalSet { .. };
+    return sigprocmask(detail_how(how), set, previous) == 0;
+}
+
+// Let a second interruption take the default action once the first has been recorded.
+fn detail_settle() {
+    if !interrupt_signals.blocking { return; }
+    var previous = SignalSet { .. };
+    sigprocmask(detail_how(2), interrupt_signals.original, previous);
+    interrupt_signals.blocking = false;
+}
+
+fn interrupt_trap() -> i32 {
+    if loon_terminal::interrupt_state.depth == 0 {
+        loon_terminal::detail_state_start();
+        var blocked = SignalSet { .. };
+        sigemptyset(blocked);
+        sigaddset(blocked, SIGNAL_HANGUP);
+        sigaddset(blocked, SIGNAL_INTERRUPT);
+        sigaddset(blocked, SIGNAL_TERMINATE);
+        interrupt_signals.blocked = blocked;
+        var original = SignalSet { .. };
+        if sigprocmask(detail_how(0), blocked, original) != 0 { return 0; }
+        interrupt_signals.original = original;
+        interrupt_signals.blocking = true;
+    }
+    loon_terminal::interrupt_state.depth++;
+    return 1;
+}
+
+fn interrupt_release() {
+    if loon_terminal::interrupt_state.depth <= 0 { return; }
+    loon_terminal::interrupt_state.depth--;
+    if loon_terminal::interrupt_state.depth == 0 { detail_settle(); }
+}
+
+// Find a pending interruption and record it.
+fn detail_poll() {
+    if loon_terminal::interrupt_state.pending != 0 || !interrupt_signals.blocking { return; }
+    var pending = SignalSet { .. };
+    if sigpending(pending) != 0 { return; }
+    let numbers: i32[3] = [SIGNAL_INTERRUPT, SIGNAL_TERMINATE, SIGNAL_HANGUP];
+    for number in numbers {
+        if sigismember(pending, number) != 1 { continue; }
+        var one = SignalSet { .. };
+        sigemptyset(one);
+        sigaddset(one, number);
+        var received: i32 = 0;
+        if sigwait(one, received) != 0 { return; }
+        loon_terminal::detail_state_record(if number == SIGNAL_INTERRUPT { 1 } else if number == SIGNAL_TERMINATE { 2 } else { 3 });
+        detail_settle();
+        return;
+    }
+}
+
+fn interrupt_pending() -> i32 {
+    detail_poll();
+    return loon_terminal::interrupt_state.pending;
+}
+
+fn interrupt_take() -> i32 {
+    detail_poll();
+    return loon_terminal::detail_state_take();
+}
+
+fn interrupt_clear() {
+    loon_terminal::detail_state_clear();
+    // Trap again, if still trapped, so the next interruption is held for the application too.
+    if loon_terminal::interrupt_state.depth > 0 && !interrupt_signals.blocking {
+        var previous = SignalSet { .. };
+        if sigprocmask(detail_how(0), interrupt_signals.blocked, previous) == 0 { interrupt_signals.blocking = true; }
+    }
+}
+
+fn interrupt_request(kind: i32) {
+    if loon_terminal::detail_state_record(kind) { detail_settle(); }
+}
+
+// Used by sessions: whether this session should trap, and the matching release.
+fn detail_enter(mode: loon::InterruptMode) -> bool { return mode != loon::InterruptMode.Off && interrupt_trap() == 1; }
+fn detail_leave(trapped: bool) { if trapped { interrupt_release(); } }
+
+fn detail_trap(_session: const Session&) -> bool { return interrupt_trap() == 1; }
+fn detail_untrap(_session: const Session&) { interrupt_release(); }
+fn detail_pending(_session: const Session&) -> i32 { return interrupt_pending(); }
+fn detail_take(_session: const Session&) -> i32 { return interrupt_take(); }
+fn detail_request(_session: const Session&, kind: i32) { interrupt_request(kind); }
+
+fn interrupt_depth() -> i32 { return loon_terminal::interrupt_state.depth; }
 
 fn open(session: Session&, options: loon::TerminalOptions = loon::TerminalOptions { .. }) -> bool {
     if session.active || isatty(0) != 1 || isatty(1) != 1 { return false; }
@@ -79,10 +218,10 @@ fn open(session: Session&, options: loon::TerminalOptions = loon::TerminalOption
     var raw = session.saved;
     cfmakeraw(raw);
     // Trap before the terminal changes, so an interruption can never find it raw and unguarded.
-    session.trapped = loon_terminal::detail_enter(options.interrupts);
+    session.trapped = detail_enter(options.interrupts);
     // TCSANOW is zero on Linux and Darwin.
     if tcsetattr(0, 0, raw) != 0 {
-        loon_terminal::detail_leave(session.trapped);
+        detail_leave(session.trapped);
         session.trapped = false;
         return false;
     }
@@ -113,7 +252,7 @@ fn close(session: Session&) -> bool {
         session.active = false;
         session.presentation.known = false;
         session.pending.clear();
-        loon_terminal::detail_leave(session.trapped);
+        detail_leave(session.trapped);
         session.trapped = false;
     }
     return sent && restored;
@@ -147,10 +286,13 @@ fn process(executable: const u8[:], packed: const u8[:], recovery: const u8[:]) 
 
     var saved = TerminalAttributes { [0; 16] };
     let terminal = recovery.len > 0 && isatty(1) == 1 && tcgetattr(0, saved) == 0;
-    let trapped = loon_terminal::interrupt_trap();
+    let trapped = (interrupt_trap() == 1);
     flush_stdout();
     let child = fork();
     if child == 0 {
+        // The child starts with the signal mask this process had before it trapped.
+        var inherited = SignalSet { .. };
+        sigprocmask(detail_how(2), interrupt_signals.original, inherited);
         execvp(executable[0], argv[0]);
         _exit(127);
         return 127;
@@ -160,7 +302,7 @@ fn process(executable: const u8[:], packed: const u8[:], recovery: const u8[:]) 
     var sent_at = 0;
     while child > 0 {
         let now = clock_ns();
-        if trapped && loon_terminal::interrupted() {
+        if trapped && (interrupt_pending() != 0) {
             if sent_at == 0 { kill(child, 15); sent_at = now; }
             else if now - sent_at >= 2000000000 { kill(child, 9); }
         }
@@ -183,7 +325,7 @@ fn process(executable: const u8[:], packed: const u8[:], recovery: const u8[:]) 
         }
         tcsetattr(0, 0, saved);
     }
-    if trapped { loon_terminal::interrupt_release(); }
+    if trapped { interrupt_release(); }
     return code;
 }
 

@@ -64,8 +64,8 @@ fn run_process<Session>(session: Session&, executable: const u8[:], args: const 
     detail_recovery(recovery);
     // Hold one trap across the suspension, so an interruption that arrives while the session is closed
     // is still pending when it resumes.
-    let trapped = interrupt_trap();
-    defer { if trapped { interrupt_release(); } }
+    let trapped = session.detail_trap();
+    defer { if trapped { session.detail_untrap(); } }
     let suspended = suspend(session);
     if !suspended.ok { return -1; }
     let status = session.detail_process(path, packed, recovery);
