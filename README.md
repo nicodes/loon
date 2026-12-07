@@ -1,10 +1,10 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: d3c739f5889356eed016654ae1988b97d25eea90f9273e5c643ab37b9dfb82de -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 19d876979606447d5896d99f4d32d7990efd52600cc12e6830e6ba16bf47aad3 -->
 
 # Loon
 
 Loon is a terminal UI library written in Goose. Build terminal layouts, draw styled text, widgets, and graphics into a cell grid, then inspect or compare frames. Present frames in a terminal or inspect them in memory. The package uses the Goose standard library and calls operating system APIs through Goose declarations.
 
-The documentation site has a quickstart, downloadable Goose examples, and diagrams for rendering, events, and terminal sessions. [Loon documentation](https://nicodes.github.io/loon/)
+The documentation site has a quickstart, guides for each area of the library with runnable Goose examples, a complete API reference generated from source, contributor commands, and diagrams for rendering, events, and terminal sessions. [Loon documentation](https://nicodes.github.io/loon/)
 
 ## Run the examples
 

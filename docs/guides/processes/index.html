@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Run an editor or shell from inside a session and come back cleanly">
+  <meta name="theme-color" content="#101419">
+  <meta property="og:title" content="Child processes · Loon">
+  <meta property="og:description" content="Run an editor or shell from inside a session and come back cleanly">
+  <meta property="og:image" content="https://nicodes.github.io/loon/assets/dashboard.webp">
+  <title>Child processes · Loon</title>
+  <link rel="canonical" href="https://nicodes.github.io/loon/guides/processes/">
+  <link rel="icon" type="image/png" href="../../assets/favicon.png">
+  <link rel="stylesheet" href="../../assets/site.css">
+  <script defer src="../../assets/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="../../" aria-label="Loon home"><span class="brand-icon" aria-hidden="true">›_</span>Loon</a>
+      <nav class="navigation" aria-label="Main navigation"><a href="../../start/">Quickstart</a><a href="../../guides/" aria-current="page">Guides</a><a href="../../api/">API</a><a href="../../docs/">Docs</a><a href="../../contribute/">Contribute</a><a href="https://github.com/nicodes/loon">GitHub</a></nav>
+    </div>
+  </header>
+  <main id="main">
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      <details open><summary>Guides</summary><div class="on-page-subsections" role="group" aria-label="Guides"><a href="../../guides/">Overview</a><a href="../../guides/layout/">Layout and widgets</a><a href="../../guides/styling/">Styling and color profiles</a><a href="../../guides/pixels/">Pixels and images</a><a href="../../guides/input/">Input, keys and mouse</a><a href="../../guides/sessions/">Sessions and viewports</a><a href="../../guides/interrupts/">Interrupts</a><a href="../../guides/processes/" aria-current="page">Child processes</a><a href="../../guides/capabilities/">Capabilities</a><a href="../../guides/testing/">Headless testing</a></div></details>
+<details open>
+        <summary>On this page</summary>
+        <div class="on-page-subsections" role="group" aria-label="Page topics">
+          <a href="#run">run_process</a>
+          <a href="#test">Testing without a child</a>
+          <a href="#manual">suspend, resume, run_attached</a>
+        </div>
+      </details>
+    </nav>
+  </aside>
+  <article class="article rich">
+    <h1 class="visually-hidden">Child processes</h1>
+    <section id="run">
+      <h2>run_process</h2>
+      <p><code>run_process(session, program, args)</code> runs a child program in the same terminal, like an editor shelling out. It suspends the session first, which leaves the alternate screen or inline region and restores the cooked terminal modes, runs the program with an interruption forwarded to it, cleans up if a failing child left raw mode, mouse reporting or the alternate screen on, resumes the session, and invalidates what the terminal shows so the next frame is a full repaint.</p>
+      <ul>
+        <li>The program is looked up on the path. The arguments never pass through a shell. To use shell syntax, run <code>sh</code> with <code>-c</code> and the command string, as the example below does.</li>
+        <li>It returns the exit status, <code>128</code> plus the signal that killed the child on POSIX, <code>127</code> if the program did not start or an argument contains a NUL byte, and <code>-1</code> if the session could not be suspended or resumed.</li>
+        <li>Interrupting your process (Ctrl+C or a signal) ends the child. The Goose standard library has no way to start a program, and a terminal child needs the session's mode handling, so Loon owns it.</li>
+      </ul>
+      <p>This live program draws a menu. Press <kbd>s</kbd> to run a shell command in the terminal, then it comes back with the status. It was run in a pseudo-terminal while verifying these pages: the alternate screen was left, the child's output appeared, the UI came back and showed status 0.</p>
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>shellout.goose</strong><button type="button" class="copy" data-copy aria-label="Copy shellout.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+<span class="syntax-keyword">import</span> std;
+
+struct Model { status: i32 = -<span class="syntax-number">2</span> }
+
+<span class="syntax-keyword">fn</span> paint(model: <span class="syntax-keyword">const</span> Model&amp;, frame: loon::Frame&amp;) {
+    <span class="syntax-keyword">let</span> area = loon::panel(frame, frame.area, <span class="syntax-string">&quot; Shell out &quot;</span>);
+    loon::text(frame, area, <span class="syntax-number">0</span>, <span class="syntax-number">0</span>, <span class="syntax-string">&quot;s: run a shell command   q: quit&quot;</span>);
+    <span class="syntax-keyword">if</span> model.status != -<span class="syntax-number">2</span> { loon::text(frame, area, <span class="syntax-number">0</span>, <span class="syntax-number">2</span>, str(<span class="syntax-string">&quot;The program exited with status &quot;</span>, model.status)); }
+}
+
+<span class="syntax-keyword">fn</span> main() {
+    <span class="syntax-keyword">var</span> model = Model { .. };
+    <span class="syntax-keyword">var</span> decoder = loon_terminal::EventDecoder { .. };
+    <span class="syntax-keyword">var</span> display = loon::Frame { .. };
+    <span class="syntax-keyword">var</span> frame = loon::Frame { .. };
+    <span class="syntax-keyword">var</span> payload: u8[&gt;..] = [];
+    <span class="syntax-keyword">assert</span>(loon_terminal::run() { session =&gt;
+        // This loop reads events itself so it can call run_process between frames.
+        loop {
+            <span class="syntax-keyword">assert</span>(loon_terminal::draw(session, display, frame) { view =&gt; paint(model, view); });
+            <span class="syntax-keyword">let</span> event = loon_terminal::read_event(session, decoder, payload, <span class="syntax-number">100</span>);
+            <span class="syntax-keyword">match</span> event {
+                Key pressed =&gt; {
+                    <span class="syntax-keyword">let</span> key = pressed.key;
+                    <span class="syntax-keyword">if</span> key.action == loon_terminal::KeyAction.Release { continue; }
+                    <span class="syntax-keyword">if</span> key.scalar == &#x27;q&#x27; { break; }
+                    <span class="syntax-keyword">if</span> key.scalar == &#x27;s&#x27; {
+                        // The terminal goes back to the child, then returns with a full repaint.
+                        model.status = loon_terminal::run_process(session, <span class="syntax-string">&quot;sh&quot;</span>,
+                            [<span class="syntax-string">&quot;-c&quot;</span>, <span class="syntax-string">&quot;echo hello from the child; sleep 1&quot;</span>]);
+                    }
+                },
+                Closed =&gt; { break; },
+                Error =&gt; { break; },
+                _ =&gt; {},
+            }
+        }
+        true
+    });
+}</code></pre></div>
+      <div class="listing"><div class="listing-bar"><strong><span class="terminal-icon" aria-hidden="true"></span>Terminal</strong><button type="button" class="copy" data-copy aria-label="Copy commands" title="Copy commands" hidden></button></div><pre tabindex="0"><code>goose run shellout.goose</code></pre></div>
+
+    </section>
+    <section id="test">
+      <h2>Testing without a real child</h2>
+      <p><code>loon_test::Session</code> records the call instead of starting a program, and returns the status you set in <code>session.process_status</code>. Use it to test that your UI reacts to the exit code and repaints.</p>
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>process.goose</strong><button type="button" class="copy" data-copy aria-label="Copy process.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+
+<span class="syntax-keyword">fn</span> main() {
+    <span class="syntax-keyword">var</span> display = loon::Frame { .. };
+    <span class="syntax-keyword">var</span> frame = loon::Frame { .. };
+    <span class="syntax-keyword">let</span> options = loon::TerminalOptions { size: loon::TerminalSize { <span class="syntax-number">12</span>, <span class="syntax-number">2</span> }, .. };
+
+    // Replace loon_test::Session with the native session (loon_terminal::run { ... }) to run real programs.
+    <span class="syntax-keyword">assert</span>(loon_terminal::run&lt;loon_test::Session&gt;(options) { session =&gt;
+        <span class="syntax-keyword">assert</span>(loon_terminal::draw(session, display, frame) { view =&gt; loon::text(view, view.area, <span class="syntax-number">0</span>, <span class="syntax-number">0</span>, <span class="syntax-string">&quot;menu&quot;</span>); });
+
+        // The test session pretends the program exits with status <span class="syntax-number">7</span>.
+        session.process_status = <span class="syntax-number">7</span>;
+        <span class="syntax-keyword">let</span> status = loon_terminal::run_process(session, <span class="syntax-string">&quot;editor&quot;</span>, [<span class="syntax-string">&quot;--wait&quot;</span>, <span class="syntax-string">&quot;notes.txt&quot;</span>]);
+        print(<span class="syntax-string">&quot;exit status &quot;</span>, status, <span class="syntax-string">&quot;, session active again: &quot;</span>, session.active);
+
+        // The next draw repaints everything instead of sending a diff.
+        print(<span class="syntax-string">&quot;display known after the program: &quot;</span>, session.presentation.known);
+
+        // An argument holding a NUL byte never reaches a program.
+        print(<span class="syntax-string">&quot;bad argument: &quot;</span>, loon_terminal::run_process(session, <span class="syntax-string">&quot;editor&quot;</span>, [<span class="syntax-string">&quot;a\0b&quot;</span>]));
+        true
+    });
+}</code></pre></div>
+      <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run process.goose</code><button type="button" class="copy" data-copy aria-label="Copy command" title="Copy command" hidden></button></figcaption><pre>exit status 7, session active again: true
+display known after the program: false
+bad argument: 127</pre></figure>
+
+    </section>
+    <section id="manual">
+      <h2>suspend, resume and run_attached</h2>
+      <p>If you start the program through another API, call <code>suspend(session)</code> to give the terminal back and <code>resume(session, suspended)</code> to enter the session again as it was. The <code>Suspended</code> value remembers the options. <code>resume</code> returns <code>false</code> when the terminal cannot be re-entered.</p>
+      <p><code>loon_terminal::run_attached(program, args, recover)</code> runs a program with this process's terminal without any session, for command-line tools that launch an editor before or after a UI. With <code>recover: true</code> a child that fails and leaves the terminal's modes changed is cleaned up. It returns the same statuses as <code>run_process</code>.</p>
+
+    </section>
+
+    <div class="next-page"><a class="button primary" href="../../guides/capabilities/">Next: capabilities</a><a href="../../api/">Browse the API reference</a></div>
+  </article>
+</div>
+
+  </main>
+</body>
+</html>

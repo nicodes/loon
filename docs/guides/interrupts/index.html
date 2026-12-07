@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Handle Ctrl+C, SIGTERM and SIGHUP the same way on every system">
+  <meta name="theme-color" content="#101419">
+  <meta property="og:title" content="Interrupts · Loon">
+  <meta property="og:description" content="Handle Ctrl+C, SIGTERM and SIGHUP the same way on every system">
+  <meta property="og:image" content="https://nicodes.github.io/loon/assets/dashboard.webp">
+  <title>Interrupts · Loon</title>
+  <link rel="canonical" href="https://nicodes.github.io/loon/guides/interrupts/">
+  <link rel="icon" type="image/png" href="../../assets/favicon.png">
+  <link rel="stylesheet" href="../../assets/site.css">
+  <script defer src="../../assets/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="../../" aria-label="Loon home"><span class="brand-icon" aria-hidden="true">›_</span>Loon</a>
+      <nav class="navigation" aria-label="Main navigation"><a href="../../start/">Quickstart</a><a href="../../guides/" aria-current="page">Guides</a><a href="../../api/">API</a><a href="../../docs/">Docs</a><a href="../../contribute/">Contribute</a><a href="https://github.com/nicodes/loon">GitHub</a></nav>
+    </div>
+  </header>
+  <main id="main">
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      <details open><summary>Guides</summary><div class="on-page-subsections" role="group" aria-label="Guides"><a href="../../guides/">Overview</a><a href="../../guides/layout/">Layout and widgets</a><a href="../../guides/styling/">Styling and color profiles</a><a href="../../guides/pixels/">Pixels and images</a><a href="../../guides/input/">Input, keys and mouse</a><a href="../../guides/sessions/">Sessions and viewports</a><a href="../../guides/interrupts/" aria-current="page">Interrupts</a><a href="../../guides/processes/">Child processes</a><a href="../../guides/capabilities/">Capabilities</a><a href="../../guides/testing/">Headless testing</a></div></details>
+<details open>
+        <summary>On this page</summary>
+        <div class="on-page-subsections" role="group" aria-label="Page topics">
+          <a href="#model">One interruption</a>
+          <a href="#report">Reporting</a>
+          <a href="#second">Second interruption</a>
+          <a href="#resources">Your own resources</a>
+          <a href="#windows">Windows</a>
+        </div>
+      </details>
+    </nav>
+  </aside>
+  <article class="article rich">
+    <h1 class="visually-hidden">Interrupts</h1>
+    <section id="model">
+      <h2>One interruption on every system</h2>
+      <p>In raw mode Ctrl+C is an ordinary key, while on POSIX a kill or a closed window arrives as a signal. Loon makes both the same thing, an <code>Interruption</code> (<code>Interrupt</code>, <code>Terminate</code>, <code>Hangup</code> or <code>Break</code>), and restores the terminal before your process ends. <code>TerminalOptions.interrupts</code> chooses what a session does with it.</p>
+      <div class="table-wrap"><table><thead><tr><th scope="col">InterruptMode</th><th scope="col">Behavior</th></tr></thead><tbody><tr><td><code>Quit</code> (default)</td><td><code>run_loop</code> and <code>run_effects</code> stop cleanly and return <code>true</code>. Your <code>update</code> is not involved. The session is closed and the terminal restored as usual.</td></tr><tr><td><code>Report</code></td><td>The application receives <code>Event.Interrupt { kind }</code> once and decides: save state, confirm, or return <code>Quit</code>.</td></tr><tr><td><code>Off</code></td><td>Loon changes nothing: every default action stays and Ctrl+C is an ordinary key. If the process is killed the terminal is left raw.</td></tr></tbody></table></div>
+      <p>While interruptions are on, the session consumes Ctrl+C (plain or kitty CSI u form) and reports <code>Interruption.Interrupt</code> instead of a key. On POSIX it also reports SIGINT, SIGTERM and SIGHUP. A session blocks these signals from <code>open</code> until <code>close</code>, keeps them pending and polls for them, so Loon installs no signal handler. This was checked against a live program: SIGTERM, SIGHUP and SIGINT each leave the alternate screen and show the cursor again before the process exits.</p>
+
+    </section>
+    <section id="report">
+      <h2>Reporting and deciding</h2>
+      <p>This headless program uses <code>Report</code> mode. It raises a termination from application code on the third timer tick, receives it as an event, quits, and then reads the interruption after the session closed.</p>
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>interrupts.goose</strong><button type="button" class="copy" data-copy aria-label="Copy interrupts.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+
+struct Seen { ticks: i32 = <span class="syntax-number">0</span>, reported: loon_terminal::Interruption = loon_terminal::Interruption.None }
+
+<span class="syntax-keyword">fn</span> update(seen: Seen&amp;, _context: loon_terminal::EventLoop&amp;, event: loon_terminal::Event,
+          _payload: <span class="syntax-keyword">const</span> u8[:]) -&gt; loon_terminal::LoopAction {
+    <span class="syntax-keyword">match</span> event {
+        Interrupt interrupt =&gt; {
+            // Report mode: the application decides. Clean up here, then stop.
+            seen.reported = interrupt.kind;
+            <span class="syntax-keyword">return</span> loon_terminal::LoopAction.Quit;
+        },
+        Tick _ =&gt; {
+            seen.ticks++;
+            // A worker or your own code can raise an interruption as <span class="syntax-keyword">if</span> the system had.
+            <span class="syntax-keyword">if</span> seen.ticks == <span class="syntax-number">3</span> { loon_terminal::interrupt_request(loon_terminal::Interruption.Terminate); }
+            <span class="syntax-keyword">return</span> loon_terminal::LoopAction.Wait;
+        },
+        _ =&gt; { <span class="syntax-keyword">return</span> loon_terminal::LoopAction.Wait; },
+    }
+}
+
+<span class="syntax-keyword">fn</span> paint(_seen: <span class="syntax-keyword">const</span> Seen&amp;, frame: loon::Frame&amp;) { loon::text(frame, frame.area, <span class="syntax-number">0</span>, <span class="syntax-number">0</span>, <span class="syntax-string">&quot;running&quot;</span>); }
+
+<span class="syntax-keyword">fn</span> main() {
+    <span class="syntax-keyword">var</span> seen = Seen { .. };
+    <span class="syntax-keyword">var</span> context = loon_terminal::EventLoop { .. };
+    loon_terminal::set_timer(context, <span class="syntax-number">1</span>, <span class="syntax-number">5</span>, true);
+    <span class="syntax-keyword">let</span> options = loon::TerminalOptions {
+        size: loon::TerminalSize { <span class="syntax-number">10</span>, <span class="syntax-number">2</span> },
+        interrupts: loon::InterruptMode.Report,
+        .. };
+    <span class="syntax-keyword">assert</span>(loon_terminal::run&lt;loon_test::Session&gt;(options) { session =&gt;
+        loon_terminal::run_loop(session, seen, context, update, paint)
+    });
+    print(<span class="syntax-string">&quot;ticks=&quot;</span>, seen.ticks, <span class="syntax-string">&quot; reported=&quot;</span>, seen.reported);
+    // The first interruption stays readable after the session closed, until you clear it.
+    print(<span class="syntax-string">&quot;interrupted=&quot;</span>, loon_terminal::interrupted(), <span class="syntax-string">&quot; kind=&quot;</span>, loon_terminal::interruption());
+    loon_terminal::interrupt_clear();
+    print(<span class="syntax-string">&quot;after clear: interrupted=&quot;</span>, loon_terminal::interrupted());
+}</code></pre></div>
+      <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run interrupts.goose</code><button type="button" class="copy" data-copy aria-label="Copy command" title="Copy command" hidden></button></figcaption><pre>ticks=3 reported=Interruption.Terminate
+interrupted=true kind=Interruption.Terminate
+after clear: interrupted=false</pre></figure>
+      <p><code>interrupted()</code> and <code>interruption()</code> read the first interruption since trapping began. It stays set after the session closes until <code>interrupt_clear()</code>, so after <code>run_loop</code> returns in <code>Quit</code> mode you can still tell an interrupt from a normal exit and choose your exit code. <code>interrupt_request(kind)</code> records one from application code, for example from a worker that hits a fatal error.</p>
+
+    </section>
+    <section id="second">
+      <h2>The second interruption</h2>
+      <p>A second interruption before the first is cleared takes the default action. On POSIX a second signal ends the process. A second Ctrl+C reaches the application as an ordinary key, so a program that ignores the first can still be ended. Only the first interruption is recorded.</p>
+
+    </section>
+    <section id="resources">
+      <h2>Your own resources and threads</h2>
+      <p>If your application owns things that must be set up before the session opens and closed after it (an audio mixer, a log file, worker threads), trap around them. Call <code>interrupt_trap()</code> on the main thread before you start any thread and <code>interrupt_release()</code> after everything is closed. Traps nest, and sessions trap again on their own and release only their share on <code>close</code>. Only the first trap does anything. A <code>false</code> return means the system refused.</p>
+      <p>On POSIX the trap blocks SIGINT, SIGTERM and SIGHUP for the calling thread, and threads inherit the block from the thread that starts them. Trap before starting threads so no thread keeps the default signal action. The interruption API belongs to the thread that first used Loon.</p>
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>trap.goose</strong><button type="button" class="copy" data-copy aria-label="Copy trap.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+
+<span class="syntax-keyword">fn</span> main() {
+    // Trap before starting threads or opening resources, release after everything is closed.
+    // Trapping nests, so sessions opened in between keep your trap alive.
+    <span class="syntax-keyword">assert</span>(loon_terminal::interrupt_trap());
+    <span class="syntax-keyword">let</span> options = loon::TerminalOptions { size: loon::TerminalSize { <span class="syntax-number">8</span>, <span class="syntax-number">2</span> }, .. };
+    <span class="syntax-keyword">assert</span>(loon_terminal::run&lt;loon_test::Session&gt;(options) { _session =&gt; true });
+    print(<span class="syntax-string">&quot;after the session: interrupted=&quot;</span>, loon_terminal::interrupted());
+
+    // Raise one <span class="syntax-keyword">from</span> application code, as a worker could when it hits a fatal error.
+    loon_terminal::interrupt_request(loon_terminal::Interruption.Hangup);
+    // Only the first interruption is recorded until it is cleared.
+    loon_terminal::interrupt_request(loon_terminal::Interruption.Interrupt);
+    print(<span class="syntax-string">&quot;recorded: &quot;</span>, loon_terminal::interruption());
+
+    loon_terminal::interrupt_release();
+    print(<span class="syntax-string">&quot;still readable after release: &quot;</span>, loon_terminal::interruption());
+    loon_terminal::interrupt_clear();
+    print(<span class="syntax-string">&quot;cleared: interrupted=&quot;</span>, loon_terminal::interrupted());
+}</code></pre></div>
+      <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run trap.goose</code><button type="button" class="copy" data-copy aria-label="Copy command" title="Copy command" hidden></button></figcaption><pre>after the session: interrupted=false
+recorded: Interruption.Hangup
+still readable after release: Interruption.Hangup
+cleared: interrupted=false</pre></figure>
+
+    </section>
+    <section id="windows">
+      <h2>Windows</h2>
+      <div class="note"><strong>Documented limitation</strong><p>Windows has no signal to block, and Goose cannot register the callback that console control events need. Ctrl+C, the common case, is handled like every other system. Ctrl+Break, closing the console window, logoff and shutdown are not delivered: they end the process at once and Loon does not restore the console modes the session changed.</p></div>
+
+    </section>
+
+    <div class="next-page"><a class="button primary" href="../../guides/processes/">Next: child processes</a><a href="../../api/">Browse the API reference</a></div>
+  </article>
+</div>
+
+  </main>
+</body>
+</html>

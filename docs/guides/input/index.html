@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Decode events, track held keys and enable mouse, paste and kitty keyboard modes">
+  <meta name="theme-color" content="#101419">
+  <meta property="og:title" content="Input, keys and mouse · Loon">
+  <meta property="og:description" content="Decode events, track held keys and enable mouse, paste and kitty keyboard modes">
+  <meta property="og:image" content="https://nicodes.github.io/loon/assets/dashboard.webp">
+  <title>Input, keys and mouse · Loon</title>
+  <link rel="canonical" href="https://nicodes.github.io/loon/guides/input/">
+  <link rel="icon" type="image/png" href="../../assets/favicon.png">
+  <link rel="stylesheet" href="../../assets/site.css">
+  <script defer src="../../assets/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="../../" aria-label="Loon home"><span class="brand-icon" aria-hidden="true">›_</span>Loon</a>
+      <nav class="navigation" aria-label="Main navigation"><a href="../../start/">Quickstart</a><a href="../../guides/" aria-current="page">Guides</a><a href="../../api/">API</a><a href="../../docs/">Docs</a><a href="../../contribute/">Contribute</a><a href="https://github.com/nicodes/loon">GitHub</a></nav>
+    </div>
+  </header>
+  <main id="main">
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      <details open><summary>Guides</summary><div class="on-page-subsections" role="group" aria-label="Guides"><a href="../../guides/">Overview</a><a href="../../guides/layout/">Layout and widgets</a><a href="../../guides/styling/">Styling and color profiles</a><a href="../../guides/pixels/">Pixels and images</a><a href="../../guides/input/" aria-current="page">Input, keys and mouse</a><a href="../../guides/sessions/">Sessions and viewports</a><a href="../../guides/interrupts/">Interrupts</a><a href="../../guides/processes/">Child processes</a><a href="../../guides/capabilities/">Capabilities</a><a href="../../guides/testing/">Headless testing</a></div></details>
+<details open>
+        <summary>On this page</summary>
+        <div class="on-page-subsections" role="group" aria-label="Page topics">
+          <a href="#events">Reading events</a>
+          <a href="#modes">Input modes</a>
+          <a href="#held">Held keys</a>
+          <a href="#editor">Text editing</a>
+          <a href="#keybindings">Key bindings</a>
+        </div>
+      </details>
+    </nav>
+  </aside>
+  <article class="article rich">
+    <h1 class="visually-hidden">Input, keys and mouse</h1>
+    <section id="events">
+      <h2>Reading events</h2>
+      <p>Terminals send bytes. <code>EventDecoder</code> turns them into typed <code>Event</code> values and keeps partial UTF-8 and escape sequences between reads, so keep one decoder for the life of a session. <code>read_event(session, decoder, payload, timeout_ms)</code> reads and decodes one event, returning <code>Event.Idle</code> when nothing arrived. A lone <kbd>Esc</kbd> waits about 50 ms in case it starts a sequence. If you read bytes yourself with <code>input</code>, pass them to <code>feed_events</code> and pull events with <code>next_event</code>.</p>
+      <div class="table-wrap"><table><thead><tr><th scope="col">Event</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>Key { key }</code></td><td>A <code>Key</code>: <code>code</code> (<code>Character</code>, <code>Enter</code>, <code>Escape</code>, <code>Tab</code>, <code>Backspace</code>, arrows, <code>Home</code>, <code>End</code>, <code>PageUp</code>, <code>PageDown</code>, <code>Insert</code>, <code>Delete</code>, <code>Function</code>), <code>scalar</code> (the Unicode character), <code>number</code> (function key), <code>modifiers</code> (<code>shift</code>, <code>alt</code>, <code>control</code>, <code>super_key</code>) and <code>action</code> (<code>Press</code>, <code>Repeat</code>, <code>Release</code>).</td></tr><tr><td><code>Mouse { mouse }</code></td><td>Zero-based cell <code>x</code>, <code>y</code>, an action (<code>Press</code>, <code>Release</code>, <code>Move</code>, <code>Scroll</code>), a button (<code>Left</code>, <code>Middle</code>, <code>Right</code>, wheel directions) and modifiers.</td></tr><tr><td><code>Paste</code></td><td>Bracketed paste. The pasted text is written into the <code>payload</code> array you passed to <code>read_event</code>.</td></tr><tr><td><code>Focus { focused }</code></td><td>The terminal gained or lost focus.</td></tr><tr><td><code>Resize { size }</code></td><td>The terminal size changed.</td></tr><tr><td><code>Tick { id }</code>, <code>Message { id }</code></td><td>Timers and posted messages from the <a href="../../guides/sessions/#loop">event loop</a>.</td></tr><tr><td><code>Interrupt { kind }</code></td><td>An interruption, in <code>Report</code> mode. See <a href="../../guides/interrupts/">interrupts</a>.</td></tr><tr><td><code>Idle</code>, <code>Closed</code>, <code>Error</code>, <code>Unknown</code></td><td>Nothing yet, the terminal closed, a read failed, or an unrecognised sequence.</td></tr></tbody></table></div>
+      <p>This headless program feeds a typed letter, Ctrl+Right, a mouse press and wheel scroll, focus loss and a paste through a decoder. Mouse coordinates are zero-based, so terminal column 12 and row 4 arrive as 11 and 3.</p>
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>events.goose</strong><button type="button" class="copy" data-copy aria-label="Copy events.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+
+<span class="syntax-keyword">fn</span> main() {
+    <span class="syntax-keyword">var</span> decoder = loon_terminal::EventDecoder { .. };
+    <span class="syntax-keyword">var</span> payload: u8[&gt;..] = [];
+    <span class="syntax-keyword">let</span> options = loon::TerminalOptions {
+        size: loon::TerminalSize { <span class="syntax-number">20</span>, <span class="syntax-number">3</span> },
+        input: loon::InputModes { mouse: loon::MouseMode.Drag, paste: true, focus: true, .. },
+        .. };
+
+    <span class="syntax-keyword">assert</span>(loon_terminal::run&lt;loon_test::Session&gt;(options) { session =&gt;
+        // Plain keys, an arrow with Ctrl held, an SGR mouse press, a scroll, focus loss and a paste.
+        <span class="syntax-keyword">assert</span>(loon_test::send(session, <span class="syntax-string">&quot;q\x1b[1;5C\x1b[&lt;0;12;4M\x1b[&lt;64;12;4M\x1b[O\x1b[200~hi there\x1b[201~&quot;</span>));
+        loop {
+            <span class="syntax-keyword">let</span> event = loon_terminal::read_event(session, decoder, payload, <span class="syntax-number">0</span>);
+            <span class="syntax-keyword">match</span> event {
+                Idle =&gt; { break; },
+                Key key =&gt; { print(<span class="syntax-string">&quot;key    &quot;</span>, key.key.code, <span class="syntax-string">&quot; scalar=&quot;</span>, key.key.scalar, <span class="syntax-string">&quot; ctrl=&quot;</span>, key.key.modifiers.control); },
+                Mouse mouse =&gt; { print(<span class="syntax-string">&quot;mouse  &quot;</span>, mouse.mouse.action, <span class="syntax-string">&quot; &quot;</span>, mouse.mouse.button, <span class="syntax-string">&quot; at &quot;</span>, mouse.mouse.x, <span class="syntax-string">&quot;,&quot;</span>, mouse.mouse.y); },
+                Focus focus =&gt; { print(<span class="syntax-string">&quot;focus  &quot;</span>, focus.focused); },
+                Paste =&gt; { print(<span class="syntax-string">&quot;paste  \&quot;&quot;</span>, payload[..], <span class="syntax-string">&quot;\&quot;&quot;</span>); },
+                _ =&gt; { print(<span class="syntax-string">&quot;other  &quot;</span>, event); },
+            }
+        }
+        true
+    });
+}</code></pre></div>
+      <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run events.goose</code><button type="button" class="copy" data-copy aria-label="Copy command" title="Copy command" hidden></button></figcaption><pre>key    KeyCode.Character scalar=113 ctrl=false
+key    KeyCode.Right scalar=0 ctrl=true
+mouse  MouseAction.Press MouseButton.Left at 11,3
+mouse  MouseAction.Scroll MouseButton.WheelUp at 11,3
+focus  false
+paste  &quot;hi there&quot;</pre></figure>
+
+    </section>
+    <section id="modes">
+      <h2>Input modes</h2>
+      <p><code>TerminalOptions.input</code> takes an <code>InputModes</code>. Change it while running with <code>loon_terminal::set_input(session, modes)</code>. A session turns the modes off again when it closes.</p>
+      <div class="table-wrap"><table><thead><tr><th scope="col">Field</th><th scope="col">Effect</th></tr></thead><tbody><tr><td><code>mouse</code></td><td><code>MouseMode.Off</code>, <code>Buttons</code> (press and release), <code>Drag</code> (adds motion while a button is held) or <code>Motion</code> (all motion). Uses SGR coordinates, so large terminals work.</td></tr><tr><td><code>focus</code></td><td>Report <code>Focus</code> events.</td></tr><tr><td><code>paste</code></td><td>Bracketed paste: a paste arrives as one <code>Paste</code> event instead of typed keys.</td></tr><tr><td><code>extended_keys</code></td><td>Kitty keyboard protocol flags 1 and 2 where supported. Disambiguated keys and press, repeat and release actions for arrows and other non-text keys. On Windows consoles release events are always available.</td></tr><tr><td><code>all_keys</code></td><td>Kitty flags 1, 2, 8 and 16. Press, repeat and release for letters, digits and space too. Plain text arrives as CSI u sequences with the produced character in <code>Key.scalar</code>. Implies <code>extended_keys</code>. On Windows it is equivalent to <code>extended_keys</code>.</td></tr></tbody></table></div>
+      <p>The decoder understands legacy sequences, SGR mouse, bracketed paste, focus, XTerm size reports and kitty CSI u (<code>CSI code[:shifted[:base]] ; modifiers[:event] ; text u</code>). Terminals without the kitty protocol ignore the request and keep sending legacy bytes, which never include releases. <a href="../../guides/capabilities/">Probing</a> tells you which case you are in.</p>
+
+    </section>
+    <section id="held">
+      <h2>Held keys: KeyTracker</h2>
+      <p>Games and tools often need to know which keys are held right now. A <code>KeyTracker</code> turns the event stream into <code>key_down</code> (held), <code>key_pressed</code> and <code>key_released</code> edges for the current frame, and <code>key_events</code> (how many press and repeat events a key had this frame). Identify keys with <code>char_id('w')</code> (independent of case and modifiers), <code>key_id(KeyCode.Left)</code> and <code>function_id(n)</code>.</p>
+      <p>The loop is: feed every event to <code>tracker_event</code>, call <code>tracker_tick</code> once per frame before reading edges, act on the state, then call <code>tracker_end_frame</code> to forget this frame's edges. <code>tracker_release_all</code> releases everything, and losing focus does that automatically.</p>
+      <h3>With and without release events</h3>
+      <p>When the terminal reports releases (kitty with the right flags, or a Windows console), held state is exact. <code>tracker_configure(tracker, capabilities, input)</code> tells the tracker what to expect from a probe result and your <code>InputModes</code>, so it is exact from the first key. Arrows and other non-text keys report releases with <code>extended_keys</code>. Letters, digits and space need <code>all_keys</code>.</p>
+      <p>Everywhere else terminals never say when a key goes up. The tracker then latches each press or auto-repeat and releases the key after silence. <code>HeldTimeouts</code> sets the policy: a tap holds for <code>initial_ns</code> (default 600 ms), and once repeats are flowing the key is released after <code>repeat_ns</code> (default 200 ms) without one. Pick values that fit your keyboard repeat settings. <code>tracker_real_releases</code> becomes true once a real release has been seen.</p>
+      <p>This headless program plays a terminal that reports releases and sends a press, a repeat and a release of <kbd>w</kbd> as CSI u sequences.</p>
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>keys.goose</strong><button type="button" class="copy" data-copy aria-label="Copy keys.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+<span class="syntax-keyword">import</span> os;
+
+<span class="syntax-keyword">fn</span> main() {
+    // A test session feeds bytes as <span class="syntax-keyword">if</span> a terminal that reports key releases had sent them.
+    <span class="syntax-keyword">var</span> decoder = loon_terminal::EventDecoder { .. };
+    <span class="syntax-keyword">var</span> tracker = loon_terminal::KeyTracker { .. };
+    <span class="syntax-keyword">var</span> payload: u8[&gt;..] = [];
+    <span class="syntax-keyword">let</span> options = loon::TerminalOptions {
+        size: loon::TerminalSize { <span class="syntax-number">20</span>, <span class="syntax-number">3</span> },
+        input: loon::InputModes { all_keys: true, .. },
+        .. };
+
+    <span class="syntax-keyword">assert</span>(loon_terminal::run&lt;loon_test::Session&gt;(options) { session =&gt;
+        // The terminal answered the kitty query with flags <span class="syntax-number">27</span>, so releases are real <span class="syntax-keyword">from</span> the first key.
+        <span class="syntax-keyword">var</span> caps = loon_terminal::TerminalCapabilities { probed: true, keyboard: loon_terminal::KeyboardProtocol.Kitty, .. };
+        loon_terminal::tracker_configure(tracker, caps, options.input);
+
+        <span class="syntax-keyword">let</span> w = loon_terminal::char_id(&#x27;w&#x27;);
+        // CSI u: key <span class="syntax-number">119</span> is <span class="syntax-string">&quot;w&quot;</span>, <span class="syntax-string">&quot;;1:1&quot;</span> is a press, <span class="syntax-string">&quot;;1:2&quot;</span> a repeat, <span class="syntax-string">&quot;;1:3&quot;</span> a release.
+        <span class="syntax-keyword">assert</span>(loon_test::send(session, <span class="syntax-string">&quot;\x1b[119;1:1u&quot;</span>));
+        loon_terminal::tracker_event(tracker, loon_terminal::read_event(session, decoder, payload, <span class="syntax-number">0</span>));
+        print(<span class="syntax-string">&quot;after press:   down=&quot;</span>, loon_terminal::key_down(tracker, w), <span class="syntax-string">&quot; pressed=&quot;</span>, loon_terminal::key_pressed(tracker, w));
+        loon_terminal::tracker_end_frame(tracker);
+
+        <span class="syntax-keyword">assert</span>(loon_test::send(session, <span class="syntax-string">&quot;\x1b[119;1:2u&quot;</span>));
+        loon_terminal::tracker_event(tracker, loon_terminal::read_event(session, decoder, payload, <span class="syntax-number">0</span>));
+        print(<span class="syntax-string">&quot;after repeat:  down=&quot;</span>, loon_terminal::key_down(tracker, w), <span class="syntax-string">&quot; events=&quot;</span>, loon_terminal::key_events(tracker, w));
+        loon_terminal::tracker_end_frame(tracker);
+
+        <span class="syntax-keyword">assert</span>(loon_test::send(session, <span class="syntax-string">&quot;\x1b[119;1:3u&quot;</span>));
+        loon_terminal::tracker_event(tracker, loon_terminal::read_event(session, decoder, payload, <span class="syntax-number">0</span>));
+        print(<span class="syntax-string">&quot;after release: down=&quot;</span>, loon_terminal::key_down(tracker, w), <span class="syntax-string">&quot; released=&quot;</span>, loon_terminal::key_released(tracker, w));
+        print(<span class="syntax-string">&quot;real releases: &quot;</span>, loon_terminal::tracker_real_releases(tracker));
+        true
+    });
+}</code></pre></div>
+      <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run keys.goose</code><button type="button" class="copy" data-copy aria-label="Copy command" title="Copy command" hidden></button></figcaption><pre>after press:   down=true pressed=true
+after repeat:  down=true events=1
+after release: down=false released=true
+real releases: true</pre></figure>
+      <p>A live version: the program below moves an <code>@</code> with WASD or the arrows while a key is held, probes the terminal and configures the tracker, and shows whether releases are real. Run it with <code>goose run held.goose</code>. It was run in a pseudo-terminal while verifying these pages.</p>
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>held.goose</strong><button type="button" class="copy" data-copy aria-label="Copy held.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+<span class="syntax-keyword">import</span> std;
+
+<span class="syntax-keyword">const</span> TICK_TIMER = <span class="syntax-number">1</span>;
+
+struct Game { keys: loon_terminal::KeyTracker&amp;, x: i32 = <span class="syntax-number">4</span>, y: i32 = <span class="syntax-number">2</span>, exact: bool = false }
+
+<span class="syntax-keyword">fn</span> paint(game: <span class="syntax-keyword">const</span> Game&amp;, frame: loon::Frame&amp;) {
+    <span class="syntax-keyword">let</span> area = loon::panel(frame, frame.area, <span class="syntax-string">&quot; Held keys &quot;</span>);
+    loon::text(frame, area, game.x, game.y, <span class="syntax-string">&quot;@&quot;</span>, loon::Style { bold: true, .. });
+    <span class="syntax-keyword">let</span> how = <span class="syntax-keyword">if</span> game.exact { <span class="syntax-string">&quot;real key releases&quot;</span> } <span class="syntax-keyword">else</span> { <span class="syntax-string">&quot;releases inferred from repeats&quot;</span> };
+    loon::text(frame, area, <span class="syntax-number">0</span>, area.height - <span class="syntax-number">1</span>, str(<span class="syntax-string">&quot;WASD or arrows move, q quits. &quot;</span>, how));
+}
+
+<span class="syntax-keyword">fn</span> update(game: Game&amp;, context: loon_terminal::EventLoop&amp;, event: loon_terminal::Event,
+          _payload: <span class="syntax-keyword">const</span> u8[:]) -&gt; loon_terminal::LoopAction {
+    loon_terminal::tracker_event(game.keys, event);
+    <span class="syntax-keyword">match</span> event {
+        Tick _ =&gt; {
+            loon_terminal::tracker_tick(game.keys);
+            // Move once per tick while a key is held, however the terminal reports it.
+            <span class="syntax-keyword">if</span> loon_terminal::key_down(game.keys, loon_terminal::char_id(&#x27;a&#x27;))
+               || loon_terminal::key_down(game.keys, loon_terminal::key_id(loon_terminal::KeyCode.Left)) { game.x--; }
+            <span class="syntax-keyword">if</span> loon_terminal::key_down(game.keys, loon_terminal::char_id(&#x27;d&#x27;))
+               || loon_terminal::key_down(game.keys, loon_terminal::key_id(loon_terminal::KeyCode.Right)) { game.x++; }
+            <span class="syntax-keyword">if</span> loon_terminal::key_down(game.keys, loon_terminal::char_id(&#x27;w&#x27;))
+               || loon_terminal::key_down(game.keys, loon_terminal::key_id(loon_terminal::KeyCode.Up)) { game.y--; }
+            <span class="syntax-keyword">if</span> loon_terminal::key_down(game.keys, loon_terminal::char_id(&#x27;s&#x27;))
+               || loon_terminal::key_down(game.keys, loon_terminal::key_id(loon_terminal::KeyCode.Down)) { game.y++; }
+            game.x = clamp(game.x, <span class="syntax-number">0</span>, <span class="syntax-number">30</span>);
+            game.y = clamp(game.y, <span class="syntax-number">0</span>, <span class="syntax-number">5</span>);
+            game.exact = loon_terminal::tracker_real_releases(game.keys);
+            <span class="syntax-keyword">let</span> quit = loon_terminal::key_pressed(game.keys, loon_terminal::char_id(&#x27;q&#x27;));
+            loon_terminal::tracker_end_frame(game.keys);
+            <span class="syntax-keyword">return</span> <span class="syntax-keyword">if</span> quit { loon_terminal::LoopAction.Quit } <span class="syntax-keyword">else</span> { loon_terminal::LoopAction.Draw };
+        },
+        _ =&gt; { <span class="syntax-keyword">return</span> loon_terminal::LoopAction.Wait; },
+    }
+}
+
+<span class="syntax-keyword">fn</span> main() {
+    <span class="syntax-keyword">var</span> keys = loon_terminal::KeyTracker { .. };
+    <span class="syntax-keyword">var</span> game = Game { keys, .. };
+    <span class="syntax-keyword">var</span> context = loon_terminal::EventLoop { .. };
+    loon_terminal::set_timer(context, TICK_TIMER, <span class="syntax-number">50</span>, true);
+
+    <span class="syntax-keyword">var</span> options = loon_terminal::options();
+    options.input = loon::InputModes { all_keys: true, .. };
+    <span class="syntax-keyword">assert</span>(loon_terminal::run(options) { session =&gt;
+        // Ask the terminal what it reports so held keys are exact <span class="syntax-keyword">from</span> the first press.
+        <span class="syntax-keyword">var</span> decoder = loon_terminal::EventDecoder { .. };
+        <span class="syntax-keyword">let</span> caps = loon_terminal::probe_capabilities(session, decoder);
+        loon_terminal::tracker_configure(keys, caps, options.input);
+        <span class="syntax-keyword">var</span> display = loon::Frame { .. };
+        loon_terminal::run_loop(session, game, context, decoder, display, update, paint)
+    });
+}</code></pre></div>
+
+    </section>
+    <section id="editor">
+      <h2>Text editing</h2>
+      <p><code>Editor</code> holds a value and a caret. <code>editor_handle(editor, event, payload, options)</code> applies caret keys, Backspace, Delete, Home and End (with Ctrl for the whole text), typed characters, Enter (multiline only) and pastes, and returns <code>true</code> when it used the event. Deletion and movement work on whole graphemes. <code>EditorOptions</code> sets <code>multiline</code>, <code>max_bytes</code> (default 1 MiB), <code>placeholder</code>, <code>masked</code>, <code>focused</code> and styles. <code>editor_draw</code> draws the text, the placeholder and the caret. <code>editor_insert</code> and <code>editor_set</code> change the text from code.</p>
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>editor.goose</strong><button type="button" class="copy" data-copy aria-label="Copy editor.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+<span class="syntax-keyword">import</span> os;
+
+<span class="syntax-keyword">fn</span> main() {
+    <span class="syntax-keyword">var</span> editor = loon::Editor { .. };
+    <span class="syntax-keyword">var</span> decoder = loon_terminal::EventDecoder { .. };
+    <span class="syntax-keyword">var</span> payload: u8[&gt;..] = [];
+    <span class="syntax-keyword">let</span> options = loon::TerminalOptions {
+        size: loon::TerminalSize { <span class="syntax-number">24</span>, <span class="syntax-number">3</span> },
+        input: loon::InputModes { paste: true, .. },
+        .. };
+    <span class="syntax-keyword">let</span> editing = loon::EditorOptions { multiline: true, placeholder: <span class="syntax-string">&quot;type here&quot;</span>, .. };
+
+    <span class="syntax-keyword">assert</span>(loon_terminal::run&lt;loon_test::Session&gt;(options) { session =&gt;
+        // Type <span class="syntax-string">&quot;héllo&quot;</span>, move Left twice, insert X, paste <span class="syntax-string">&quot;\nnew line&quot;</span>, then press Backspace (<span class="syntax-number">0x7f</span>).
+        <span class="syntax-keyword">assert</span>(loon_test::send(session, <span class="syntax-string">&quot;héllo\x1b[D\x1b[DX\x1b[200~\nnew line\x1b[201~\x7f&quot;</span>));
+        loop {
+            <span class="syntax-keyword">let</span> event = loon_terminal::read_event(session, decoder, payload, <span class="syntax-number">0</span>);
+            <span class="syntax-keyword">if</span> event == loon_terminal::Event.Idle { break; }
+            // Paste text arrives in payload; editor_handle inserts it.
+            loon::editor_handle(editor, event, payload[..], editing);
+        }
+
+        <span class="syntax-keyword">var</span> frame = loon::Frame { .. };
+        <span class="syntax-keyword">assert</span>(loon::begin(frame, <span class="syntax-number">24</span>, <span class="syntax-number">3</span>));
+        loon::editor_draw(frame, frame.area, editor, editing);
+        <span class="syntax-keyword">var</span> text: u8[&gt;..] = [];
+        loon::snapshot(frame, text);
+        write_stdout(text);
+        print(<span class="syntax-string">&quot;value: &quot;</span>, editor.value[..]);
+        true
+    });
+}</code></pre></div>
+      <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run editor.goose</code><button type="button" class="copy" data-copy aria-label="Copy command" title="Copy command" hidden></button></figcaption><pre>hélX                    
+new linlo               
+                        
+value: hélX
+new linlo</pre></figure>
+
+    </section>
+    <section id="keybindings">
+      <h2>Key bindings and shortcuts</h2>
+      <p><code>Binding</code> pairs keys with a label and description. <code>key_matches(binding, key)</code> tests an event, ignoring releases and disabled bindings, and <code>key_help</code> draws a one-line or expanded help bar from a list of bindings. <code>fuzzy_filter</code> and <code>fuzzy_score</code> power command palettes and search boxes. Keep the model and the handler separate so both a live session and a headless test can drive them.</p>
+
+    </section>
+
+    <div class="next-page"><a class="button primary" href="../../guides/sessions/">Next: sessions and viewports</a><a href="../../api/">Browse the API reference</a></div>
+  </article>
+</div>
+
+  </main>
+</body>
+</html>

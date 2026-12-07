@@ -1,4 +1,4 @@
-import loon from "nicodes/loon@v0.0.1";
+import loon from "nicodes/loon@main";
 
 fn main() {
     var decoder = loon_terminal::EventDecoder { .. };

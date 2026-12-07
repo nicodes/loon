@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Styles, patches, palettes and how colors degrade on limited terminals">
+  <meta name="theme-color" content="#101419">
+  <meta property="og:title" content="Styling and color profiles · Loon">
+  <meta property="og:description" content="Styles, patches, palettes and how colors degrade on limited terminals">
+  <meta property="og:image" content="https://nicodes.github.io/loon/assets/dashboard.webp">
+  <title>Styling and color profiles · Loon</title>
+  <link rel="canonical" href="https://nicodes.github.io/loon/guides/styling/">
+  <link rel="icon" type="image/png" href="../../assets/favicon.png">
+  <link rel="stylesheet" href="../../assets/site.css">
+  <script defer src="../../assets/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="../../" aria-label="Loon home"><span class="brand-icon" aria-hidden="true">›_</span>Loon</a>
+      <nav class="navigation" aria-label="Main navigation"><a href="../../start/">Quickstart</a><a href="../../guides/" aria-current="page">Guides</a><a href="../../api/">API</a><a href="../../docs/">Docs</a><a href="../../contribute/">Contribute</a><a href="https://github.com/nicodes/loon">GitHub</a></nav>
+    </div>
+  </header>
+  <main id="main">
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      <details open><summary>Guides</summary><div class="on-page-subsections" role="group" aria-label="Guides"><a href="../../guides/">Overview</a><a href="../../guides/layout/">Layout and widgets</a><a href="../../guides/styling/" aria-current="page">Styling and color profiles</a><a href="../../guides/pixels/">Pixels and images</a><a href="../../guides/input/">Input, keys and mouse</a><a href="../../guides/sessions/">Sessions and viewports</a><a href="../../guides/interrupts/">Interrupts</a><a href="../../guides/processes/">Child processes</a><a href="../../guides/capabilities/">Capabilities</a><a href="../../guides/testing/">Headless testing</a></div></details>
+<details open>
+        <summary>On this page</summary>
+        <div class="on-page-subsections" role="group" aria-label="Page topics">
+          <a href="#style">Styles and colors</a>
+          <a href="#patches">Patches, spans and lines</a>
+          <a href="#profiles">Color profiles</a>
+          <a href="#links">Links and output</a>
+          <a href="#unicode">Width and Unicode</a>
+        </div>
+      </details>
+    </nav>
+  </aside>
+  <article class="article rich">
+    <h1 class="visually-hidden">Styling and color profiles</h1>
+    <section id="style">
+      <h2>Styles and colors</h2>
+      <p>A <code>Style</code> is a plain value: <code>fg</code>, <code>bg</code> and <code>underline_color</code> are a <code>Color</code> (<code>Default</code>, <code>Indexed { index }</code> for a 0 to 255 palette entry, or <code>Rgb</code>), and the flags are <code>bold</code>, <code>dim</code>, <code>italic</code>, <code>underline</code>, <code>reverse</code>, <code>slow_blink</code>, <code>rapid_blink</code>, <code>hidden</code> and <code>crossed_out</code>. Every cell in a frame stores one style.</p>
+      <p>Build colors with <code>rgb(0xRRGGBB)</code>, <code>parse_color</code> (accepts <code>#rrggbb</code>, a name such as <code>red</code>, <code>darkgray</code> or <code>lightblue</code>, <code>default</code>, or a number 0 to 255; the second return value says whether it parsed), or <code>palette_color</code>. <code>palette_color(Palette.Tailwind, "teal", 500)</code> returns the shade you ask for from the Tailwind or Material palette families. Valid shades are 50, 100 to 900 and 950, plus the Material accents 100, 200, 400 and 700 with <code>accent: true</code>. The second return value is <code>false</code> for unknown names.</p>
+
+    </section>
+    <section id="patches">
+      <h2>Patches, spans and lines</h2>
+      <p>A <code>StylePatch</code> changes only the fields it names. Colors use <code>ColorChange.Set { color }</code> and attributes use <code>Toggle.On</code> or <code>Toggle.Off</code>; the default is to keep the current value. <code>patch_style(style, patch)</code> applies one. <code>style_area</code> applies a patch to every cell of an area without touching its text, which is how selections, hover and focus rings are drawn.</p>
+      <p>Rich text is a <code>Line</code> of <code>Span</code> values. Each span has text and a patch, and each line has its own patch and optional alignment. <code>paragraph</code> draws lines with alignment and wrapping, and fills the area with its base <code>Style</code>. The same patch type styles list items, table cells and rows, bars, calendar events and tabs.</p>
+
+    </section>
+    <section id="profiles">
+      <h2>Color profiles</h2>
+      <p>Styles are written in truecolor and degrade when they are encoded. A <code>ColorProfile</code> says what the terminal can show: <code>Monochrome</code> (attributes only), <code>Ansi16</code>, <code>Ansi256</code> or <code>TrueColor</code>. <code>ansi_snapshot</code> and the live session encoder both accept one. Colors that are already palette indexes stay as indexes.</p>
+      <p>This program writes one frame with <code>Indexed</code> and <code>Rgb</code> colors, then prints it as plain text and as escape sequences for each profile. <code>\e</code> marks the escape character in the output.</p>
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>styling.goose</strong><button type="button" class="copy" data-copy aria-label="Copy styling.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@main&quot;</span>;
+<span class="syntax-keyword">import</span> os;
+
+<span class="syntax-keyword">fn</span> main() {
+    <span class="syntax-keyword">var</span> frame = loon::Frame { .. };
+    <span class="syntax-keyword">assert</span>(loon::begin(frame, <span class="syntax-number">30</span>, <span class="syntax-number">4</span>));
+
+    // Styles are plain values. Colors are Default, a <span class="syntax-number">0</span>-<span class="syntax-number">255</span> palette index or truecolor.
+    <span class="syntax-keyword">let</span> accent = loon::Style { fg: loon::rgb(<span class="syntax-number">0x4dd0e1</span>), bold: true, .. };
+    loon::text(frame, frame.area, <span class="syntax-number">0</span>, <span class="syntax-number">0</span>, <span class="syntax-string">&quot;Accent&quot;</span>, accent);
+
+    // A StylePatch changes only the fields it names; Line and Span carry patches.
+    <span class="syntax-keyword">let</span> warning = loon::StylePatch { fg: loon::ColorChange.Set { loon::rgb(<span class="syntax-number">0xffb300</span>) }, bold: loon::Toggle.On, .. };
+    <span class="syntax-keyword">let</span> spans = [loon::Span { <span class="syntax-string">&quot;Disk &quot;</span>, .. }, loon::Span { <span class="syntax-string">&quot;92%&quot;</span>, warning }];
+    <span class="syntax-keyword">let</span> lines = [loon::Line { spans, .. }];
+    loon::paragraph(frame, loon::Rect { <span class="syntax-number">0</span>, <span class="syntax-number">1</span>, <span class="syntax-number">30</span>, <span class="syntax-number">1</span> }, lines);
+
+    // Names and hex strings parse, and palettes give shades by name.
+    <span class="syntax-keyword">let</span> color, ok = loon::parse_color(<span class="syntax-string">&quot;#ff8800&quot;</span>);
+    <span class="syntax-keyword">let</span> teal, found = loon::palette_color(loon::Palette.Tailwind, <span class="syntax-string">&quot;teal&quot;</span>, <span class="syntax-number">500</span>);
+    <span class="syntax-keyword">assert</span>(ok &amp;&amp; found);
+    loon::text(frame, frame.area, <span class="syntax-number">0</span>, <span class="syntax-number">2</span>, <span class="syntax-string">&quot;parsed&quot;</span>, loon::Style { fg: color, .. });
+    loon::text(frame, frame.area, <span class="syntax-number">8</span>, <span class="syntax-number">2</span>, <span class="syntax-string">&quot;teal-500&quot;</span>, loon::Style { fg: teal, .. });
+
+    // The same frame as plain text and as escape sequences for each color profile.
+    <span class="syntax-keyword">var</span> plain: u8[&gt;..] = [];
+    loon::snapshot(frame, plain);
+    write_stdout(plain);
+    for profile in [loon::ColorProfile.Monochrome, loon::ColorProfile.Ansi16,
+                    loon::ColorProfile.Ansi256, loon::ColorProfile.TrueColor] {
+        <span class="syntax-keyword">var</span> ansi: u8[&gt;..] = [];
+        loon::ansi_snapshot(frame, ansi, profile);
+        <span class="syntax-keyword">var</span> shown: u8[&gt;..] = [];
+        for byte in ansi { <span class="syntax-keyword">if</span> byte == <span class="syntax-number">27</span> { shown.append(<span class="syntax-string">&quot;\\e&quot;</span>); } <span class="syntax-keyword">else</span> { shown.push(byte); } }
+        print(<span class="syntax-string">&quot;\n&quot;</span>, profile, <span class="syntax-string">&quot;:&quot;</span>);
+        write_stdout(shown);
+    }
+}</code></pre></div>
+      <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run styling.goose</code><button type="button" class="copy" data-copy aria-label="Copy command" title="Copy command" hidden></button></figcaption><pre>Accent                        
+Disk 92%                      
+parsed  teal-500              
+                              
+
+ColorProfile.Monochrome:
+\e[0m\e[0;1mAccent\e[0m                        \e[0m
+Disk \e[0;1m92%\e[0m                      \e[0m
+\e[0mparsed\e[0m  \e[0mteal-500\e[0m              \e[0m
+                              \e[0m
+
+ColorProfile.Ansi16:
+\e[0m\e[0;1;96mAccent\e[0m                        \e[0m
+Disk \e[0;1;93m92%\e[0m                      \e[0m
+\e[0;93mparsed\e[0m  \e[0;36mteal-500\e[0m              \e[0m
+                              \e[0m
+
+ColorProfile.Ansi256:
+\e[0m\e[0;1;38;5;80mAccent\e[0m                        \e[0m
+Disk \e[0;1;38;5;214m92%\e[0m                      \e[0m
+\e[0;38;5;208mparsed\e[0m  \e[0;38;5;37mteal-500\e[0m              \e[0m
+                              \e[0m
+
+ColorProfile.TrueColor:
+\e[0m\e[0;1;38;2;77;208;225mAccent\e[0m                        \e[0m
+Disk \e[0;1;38;2;255;179;0m92%\e[0m                      \e[0m
+\e[0;38;2;255;136;0mparsed\e[0m  \e[0;38;2;20;184;166mteal-500\e[0m              \e[0m
+                              \e[0m</pre></figure>
+      <div class="table-wrap"><table><thead><tr><th scope="col">Environment</th><th scope="col">Detected profile</th></tr></thead><tbody><tr><td><code>NO_COLOR</code> set, or <code>TERM=dumb</code></td><td><code>Monochrome</code></td></tr><tr><td><code>COLORTERM</code> is <code>truecolor</code> or <code>24bit</code>, or <code>TERM</code> contains <code>-direct</code></td><td><code>TrueColor</code></td></tr><tr><td><code>TERM</code> contains <code>256color</code></td><td><code>Ansi256</code></td></tr><tr><td>Any other <code>TERM</code></td><td><code>Ansi16</code></td></tr><tr><td>None of these variables set</td><td>The fallback: <code>Ansi16</code> on Linux and macOS, <code>TrueColor</code> on Windows (the native backend's default)</td></tr></tbody></table></div>
+      <p><code>detect_color_profile(fallback)</code> reads the environment and <code>color_profile_for(term, colorterm, no_color)</code> is the same logic as a pure function you can test. <code>loon_terminal::options()</code> already detects the profile, so assign <code>options.profile</code> only to override it.</p>
+
+    </section>
+    <section id="links">
+      <h2>Links and standalone output</h2>
+      <p><code>ansi_text</code> and <code>ansi_hyperlink</code> append styled text and OSC 8 hyperlinks to any byte buffer, which is useful for CLI output that never opens a session. <code>ansi_hyperlink</code> returns <code>false</code> when the URL is empty or contains control characters or invalid UTF-8.</p>
+
+    </section>
+    <section id="unicode">
+      <h2>Width and Unicode</h2>
+      <p>Text is drawn by grapheme cluster using Unicode 17.0.0 segmentation data. East Asian ambiguous characters count as one cell. Controls and malformed UTF-8 become replacement characters. Emoji widths can differ between terminal emulators, so test the glyphs your application shows on the terminals your users run. <code>text_width</code> measures a string with the rules drawing uses.</p>
+
+    </section>
+
+    <div class="next-page"><a class="button primary" href="../../guides/pixels/">Next: pixels and images</a><a href="../../api/">Browse the API reference</a></div>
+  </article>
+</div>
+
+  </main>
+</body>
+</html>
