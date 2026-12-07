@@ -137,14 +137,14 @@ fn main() {
 
     // Programs run with this console. A failing child that changes the console modes is put right, and the
     // trap installed for the wait is released again.
-    assert(loon_terminal::run_attached("cmd.exe", ["/c", "exit 3"]) == 3);
+    assert(loon_terminal::run_attached("powershell.exe", ["-NoProfile", "-Command", "exit", "3"]) == 3);
     assert(loon_terminal::run_attached("loon-missing-program.exe") == 127);
-    assert(loon_terminal::run_attached("cmd.exe", ["/c", "exit 4"], true) == 4);
+    assert(loon_terminal::run_attached("powershell.exe", ["-NoProfile", "-Command", "exit", "4"], true) == 4);
     assert(loon_windows::GetConsoleMode(stdin, input) != 0 && input == original_in);
     assert(loon_windows::GetConsoleMode(stdout, output) != 0 && output == original_out);
     assert(!loon_terminal::interrupted());
     assert(loon_terminal::run(interactive) { active =>
-        assert(loon_terminal::run_process(active, "cmd.exe", ["/c", "exit 5"]) == 5);
+        assert(loon_terminal::run_process(active, "powershell.exe", ["-NoProfile", "-Command", "exit", "5"]) == 5);
         assert(active.active);
         assert(loon_terminal::draw(active, display, frame) { view => loon::text(view, view.area, 0, 0, "BACK"); });
         // The console control handler records a request and keeps it for the application to read.
