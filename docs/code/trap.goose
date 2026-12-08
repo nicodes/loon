@@ -1,5 +1,5 @@
 import platform.loon;
-import loon from "nicodes/loon@v0.2.0";
+import loon from "nicodes/loon@v0.3.0";
 import loon.terminal;
 
 fn main() {

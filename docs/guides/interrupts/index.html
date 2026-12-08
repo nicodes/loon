@@ -52,7 +52,7 @@
       <h2>Reporting and deciding</h2>
       <p>This headless program uses <code>Report</code> mode. It raises a termination from application code on the third timer tick, receives it as an event, quits, and then reads the interruption after the session closed.</p>
       <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>interrupts.goose</strong><button type="button" class="copy" data-copy aria-label="Copy interrupts.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> platform.loon;
-<span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@v0.2.0&quot;</span>;
+<span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@v0.3.0&quot;</span>;
 <span class="syntax-keyword">import</span> loon.terminal;
 
 struct Seen { ticks: i32 = <span class="syntax-number">0</span>, reported: loon_terminal::Interruption = loon_terminal::Interruption.None }
@@ -110,7 +110,7 @@ after clear: interrupted=false</pre></figure>
       <p>If your application owns things that must be set up before the session opens and closed after it (an audio mixer, a log file, worker threads), trap around them. Call <code>interrupt_trap()</code> on the main thread before you start any thread and <code>interrupt_release()</code> after everything is closed. Traps nest, and sessions trap again on their own and release only their share on <code>close</code>. Only the first trap does anything. A <code>false</code> return means the system refused.</p>
       <p>On POSIX the trap blocks SIGINT, SIGTERM and SIGHUP for the calling thread, and threads inherit the block from the thread that starts them. Trap before starting threads so no thread keeps the default signal action. The interruption API belongs to the thread that first used Loon.</p>
       <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>trap.goose</strong><button type="button" class="copy" data-copy aria-label="Copy trap.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> platform.loon;
-<span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@v0.2.0&quot;</span>;
+<span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@v0.3.0&quot;</span>;
 <span class="syntax-keyword">import</span> loon.terminal;
 
 <span class="syntax-keyword">fn</span> main() {
@@ -137,6 +137,11 @@ recorded: Interruption.Hangup
 still readable after release: Interruption.Hangup
 cleared: interrupted=false</pre></figure>
 
+    </section>
+    <section id="external">
+      <h2>When another library owns the signals</h2>
+      <p>An async runtime such as <a href="https://github.com/nicodes/aukio">Aukio</a> blocks a signal while a task waits for it and reads it from its own wait, so two libraries trapping the same signals would take each other's. Call <code>external_signals(original_mask)</code> before the first <code>interrupt_trap</code> or session. The argument is the signal mask the process had before the other library changed it, 128 bytes of the C library's <code>sigset_t</code> (<code>aukio::original_signal_mask().bytes[..]</code>). From then on Loon never changes the mask and consumes no signal, <code>interrupt_trap</code> only counts, and the application reports an interruption it received with <code>interrupt_request</code>. <code>run_process</code> and <code>run_attached</code> start children with the original mask, so a child never inherits a signal the runtime blocked while it waited. <code>own_signals()</code> takes the signals back. On Windows both calls do nothing.</p>
+      <p>The input side is the same split: wait for the terminal in the other library, then read events with a zero timeout, and call <code>refresh_size</code> after the other library reports a resize.</p>
     </section>
     <section id="windows">
       <h2>Windows</h2>

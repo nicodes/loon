@@ -1,4 +1,4 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: ec44aac2bf715486fd1e5311666cbc2152d5c71f40f1bea1624b14555833c21c -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 191a168288ccb35ce83093de04d7c1427424d43e801574a60770d67ff428779d -->
 
 # Loon
 
@@ -8,10 +8,10 @@ The documentation site has a quickstart, guides for each area of the library wit
 
 ## Run the examples
 
-Install [Goose v2026.4](https://github.com/aardappel/goose/releases/tag/v2026.4), then run an example from the [Loon v0.2.0](https://github.com/nicodes/loon/releases/tag/v0.2.0) checkout.
+Install [Goose v2026.4](https://github.com/aardappel/goose/releases/tag/v2026.4), then run an example from the [Loon v0.3.0](https://github.com/nicodes/loon/releases/tag/v0.3.0) checkout.
 
 ```sh
-git clone --branch v0.2.0 https://github.com/nicodes/loon.git
+git clone --branch v0.3.0 https://github.com/nicodes/loon.git
 cd loon
 mise trust
 mise install --locked
@@ -42,7 +42,7 @@ Drawing and headless rendering need only `import loon`. Opening a live terminal 
 Declare the tagged package in your Goose entry file. Use a relative directory such as `../loon` to develop against a local checkout.
 
 ```goose
-import loon from "nicodes/loon@v0.2.0";
+import loon from "nicodes/loon@v0.3.0";
 import os;
 
 fn main() {
@@ -88,7 +88,7 @@ goose run tools/gen_platform.goose -- . loon loon.terminal
 
 ```goose
 import platform.loon;
-import loon from "nicodes/loon@v0.2.0";
+import loon from "nicodes/loon@v0.3.0";
 import loon.terminal;
 ```
 
@@ -119,6 +119,8 @@ Use `loon_terminal::insert_before(session, display, height)` with a drawing bloc
 ### Interruptions, child programs and terminal capabilities
 
 A session turns interruptions into one thing on every system. Ctrl+C is an ordinary key in raw mode, and while interruptions are on the session consumes it and reports `Interruption.Interrupt` instead. On POSIX, SIGINT, SIGTERM and SIGHUP (kill, closing the window, a service manager) are reported too: a session blocks them from `open` until `close`, holds them pending and polls for them, so Loon installs no signal handler. `TerminalOptions.interrupts` chooses the behavior. `InterruptMode.Quit` (the default) makes `run_loop` and `run_effects` stop cleanly. `Report` delivers `Event.Interrupt { kind }` once and the application decides. `Off` keeps every default action and leaves Ctrl+C a key, which leaves the terminal raw if the process is killed. `loon_terminal::interrupted()` and `interruption()` read the first interruption, and `interrupt_request` records one from application code. To set up your own resources around the session (an audio mixer, worker threads), call `loon_terminal::interrupt_trap()` on the main thread before starting any thread and `interrupt_release()` after everything is closed; threads inherit the signal block from the thread that starts them, and the interruption API belongs to the thread that first used Loon. Traps nest. A second interruption before the first is cleared takes the default action (a second signal ends the process; a second Ctrl+C reaches the application as a key). Windows has no signal to block and Goose cannot register the callback its console control events need, so Ctrl+Break, console close, logoff and shutdown are not delivered there: they end the process at once, and the console modes the session changed are not restored by Loon (Ctrl+C, the common case, is handled).
+
+Another library can own the process's signals, such as the Aukio async runtime, which blocks a signal while a task waits for it. Call `loon_terminal::external_signals(original_mask)` before the first `interrupt_trap` or session, passing the 128 bytes of the signal mask the process had before that library changed it (`aukio::original_signal_mask().bytes[..]`). Loon then never changes the mask and consumes no signal; the application reports an interruption with `interrupt_request`, and `run_process` and `run_attached` start children with the original mask. `own_signals()` reverts. It changes nothing on Windows.
 
 `loon_terminal::run_process(session, program, args)` runs a child program in the same terminal, like an editor shelling out. It gives the terminal back first, runs the program with an interruption forwarded to it, cleans up if a failing child left raw mode, mouse reporting or the alternate screen on, resumes the session and repaints the next frame in full. It returns the exit status, 128 plus the signal on POSIX, or 127 if the program did not start. `suspend` and `resume` do the two halves by hand, and `run_attached` runs a program from a terminal without a session. The arguments never pass through a shell. The Goose standard library has no way to start a program, and a terminal child needs the session's mode handling, so Loon owns it.
 
