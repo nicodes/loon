@@ -70,7 +70,7 @@ esac
 goose --version
 for suite in tests/*.goose; do
   case "$platform:$suite" in
-    windows:tests/terminal_posix.goose|linux:tests/terminal_windows.goose|macos:tests/terminal_windows.goose)
+    windows:tests/terminal_posix.goose|windows:tests/signals_posix.goose|linux:tests/terminal_windows.goose|macos:tests/terminal_windows.goose)
       continue ;;
   esac
   goose run --debug "$suite"

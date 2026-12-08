@@ -108,6 +108,10 @@ struct InterruptSignals {
     darwin:   bool      = false,
     known:    bool      = false,
     blocking: bool      = false,
+    // Another library owns the process's signals (`external_signals`): Loon never changes the mask or consumes a
+    // signal, and children start with `inherited`, the mask the owner reports as the process's original.
+    external:  bool      = false,
+    inherited: SignalSet = SignalSet { .. },
 }
 
 var interrupt_signals = InterruptSignals { .. };
@@ -131,6 +135,32 @@ fn detail_mask(how: i32, set: const SignalSet&) -> bool {
     return sigprocmask(detail_how(how), set, previous) == 0;
 }
 
+// Tell Loon that another library, such as an async runtime, owns the process's signals. From now on Loon leaves the
+// signal mask alone and consumes no signal; the application reports an interruption it received with
+// `interrupt_request`. `original_mask` is the signal mask the process had before that library changed it (128 bytes of
+// the C library's `sigset_t`, as `aukio::original_signal_mask()` returns it); children start with it. Call it before
+// the first `interrupt_trap` or session.
+fn external_signals(original_mask: const u8[:]) {
+    var set = SignalSet { .. };
+    var at = 0;
+    while at < original_mask.len && at < 128 {
+        set.words[at / 8] = set.words[at / 8] | ((original_mask[at] as u64) << ((at % 8) * 8) as u64);
+        at += 1;
+    }
+    interrupt_signals.inherited = set;
+    interrupt_signals.external = true;
+}
+
+// Own the signals again, as in a program that has no other library for them (the default).
+fn own_signals() {
+    interrupt_signals.external = false;
+}
+
+// The signal mask a child process starts with.
+fn detail_child_mask() -> SignalSet {
+    return if interrupt_signals.external { interrupt_signals.inherited } else { interrupt_signals.original };
+}
+
 // Let a second interruption take the default action once the first has been recorded.
 fn detail_settle() {
     if !interrupt_signals.blocking { return; }
@@ -142,6 +172,10 @@ fn detail_settle() {
 fn interrupt_trap() -> i32 {
     if loon_terminal::interrupt_state.depth == 0 {
         loon_terminal::detail_state_start();
+        if interrupt_signals.external {
+            loon_terminal::interrupt_state.depth++;
+            return 1;
+        }
         var blocked = SignalSet { .. };
         sigemptyset(blocked);
         sigaddset(blocked, SIGNAL_HANGUP);
@@ -165,7 +199,7 @@ fn interrupt_release() {
 
 // Find a pending interruption and record it.
 fn detail_poll() {
-    if loon_terminal::interrupt_state.pending != 0 || !interrupt_signals.blocking { return; }
+    if interrupt_signals.external || loon_terminal::interrupt_state.pending != 0 || !interrupt_signals.blocking { return; }
     var pending = SignalSet { .. };
     if sigpending(pending) != 0 { return; }
     let numbers: i32[3] = [SIGNAL_INTERRUPT, SIGNAL_TERMINATE, SIGNAL_HANGUP];
@@ -195,7 +229,7 @@ fn interrupt_take() -> i32 {
 fn interrupt_clear() {
     loon_terminal::detail_state_clear();
     // Trap again, if still trapped, so the next interruption is held for the application too.
-    if loon_terminal::interrupt_state.depth > 0 && !interrupt_signals.blocking {
+    if !interrupt_signals.external && loon_terminal::interrupt_state.depth > 0 && !interrupt_signals.blocking {
         var previous = SignalSet { .. };
         if sigprocmask(detail_how(0), interrupt_signals.blocked, previous) == 0 { interrupt_signals.blocking = true; }
     }
@@ -299,9 +333,11 @@ fn process(executable: const u8[:], packed: const u8[:], recovery: const u8[:]) 
     flush_stdout();
     let child = fork();
     if child == 0 {
-        // The child starts with the signal mask this process had before it trapped.
+        // The child starts with the signal mask this process had before it trapped (or, when another library owns
+        // the signals, the mask that library reports).
         var inherited = SignalSet { .. };
-        sigprocmask(detail_how(2), interrupt_signals.original, inherited);
+        let child_mask = detail_child_mask();
+        sigprocmask(detail_how(2), child_mask, inherited);
         execvp(executable[0], argv[0]);
         _exit(127);
         return 127;

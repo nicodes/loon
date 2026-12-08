@@ -65,3 +65,16 @@ fn interrupt_clear() { native_clear(); }
 fn interrupt_request(kind: Interruption) {
     native_request(match kind { Interrupt => 1, Terminate => 2, Hangup => 3, Break => 4, None => 0 });
 }
+
+// Tell Loon that another library, such as the Aukio async runtime, owns the process's signals and the wait for
+// input. Loon then never changes the signal mask and consumes no signal (POSIX), so the two cannot take each
+// other's signals; the application reports an interruption it received with `interrupt_request`, reads input with a
+// zero timeout after the other library reported the terminal readable, and calls `refresh_size` after it reported a
+// resize. `original_mask` is the signal mask the process had before the other library blocked anything (128 bytes
+// of the C library's `sigset_t`, such as `aukio::original_signal_mask().bytes`): `run_process` and `run_attached`
+// start children with it, so a child never inherits a signal the other library blocked while it waited. Call it once,
+// before the first `interrupt_trap` or session. It changes nothing on Windows.
+fn external_signals(original_mask: const u8[:]) { loon_backend::external_signals(original_mask); }
+
+// Take the signals back, as in a program with no other library for them (the default).
+fn own_signals() { loon_backend::own_signals(); }

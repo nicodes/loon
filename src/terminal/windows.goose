@@ -132,6 +132,10 @@ fn detail_pending(_session: const Session&) -> i32 { return interrupt_pending();
 fn detail_take(_session: const Session&) -> i32 { return interrupt_take(); }
 fn detail_request(_session: const Session&, kind: i32) { interrupt_request(kind); }
 
+// Windows has no signal mask for another library to own; these exist so programs need no per-system code.
+fn external_signals(original_mask: const u8[:]) {}
+fn own_signals() {}
+
 fn interrupt_depth() -> i32 { return loon_terminal::interrupt_state.depth; }
 
 fn open_handles(session: Session&, stdin: u64, stdout: u64,
