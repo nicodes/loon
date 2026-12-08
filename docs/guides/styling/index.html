@@ -57,8 +57,7 @@
       <h2>Color profiles</h2>
       <p>Styles are written in truecolor and degrade when they are encoded. A <code>ColorProfile</code> says what the terminal can show: <code>Monochrome</code> (attributes only), <code>Ansi16</code>, <code>Ansi256</code> or <code>TrueColor</code>. <code>ansi_snapshot</code> and the live session encoder both accept one. Colors that are already palette indexes stay as indexes.</p>
       <p>This program writes one frame with <code>Indexed</code> and <code>Rgb</code> colors, then prints it as plain text and as escape sequences for each profile. <code>\e</code> marks the escape character in the output.</p>
-      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>styling.goose</strong><button type="button" class="copy" data-copy aria-label="Copy styling.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> platform;
-<span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@v0.1.0&quot;</span>;
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>styling.goose</strong><button type="button" class="copy" data-copy aria-label="Copy styling.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@v0.2.0&quot;</span>;
 <span class="syntax-keyword">import</span> os;
 
 <span class="syntax-keyword">fn</span> main() {

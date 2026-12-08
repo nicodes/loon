@@ -6,12 +6,12 @@ lockfile = true
 lockfile_platforms = ["linux-x64", "macos-arm64", "macos-x64", "windows-x64"]
 
 [tasks.setup]
-description = "Generate the git-ignored platform.goose next to each program's main file"
+description = "Generate the git-ignored platform/loon.goose next to each program's main file"
 shell = "bash -c"
 run = '''
 set -euo pipefail
 for dir in tests examples/picker tools/examples; do
-  goose run tools/platform.goose -- "$dir/platform.goose" loon.terminal
+  goose run tools/gen_platform.goose -- "$dir" loon loon.terminal
 done
 '''
 
@@ -19,9 +19,44 @@ done
 description = "Check Goose formatting"
 run = "goose format --check ."
 
+[tasks."test:docs"]
+description = "Type-check the documentation snippets against this checkout"
+shell = "bash -c"
+run = '''
+set -euo pipefail
+
+# Snippets import the released tag. Rewrite that import to this checkout so they are checked against the
+# source under review, in a scratch directory inside the checkout so the import stays relative.
+staging=.docs-check
+rm -rf -- "$staging"
+trap 'rm -rf -- "$staging"' EXIT
+mkdir "$staging"
+
+pins=$(grep -h 'import loon from "nicodes/loon@' docs/code/*.goose | sort -u)
+if [[ $(printf '%s\n' "$pins" | wc -l) -ne 1 ]]; then
+  printf 'Snippets must all import one Loon release:\n%s\n' "$pins" >&2
+  exit 1
+fi
+cmp docs/code/gen_platform.goose tools/gen_platform.goose
+goose check tools/gen_platform.goose
+goose run tools/gen_platform.goose -- "$staging" loon loon.terminal
+
+for snippet in docs/code/*.goose; do
+  name=$(basename "$snippet")
+  [[ $name == gen_platform.goose ]] && continue
+  sed 's#import loon from "nicodes/loon@[^"]*";#import loon from "..";#' "$snippet" > "$staging/$name"
+  if ! grep -q 'import loon from "\.\.";' "$staging/$name"; then
+    printf '%s does not import loon from a release tag\n' "$snippet" >&2
+    exit 1
+  fi
+  goose check "$staging/$name"
+done
+'''
+
 [tasks.test]
 description = "Run the tests and examples for this platform"
 shell = "bash -c"
+depends = ["test:docs"]
 run = '''
 set -euo pipefail
 
@@ -35,7 +70,6 @@ esac
 goose --version
 for suite in tests/*.goose; do
   case "$platform:$suite" in
-    *:tests/platform.goose) continue ;;
     windows:tests/terminal_posix.goose|linux:tests/terminal_windows.goose|macos:tests/terminal_windows.goose)
       continue ;;
   esac

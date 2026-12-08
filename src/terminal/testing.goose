@@ -1,6 +1,7 @@
 namespace loon_test;
 
 import .interrupt;
+import .interrupt_state;
 import .session;
 import src.core.frame;
 import src.core.memory;
@@ -21,7 +22,6 @@ root struct Session {
     resized:        bool                  = false,
     pending:        u8[>..]               = [],
     writes:         u8[>..]               = [],
-    trapped:        bool                  = false,
     process_calls:  i32                   = 0,
     process_status: i32                   = 0,
 }
@@ -36,22 +36,21 @@ fn open(session: Session&, options: loon::TerminalOptions) -> bool {
     session.resized = false;
     session.pending.clear();
     session.writes.clear();
-    session.trapped = loon_terminal::detail_enter(options.interrupts);
     session.active = true;
     return true;
 }
 
-fn detail_trap(_session: const Session&) -> bool { return loon_terminal::interrupt_trap(); }
-fn detail_untrap(_session: const Session&) { loon_terminal::interrupt_release(); }
-fn detail_pending(_session: const Session&) -> i32 { return loon_terminal::native_pending(); }
-fn detail_take(_session: const Session&) -> i32 { return loon_terminal::native_take(); }
-fn detail_request(_session: const Session&, kind: i32) { loon_terminal::native_request(kind); }
+// A headless session blocks no signals. It shares the interruption record with the live backends, which
+// is where `loon_terminal::interrupt_request` (and a trapped live signal) leave an interruption.
+fn detail_trap(_session: const Session&) -> bool { return true; }
+fn detail_untrap(_session: const Session&) {}
+fn detail_pending(_session: const Session&) -> i32 { return loon_terminal::interrupt_state.pending; }
+fn detail_take(_session: const Session&) -> i32 { return loon_terminal::detail_state_take(); }
+fn detail_request(_session: const Session&, kind: i32) { loon_terminal::detail_state_record(kind); }
 
 fn close(session: Session&) -> bool {
     session.active = false;
     session.pending.clear();
-    loon_terminal::detail_leave(session.trapped);
-    session.trapped = false;
     return true;
 }
 

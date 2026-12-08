@@ -1,5 +1,6 @@
-import platform;
-import loon from "nicodes/loon@v0.1.0";
+import platform.loon;
+import loon from "nicodes/loon@v0.2.0";
+import loon.terminal;
 import std;
 
 struct Model { status: i32 = -2 }

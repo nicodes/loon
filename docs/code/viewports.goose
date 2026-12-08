@@ -1,5 +1,4 @@
-import platform;
-import loon from "nicodes/loon@v0.1.0";
+import loon from "nicodes/loon@v0.2.0";
 
 fn main() {
     let size = loon::TerminalSize { 80, 24 };

@@ -1,5 +1,6 @@
-import platform;
+import platform.loon;
 import loon from "..";
+import loon.terminal;
 import os;
 import std;
 
