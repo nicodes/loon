@@ -185,7 +185,7 @@ fn run<Session>(session: Session&) -> bool {
     return loon_terminal::run_loop(session, model, context, update, paint);
 }
 
-fn ::main() {
+fn preview() {
     var surface = loon::Surface { .. };
     var keys = loon_terminal::KeyTracker { .. };
     var image = loon::Image { .. };

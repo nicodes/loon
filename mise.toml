@@ -5,13 +5,58 @@
 lockfile = true
 lockfile_platforms = ["linux-x64", "macos-arm64", "macos-x64", "windows-x64"]
 
+[tasks.setup]
+description = "Generate the git-ignored platform/loon.goose next to each program's main file"
+shell = "bash -c"
+run = '''
+set -euo pipefail
+for dir in tests examples/picker tools/examples; do
+  goose run tools/gen_platform.goose -- "$dir" loon loon.terminal
+done
+'''
+
 [tasks.lint]
 description = "Check Goose formatting"
 run = "goose format --check ."
 
+[tasks."test:docs"]
+description = "Type-check the documentation snippets against this checkout"
+shell = "bash -c"
+run = '''
+set -euo pipefail
+
+# Snippets import the released tag. Rewrite that import to this checkout so they are checked against the
+# source under review, in a scratch directory inside the checkout so the import stays relative.
+staging=.docs-check
+rm -rf -- "$staging"
+trap 'rm -rf -- "$staging"' EXIT
+mkdir "$staging"
+
+pins=$(grep -h 'import loon from "nicodes/loon@' docs/code/*.goose | sort -u)
+if [[ $(printf '%s\n' "$pins" | wc -l) -ne 1 ]]; then
+  printf 'Snippets must all import one Loon release:\n%s\n' "$pins" >&2
+  exit 1
+fi
+cmp docs/code/gen_platform.goose tools/gen_platform.goose
+goose check tools/gen_platform.goose
+goose run tools/gen_platform.goose -- "$staging" loon loon.terminal
+
+for snippet in docs/code/*.goose; do
+  name=$(basename "$snippet")
+  [[ $name == gen_platform.goose ]] && continue
+  sed 's#import loon from "nicodes/loon@[^"]*";#import loon from "..";#' "$snippet" > "$staging/$name"
+  if ! grep -q 'import loon from "\.\.";' "$staging/$name"; then
+    printf '%s does not import loon from a release tag\n' "$snippet" >&2
+    exit 1
+  fi
+  goose check "$staging/$name"
+done
+'''
+
 [tasks.test]
 description = "Run the tests and examples for this platform"
 shell = "bash -c"
+depends = ["test:docs"]
 run = '''
 set -euo pipefail
 
@@ -31,11 +76,11 @@ for suite in tests/*.goose; do
   goose run --debug "$suite"
 done
 
-for example in examples/*.goose; do
-  goose run "$example"
+for example in dashboard search widgets pixels; do
+  goose run tools/examples/preview.goose -- "$example"
 done
-goose run examples/widget_tour.goose -- calendar
-goose run examples/widget_tour.goose -- map
+goose run tools/examples/preview.goose -- widgets calendar
+goose run tools/examples/preview.goose -- widgets map
 goose check tools/examples/main.goose
 for example in dashboard search widgets pixels; do
   mise run "example:$example" -- --help
@@ -49,9 +94,9 @@ goose build examples/picker/main.goose -o "$staging/loon-picker.exe"
 "$staging/loon-picker.exe" --check
 
 if [[ "$platform" == linux ]]; then
-  goose run examples/operations_dashboard.goose > "$staging/dashboard.jit.txt"
-  goose build examples/operations_dashboard.goose -o "$staging/loon-example"
-  "$staging/loon-example" > "$staging/dashboard.aot.txt"
+  goose run tools/examples/preview.goose -- dashboard > "$staging/dashboard.jit.txt"
+  goose build tools/examples/preview.goose -o "$staging/loon-example"
+  "$staging/loon-example" dashboard > "$staging/dashboard.aot.txt"
   cmp "$staging/dashboard.jit.txt" "$staging/dashboard.aot.txt"
   goose build tests/terminal_posix.goose -o "$staging/loon-pty-test"
   "$staging/loon-pty-test"
@@ -60,7 +105,7 @@ fi
 
 [tasks.check]
 description = "Run the same formatting and test checks as CI"
-run = [{ task = "lint" }, { task = "test" }]
+run = [{ task = "setup" }, { task = "lint" }, { task = "test" }]
 
 [tasks."example:dashboard"]
 description = "Open the operations dashboard example"

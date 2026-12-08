@@ -283,7 +283,7 @@ fn run<Session>(session: Session&) -> bool {
     return loon_terminal::run_loop(session, model, context, update, paint);
 }
 
-fn ::main() {
+fn preview() {
     let values = args();
     var model = widget_tour::Model { .. };
     for value in values[1..] {

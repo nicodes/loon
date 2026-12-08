@@ -227,6 +227,8 @@ def build(source, output):
     (output / "code").mkdir(exist_ok=True)
     for name, snippet in snippets.items():
         (output / "code" / name).write_text(snippet, encoding="utf-8")
+    # The downloadable platform generator is the repository's own tool, never a copy kept in the sources.
+    copyfile(Path(__file__).resolve().parent / "gen_platform.goose", output / "code" / "gen_platform.goose")
 
     html_pages = {}
     navigation_groups = {}
@@ -268,7 +270,7 @@ def build(source, output):
         html_pages[path] = links
 
     check_links(output, html_pages)
-    print(f"Built {len(PAGES)} pages, {len(DOCS_REDIRECTS)} redirects, and {len(snippets)} source downloads in {output}")
+    print(f"Built {len(PAGES)} pages, {len(DOCS_REDIRECTS)} redirects, and {len(snippets) + 1} source downloads in {output}")
 
 
 if __name__ == "__main__":

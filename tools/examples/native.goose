@@ -7,6 +7,19 @@ import loon.examples.widget_tour;
 import os;
 import std;
 
+fn preview() {
+    let values = args();
+    let name = if values.len > 1 { values[1] } else { "" };
+    if name == "dashboard" { operations_dashboard::preview(); }
+    else if name == "search" { incident_search::preview(); }
+    else if name == "widgets" { widget_tour::preview(); }
+    else if name == "pixels" { pixels::preview(); }
+    else {
+        write_stderr("Preview one of: dashboard, search, widgets or pixels, then an optional panel or mode and --ansi.\n");
+        exit(2);
+    }
+}
+
 fn run() {
     let values = args();
     let name = if values.len > 1 { values[1] } else { "" };

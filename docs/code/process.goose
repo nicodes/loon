@@ -1,4 +1,4 @@
-import loon from "nicodes/loon@v0.1.0";
+import loon from "nicodes/loon@v0.2.0";
 
 fn main() {
     var display = loon::Frame { .. };

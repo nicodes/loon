@@ -1,4 +1,4 @@
-namespace loon_windows;
+namespace loon_backend;
 
 import std;
 import os;
@@ -71,6 +71,14 @@ fn detail_console_size(console: u64) -> loon::TerminalSize, bool {
     let size = loon::TerminalSize { (info.window.right as i32) - info.window.left + 1,
                                     (info.window.bottom as i32) - info.window.top + 1 };
     return size, loon::valid_terminal_size(size);
+}
+
+// The terminal options a fresh program starts from: the color profile this system's environment reports,
+// with TrueColor as the fallback.
+fn options() -> loon::TerminalOptions {
+    var options = loon::TerminalOptions { .. };
+    options.profile = loon::detect_color_profile(loon::ColorProfile.TrueColor);
+    return options;
 }
 
 fn detail_write(session: const Session&, bytes: const u8[:]) -> bool {

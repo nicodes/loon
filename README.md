@@ -1,4 +1,4 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: fb0d6725f47ad4819cf5e67d60d92c181f16458bf689df39bfef415e26978b5b -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: ec44aac2bf715486fd1e5311666cbc2152d5c71f40f1bea1624b14555833c21c -->
 
 # Loon
 
@@ -8,15 +8,18 @@ The documentation site has a quickstart, guides for each area of the library wit
 
 ## Run the examples
 
-Install [Goose v2026.4](https://github.com/aardappel/goose/releases/tag/v2026.4), then run an example from the [Loon v0.1.0](https://github.com/nicodes/loon/releases/tag/v0.1.0) checkout.
+Install [Goose v2026.4](https://github.com/aardappel/goose/releases/tag/v2026.4), then run an example from the [Loon v0.2.0](https://github.com/nicodes/loon/releases/tag/v0.2.0) checkout.
 
 ```sh
-git clone --branch v0.1.0 https://github.com/nicodes/loon.git
+git clone --branch v0.2.0 https://github.com/nicodes/loon.git
 cd loon
-goose run examples/operations_dashboard.goose
+mise trust
+mise install --locked
+mise run setup
+goose run tools/examples/preview.goose -- dashboard
 ```
 
-For live sessions, install CMake and a C toolchain accessible to Goose. The first live use builds Loon's Goose backend with the stock compiler. Frame rendering and headless apps need only Goose. After [installing the locked toolchain](#run-checks), use the same example commands on Linux, macOS, and Windows.
+`mise run setup` writes the git-ignored `platform/loon.goose` files the example launchers import (see [Select the platform backend](#select-the-platform-backend)). No C compiler or CMake is needed: everything runs with `goose run`. After [installing the locked toolchain](#run-checks), use the same example commands on Linux, macOS, and Windows.
 
 | Example source | Live command | Controls |
 | --- | --- | --- |
@@ -26,16 +29,20 @@ For live sessions, install CMake and a C toolchain accessible to Goose. The firs
 | [Pixel surface](examples/pixels.goose) | `mise run example:pixels` | Arrow keys or WASD move the image while held. Tab cycles full-block, half-block, quadrant, sextant, octant, and braille pixels. The status line shows held keys and whether the terminal reports key releases. `q` quits. |
 | [File picker](examples/picker/main.goose) | `mise run example:picker` | Use Up and Down to browse files. Enter chooses a name, `r` reloads, and `q` quits. |
 
-The dashboard, incident search, widget tour, and pixel surface also run with `goose run` to print previews. Pass `-- --ansi` for colors. The widget tour previews the tree by default. Run `goose run examples/widget_tour.goose -- calendar` or `goose run examples/widget_tour.goose -- map` to preview either of its other panels. The pixel surface previews sextants by default. Run `goose run examples/pixels.goose -- full`, `half`, `quadrant`, `sextant`, `octant`, or `braille` to preview another mode.
+The dashboard, incident search, widget tour, and pixel surface also print previews with `goose run tools/examples/preview.goose -- dashboard`, `search`, `widgets`, or `pixels`. Add `--ansi` for colors. The widget tour previews the tree by default. Run `goose run tools/examples/preview.goose -- widgets calendar` or `widgets map` to preview either of its other panels. The pixel surface previews sextants by default. Run `goose run tools/examples/preview.goose -- pixels full`, `half`, `quadrant`, `sextant`, `octant`, or `braille` to preview another mode.
+
+Run examples through `tools/examples/preview.goose` (and `tools/examples/main.goose` for the live tasks) instead of running the files in `examples/` directly: Goose resolves `import` inside a package against that package's root, so a library file cannot import the program's `platform/` module, and the launcher is the program that does.
 
 The examples share a theme, use sample data, and adapt to terminal size. The dashboard updates on a timer, incident search redraws as you filter, and the widget tour responds to changes in the tree, month, and map layers. The live examples use `loon_terminal::run_loop`.
 
 ## Use Loon in an application
 
+Drawing and headless rendering need only `import loon`. Opening a live terminal also needs the platform file, as described [below](#select-the-platform-backend).
+
 Declare the tagged package in your Goose entry file. Use a relative directory such as `../loon` to develop against a local checkout.
 
 ```goose
-import loon from "nicodes/loon@v0.1.0";
+import loon from "nicodes/loon@v0.2.0";
 import os;
 
 fn main() {
@@ -69,9 +76,37 @@ fn main() {
 
 The included coastlines use [Natural Earth public domain data](https://www.naturalearthdata.com/about/terms-of-use/).
 
+## Select the platform backend
+
+Loon reaches the terminal through one module per operating system: `loon.terminal.posix` (Linux and macOS) and `loon.terminal.windows`. Both define the same names in one namespace, `loon_backend`, and Loon's live terminal code calls them directly, so Loon and the backend are a single Goose program with no C build step. Goose binds only the system calls of a module that is imported, so the Windows module never loads on Linux.
+
+The main `loon` import does not name the backend: frames, widgets, headless rendering, `loon_test::Session` and the generic session functions (`run_loop`, `draw`, `read_event`) work without any platform file. A program that opens a live terminal adds two imports, `platform.loon` and `loon.terminal`. `platform/loon.goose` is generated next to the main file, one file per library, so several libraries that select operating-system modules can coexist in one program and none rewrites another's file. Generate it in your project's setup step and add `/platform/` to `.gitignore`:
+
+```sh
+goose run tools/gen_platform.goose -- . loon loon.terminal
+```
+
+```goose
+import platform.loon;
+import loon from "nicodes/loon@v0.2.0";
+import loon.terminal;
+```
+
+[`tools/gen_platform.goose`](tools/gen_platform.goose) is a small Goose program you can copy into your project. Its arguments are the program's directory, the library name and the library's module prefix. It creates `platform/` and writes `platform/loon.goose` containing `import loon.terminal.posix;` on Linux and macOS and `import loon.terminal.windows;` on Windows. It tells Windows apart by the `OS=Windows_NT` environment variable, because Goose's standard library has no system query.
+
+Without the file, Goose stops at compile time:
+
+```text
+main.goose:1: error: cannot find the module platform.loon, looked for
+    /path/to/project/platform/loon.goose
+    /path/to/goose/stdlib/platform/loon.goose
+```
+
+Run the generator and compile again. Keep every Loon call on the thread that first used Loon.
+
 ## Open a terminal session
 
-Import `loon` and call `loon_terminal::run()` with a session block. Loon selects the terminal backend and restores the terminal modes when the block returns. Run the [counter example](docs/code/counter.goose) with the same Goose commands across supported desktop platforms. For custom options, start with `loon_terminal::options()`, adjust its fields, and pass it to `run`.
+Import `platform.loon`, `loon` and `loon.terminal`, then call `loon_terminal::run()` with a session block. Loon uses the backend that `platform/loon.goose` selects and restores the terminal modes when the block returns. Run the [counter example](docs/code/counter.goose) with the same Goose commands across supported desktop platforms. For custom options, start with `loon_terminal::options()`, adjust its fields, and pass it to `run`.
 
 Use `loon_terminal::draw` to render a frame at the current viewport size and `loon_terminal::input` to read bytes with a timeout. Call `loon_terminal::refresh_size` to check for a geometry change when running a custom loop.
 
@@ -116,6 +151,8 @@ mise trust
 mise install --locked
 mise run check
 ```
+
+`mise run check` runs `setup` first, which generates the git-ignored `platform/loon.goose` next to each main file in `tests/`, `tools/examples/`, and `examples/picker/`. Run `mise run setup` yourself before `goose run` on a single live test. The test task also type-checks every documentation snippet in `docs/code` against this checkout (`mise run test:docs`).
 
 Run an individual suite with `mise exec -- goose run --debug tests/events.goose`.
 

@@ -51,7 +51,7 @@
       <h2>Images and sprites</h2>
       <p>An <code>Image</code> is a small palette-indexed bitmap. <code>image_parse(image, art, keys, palette)</code> builds one from rows of text: each character in <code>keys</code> names the palette entry at the same position, and <code>.</code> is always transparent. A leading and trailing newline are ignored. <code>draw_image(surface, image, x, y, flip_x, flip_y)</code> draws it, optionally mirrored, skipping transparent pixels. Images are at most 4096 pixels on a side. <code>image_pixel</code> reads one pixel.</p>
       <p>The program below parses a seven-row fish, fits a surface to an 18 by 5 cell area in two modes, draws a translucent band, a line and the fish, and prints the frames. Braille shows four times the vertical detail of full blocks but only one color per cell.</p>
-      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>pixels.goose</strong><button type="button" class="copy" data-copy aria-label="Copy pixels.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@v0.1.0&quot;</span>;
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>pixels.goose</strong><button type="button" class="copy" data-copy aria-label="Copy pixels.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@v0.2.0&quot;</span>;
 <span class="syntax-keyword">import</span> os;
 
 <span class="syntax-keyword">const</span> FISH = <span class="syntax-string">&quot;&quot;</span><span class="syntax-string">&quot;
@@ -108,8 +108,8 @@ SurfaceMode.Braille -&gt; surface 36x20 pixels
       <p>Pair a surface with <code>run_loop</code> and a repeating timer. On each tick, clear the surface, draw the scene, and let <code>paint</code> call <code>surface_fit</code> and <code>render_surface</code> for the frame area. Use <code>KeyTracker</code> to move things while a key is held; see <a href="../../guides/input/#held">held keys</a>.</p>
       <p>The repository's pixel example does exactly that. Arrow keys or WASD move the image while held, <kbd>Tab</kbd> cycles all six modes, and the status line shows held keys and whether the terminal reports releases.</p>
       <div class="listing"><div class="listing-bar"><strong><span class="terminal-icon" aria-hidden="true"></span>Terminal</strong><button type="button" class="copy" data-copy aria-label="Copy commands" title="Copy commands" hidden></button></div><pre tabindex="0"><code>mise run example:pixels
-goose run examples/pixels.goose -- braille    # print a preview instead of opening a session
-goose run examples/pixels.goose -- full --ansi</code></pre></div>
+goose run tools/examples/preview.goose -- pixels braille    # print a preview instead of opening a session
+goose run tools/examples/preview.goose -- pixels full --ansi</code></pre></div>
       <p>The preview argument is one of <code>full</code>, <code>half</code>, <code>quadrant</code>, <code>sextant</code>, <code>octant</code> or <code>braille</code>.</p>
 
     </section>

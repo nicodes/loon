@@ -42,14 +42,14 @@
     <h1 class="visually-hidden">Headless testing</h1>
     <section id="session">
       <h2>The in-memory session</h2>
-      <p><code>loon_test::Session</code> is a terminal that lives in memory. It satisfies the same session interface as the native one, so the code you run in <code>loon_terminal::run()</code> runs unchanged with <code>loon_terminal::run&lt;loon_test::Session&gt;(options) { session =&gt; ... }</code>. Choose the size with <code>TerminalOptions.size</code>, the viewport and color profile as usual.</p>
+      <p><code>loon_test::Session</code> is a terminal that lives in memory. It satisfies the same session interface as the platform backend's, and needs no platform file, so the code you run in <code>loon_terminal::run()</code> runs unchanged with <code>loon_terminal::run&lt;loon_test::Session&gt;(options) { session =&gt; ... }</code>. Choose the size with <code>TerminalOptions.size</code>, the viewport and color profile as usual.</p>
       <ul>
         <li><code>loon_test::send(session, bytes)</code> queues input as if the terminal sent it. Feed text, escape sequences, mouse reports and kitty keys.</li>
         <li><code>loon_test::resize(session, WindowSize)</code> simulates a window size change. The next input read reports <code>Resized</code>.</li>
         <li><code>session.writes</code> holds the bytes written to the terminal. <code>session.process_status</code> sets what <code>run_process</code> returns.</li>
         <li>Interrupts work too: use <code>interrupt_request</code> or send <code>"\x03"</code> to test Ctrl+C handling.</li>
       </ul>
-      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>headless.goose</strong><button type="button" class="copy" data-copy aria-label="Copy headless.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@v0.1.0&quot;</span>;
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>headless.goose</strong><button type="button" class="copy" data-copy aria-label="Copy headless.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@v0.2.0&quot;</span>;
 
 <span class="syntax-keyword">fn</span> main() {
     <span class="syntax-keyword">var</span> decoder = loon_terminal::EventDecoder { .. };
@@ -96,7 +96,7 @@
     <section id="inspect">
       <h2>Inspect and compare frames</h2>
       <p>You do not need a session to test drawing code. Draw into a <code>Frame</code> and inspect it: <code>snapshot</code> gives plain text, <code>ansi_snapshot</code> adds styles, <code>cell_at</code> and <code>glyph_at</code> read a cell, and <code>diff</code> lists changed cells between two frames. <code>present</code> updates a second frame that acts as the in-memory display. <code>resize</code> keeps visible content, <code>blit</code> copies rectangles, <code>join_frames</code> stacks frames, and <code>scroll_up</code> moves old rows into a <code>Scrollback</code>.</p>
-      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>compare.goose</strong><button type="button" class="copy" data-copy aria-label="Copy compare.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@v0.1.0&quot;</span>;
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>compare.goose</strong><button type="button" class="copy" data-copy aria-label="Copy compare.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@v0.2.0&quot;</span>;
 <span class="syntax-keyword">import</span> os;
 
 <span class="syntax-keyword">fn</span> main() {

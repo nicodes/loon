@@ -85,13 +85,13 @@
         </section>
         <section id="sessions">
           <h3>One session API, three backends</h3>
-          <p>Apps use one terminal API on Linux, macOS, and Windows. The Goose package build selects the host backend and compiles it from Goose source with CMake and a C compiler. Apps can exercise the same update and paint callbacks with <code>loon_test::Session</code>. <a href="../guides/testing/">Guide: headless testing</a>.</p>
+          <p>Apps use one terminal API on Linux, macOS, and Windows. The application's generated <code>platform/loon.goose</code> imports the host's backend module, so Loon and the backend are one Goose program with no C build step. Programs that only draw or test headless import <code>loon</code> alone. Apps can exercise the same update and paint callbacks with <code>loon_test::Session</code>. <a href="../guides/testing/">Guide: headless testing</a>.</p>
           <figure class="diagram session-diagram">
             <figcaption>Session selection</figcaption>
             <div class="session-root focus-node"><strong>loon_terminal::run</strong><span>Open, use, restore</span></div>
             <ul class="branches">
-              <li><code>loon_posix::Session</code><span>Linux and macOS</span></li>
-              <li><code>loon_windows::Session</code><span>Windows console</span></li>
+              <li><code>loon_backend::Session</code> (<code>loon.terminal.posix</code>)<span>Linux and macOS</span></li>
+              <li><code>loon_backend::Session</code> (<code>loon.terminal.windows</code>)<span>Windows console</span></li>
               <li><code>loon_test::Session</code><span>In-memory input and frames</span></li>
             </ul>
           </figure>
@@ -116,7 +116,7 @@
       <div class="docs-sections">
         <section id="example-setup">
           <h3>Run the examples</h3>
-          <p>Install <a href="https://mise.jdx.dev/getting-started.html">mise</a> v2026.9.12 or newer, then run these commands in a terminal to install the locked Goose compiler. Live examples also need CMake and a C compiler on your <code>PATH</code>.</p>
+          <p>Install <a href="https://mise.jdx.dev/getting-started.html">mise</a> v2026.9.12 or newer, then run these commands in a terminal to install the locked Goose compiler. Run <code>mise run setup</code> once to generate the git-ignored <code>platform/loon.goose</code> files the examples import; no C compiler is needed to run them.</p>
           <div class="listing"><div class="listing-bar"><strong><span class="terminal-icon" aria-hidden="true"></span>Terminal</strong><button type="button" class="copy" data-copy aria-label="Copy commands" title="Copy commands" hidden></button></div><pre tabindex="0"><code>git clone https://github.com/nicodes/loon.git
 cd loon
 mise trust
@@ -134,7 +134,7 @@ mise install --locked</code></pre></div>
             </figcaption>
             <img src="../assets/dashboard.webp" width="900" height="468" alt="Operations dashboard showing service status, live metrics, and a cyan request-rate chart." loading="lazy">
           </figure>
-          <p><a href="https://github.com/nicodes/loon/blob/v0.1.0/examples/operations_dashboard.goose">Source</a></p>
+          <p><a href="https://github.com/nicodes/loon/blob/v0.2.0/examples/operations_dashboard.goose">Source</a></p>
         </section>
         <section id="incident-search">
           <h3>Incident search</h3>
@@ -147,7 +147,7 @@ mise install --locked</code></pre></div>
             </figcaption>
             <img src="../assets/search.webp" width="900" height="468" alt="Incident search with severity-colored results, status filters, and details for the selected incident." loading="lazy">
           </figure>
-          <p><a href="https://github.com/nicodes/loon/blob/v0.1.0/examples/incident_search.goose">Source</a></p>
+          <p><a href="https://github.com/nicodes/loon/blob/v0.2.0/examples/incident_search.goose">Source</a></p>
         </section>
         <section id="widget-tour">
           <h3>Widget tour</h3>
@@ -160,21 +160,21 @@ mise install --locked</code></pre></div>
             </figcaption>
             <img src="../assets/map.webp" width="900" height="468" alt="The widget tour’s world map showing linked probes in New York, London, and Singapore alongside latency bars." loading="lazy">
           </figure>
-          <p><a href="https://github.com/nicodes/loon/blob/v0.1.0/examples/widget_tour.goose">Source</a></p>
-          <p>You can also print a preview. Run <code>goose run examples/widget_tour.goose -- map --ansi</code> to see the map with colors, or use <code>calendar</code> instead of <code>map</code> (the tree is the default).</p>
+          <p><a href="https://github.com/nicodes/loon/blob/v0.2.0/examples/widget_tour.goose">Source</a></p>
+          <p>You can also print a preview. Run <code>goose run tools/examples/preview.goose -- widgets map --ansi</code> to see the map with colors, or use <code>calendar</code> instead of <code>map</code> (the tree is the default).</p>
         </section>
         <section id="pixel-surface">
           <h3>Pixel surface</h3>
           <p>A pixel image you move with the arrow keys or WASD while the key is held. <kbd>Tab</kbd> cycles full-block, half-block, quadrant, sextant, octant and braille cells. The status line shows held keys and whether the terminal reports key releases. <kbd>q</kbd> quits. See <a href="../guides/pixels/">pixels and images</a> and <a href="../guides/input/#held">held keys</a>.</p>
           <div class="listing"><div class="listing-bar"><strong><span class="terminal-icon" aria-hidden="true"></span>Terminal</strong><button type="button" class="copy" data-copy aria-label="Copy commands" title="Copy commands" hidden></button></div><pre tabindex="0"><code>mise run example:pixels
-goose run examples/pixels.goose -- octant --ansi</code></pre></div>
-          <p><a href="https://github.com/nicodes/loon/blob/v0.1.0/examples/pixels.goose">Source</a></p>
+goose run tools/examples/preview.goose -- pixels octant --ansi</code></pre></div>
+          <p><a href="https://github.com/nicodes/loon/blob/v0.2.0/examples/pixels.goose">Source</a></p>
         </section>
         <section id="file-picker">
           <h3>File picker</h3>
           <p>A directory listing read on a worker thread with <code>run_effects</code>, so the interface stays responsive. <kbd>↑</kbd> and <kbd>↓</kbd> browse, <kbd>Enter</kbd> chooses a name, <kbd>r</kbd> reloads and <kbd>q</kbd> quits. It builds with <code>goose build</code> because it uses threads. See <a href="../guides/sessions/#effects">effects</a>.</p>
           <div class="listing"><div class="listing-bar"><strong><span class="terminal-icon" aria-hidden="true"></span>Terminal</strong><button type="button" class="copy" data-copy aria-label="Copy commands" title="Copy commands" hidden></button></div><pre tabindex="0"><code>mise run example:picker</code></pre></div>
-          <p><a href="https://github.com/nicodes/loon/blob/v0.1.0/examples/picker/main.goose">Source</a></p>
+          <p><a href="https://github.com/nicodes/loon/blob/v0.2.0/examples/picker/main.goose">Source</a></p>
         </section>
       </div>
     </section>

@@ -47,13 +47,13 @@
 cd loon
 mise trust
 mise install --locked</code></pre></div>
-      <p>Live sessions, headless tests that use <code>loon_terminal</code>, and the native backend need CMake 3.22 or newer (the repository's <code>CMakeLists.txt</code> sets that minimum) and a C compiler on your <code>PATH</code>.</p>
+      <p>Then run <code>mise run setup</code>. It generates the git-ignored <code>platform/loon.goose</code> next to each main file (<code>tests/</code>, <code>tools/examples/</code>, <code>examples/picker/</code>) with <code>tools/gen_platform.goose</code>; programs that open a live terminal import it with <code>import platform.loon;</code> and <code>import loon.terminal;</code>. No CMake or C compiler is needed to run or test Loon.</p>
 
     </section>
     <section id="tasks">
       <h2>Mise tasks</h2>
       <p>Every task is defined in <code>mise.toml</code>. Run <code>mise tasks</code> to list them.</p>
-      <div class="table-wrap"><table><thead><tr><th scope="col">Command</th><th scope="col">What it does</th></tr></thead><tbody><tr><td><code>mise run lint</code></td><td><code>goose format --check .</code>. Checks Goose formatting.</td></tr><tr><td><code>mise run test</code></td><td>Runs every <code>tests/*.goose</code> suite for the platform with <code>goose run --debug</code>, then every example in <code>examples/</code>, the widget tour previews, a type check of <code>tools/examples/main.goose</code>, the <code>--help</code> of each live example task, a portable build, the picker's <code>--check</code>, and on Linux an ahead-of-time build of the dashboard compared to its interpreted output plus the pseudo-terminal test.</td></tr><tr><td><code>mise run check</code></td><td>Runs <code>lint</code> and <code>test</code>: the same checks as CI.</td></tr><tr><td><code>mise run example:dashboard</code></td><td>Open the operations dashboard. Accepts optional fallback <code>width height</code>.</td></tr><tr><td><code>mise run example:search</code></td><td>Open the incident search.</td></tr><tr><td><code>mise run example:widgets</code></td><td>Open the widget tour.</td></tr><tr><td><code>mise run example:pixels</code></td><td>Open the pixel surface example.</td></tr><tr><td><code>mise run example:picker</code></td><td>Build and open the asynchronous file picker.</td></tr></tbody></table></div>
+      <div class="table-wrap"><table><thead><tr><th scope="col">Command</th><th scope="col">What it does</th></tr></thead><tbody><tr><td><code>mise run setup</code></td><td>Runs <code>tools/gen_platform.goose</code> to write the git-ignored <code>platform/loon.goose</code> beside <code>tests/</code>, <code>tools/examples/</code> and <code>examples/picker/</code> main files.</td></tr><tr><td><code>mise run lint</code></td><td><code>goose format --check .</code>. Checks Goose formatting.</td></tr><tr><td><code>mise run test</code></td><td>Runs every <code>tests/*.goose</code> suite for the platform with <code>goose run --debug</code>, then the example previews (<code>tools/examples/preview.goose</code>), including the widget tour panels, a type check of <code>tools/examples/main.goose</code>, the <code>--help</code> of each live example task, a portable build, the picker's <code>--check</code>, and on Linux an ahead-of-time build of the preview program compared to its interpreted output plus the pseudo-terminal test.</td></tr><tr><td><code>mise run check</code></td><td>Runs <code>setup</code>, <code>lint</code> and <code>test</code>: the same checks as CI.</td></tr><tr><td><code>mise run example:dashboard</code></td><td>Open the operations dashboard. Accepts optional fallback <code>width height</code>.</td></tr><tr><td><code>mise run example:search</code></td><td>Open the incident search.</td></tr><tr><td><code>mise run example:widgets</code></td><td>Open the widget tour.</td></tr><tr><td><code>mise run example:pixels</code></td><td>Open the pixel surface example.</td></tr><tr><td><code>mise run example:picker</code></td><td>Build and open the asynchronous file picker.</td></tr></tbody></table></div>
 
     </section>
     <section id="single">
@@ -62,8 +62,8 @@ mise install --locked</code></pre></div>
 mise exec -- goose run --debug tests/terminal_session.goose
 mise exec -- goose format .                                 # format in place
 mise exec -- goose check tools/examples/main.goose          # type check without running
-goose run examples/operations_dashboard.goose               # print a preview
-goose run examples/widget_tour.goose -- map --ansi          # preview with colors</code></pre></div>
+goose run tools/examples/preview.goose -- dashboard         # print a preview
+goose run tools/examples/preview.goose -- widgets map --ansi # preview with colors</code></pre></div>
       <p>The test suites cover ANSI output, events, headless interaction, layout and text, pixels, widgets, Unicode, terminal sessions (including interrupts, probing and child processes through <code>loon_test::Session</code>), and portable builds. <code>tests/terminal_posix.goose</code> runs on Linux and macOS inside a pseudo-terminal and <code>tests/terminal_windows.goose</code> on Windows.</p>
 
     </section>
@@ -83,10 +83,10 @@ python3 -m http.server 8765 --directory &quot;$stage&quot; --bind 127.0.0.1</cod
     <section id="repo">
       <h2>Repository layout</h2>
       <div class="table-wrap"><table><thead><tr><th scope="col">Path</th><th scope="col">Contents</th></tr></thead><tbody>
-        <tr><td><code>loon.goose</code>, <code>loon.build</code></td><td>Package entry point and build settings (CMake target, dylibs, excluded directories)</td></tr>
+        <tr><td><code>loon.goose</code>, <code>loon.build</code></td><td>Package entry point and build settings (dylibs, excluded directories)</td></tr>
         <tr><td><code>src/core</code></td><td>Frames, layout, styles, text, paragraphs, palettes, scrollback</td></tr>
         <tr><td><code>src/widgets</code></td><td>Widgets, canvases, charts, pixel surface, images, editor</td></tr>
-        <tr><td><code>src/terminal</code></td><td>ANSI output, events, sessions, the event loop, keys, interrupts, processes, capabilities, test session, native backend selection</td></tr>
+        <tr><td><code>src/terminal</code></td><td>ANSI output, events, sessions, the event loop, keys, interrupts, processes, capabilities, test session, the portable layer and the live terminal API over the platform backend</td></tr>
         <tr><td><code>terminal/</code></td><td>POSIX and Windows backends</td></tr>
         <tr><td><code>tests/</code>, <code>examples/</code>, <code>tools/</code></td><td>Suites, example applications, example launcher and generators</td></tr>
       </tbody></table></div>
