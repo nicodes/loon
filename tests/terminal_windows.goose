@@ -1,5 +1,5 @@
+import platform;
 import loon from "..";
-import loon.terminal.windows;
 import os;
 import std;
 
@@ -10,19 +10,19 @@ extern "kernel32.dll" {
     fn CloseHandle(handle: u64) -> i32;
     fn SetStdHandle(kind: u32, handle: u64) -> i32;
     fn FlushConsoleInputBuffer(console: u64) -> i32;
-    fn WriteConsoleInputW(console: u64, record: const loon_windows::ConsoleRecord&, count: u32, written: u32&) -> i32;
-    fn ReadConsoleOutputCharacterW(console: u64, text: u16&, size: u32, origin: loon_windows::ConsolePoint, read: u32&) -> i32;
-    fn SetConsoleWindowInfo(console: u64, absolute: i32, window: const loon_windows::ConsoleRect&) -> i32;
+    fn WriteConsoleInputW(console: u64, record: const loon_backend::ConsoleRecord&, count: u32, written: u32&) -> i32;
+    fn ReadConsoleOutputCharacterW(console: u64, text: u16&, size: u32, origin: loon_backend::ConsolePoint, read: u32&) -> i32;
+    fn SetConsoleWindowInfo(console: u64, absolute: i32, window: const loon_backend::ConsoleRect&) -> i32;
 }
 
 fn handle(path: const u16[:]) -> u64 { CreateFileW(path[0], 0xc0000000, 3, 0, 3, 0, 0) }
 
 fn send_key(stdin: u64, code: u16) {
-    let record = loon_windows::ConsoleRecord { kind: 1, down: 1, repeat: 1, unit: code, .. };
+    let record = loon_backend::ConsoleRecord { kind: 1, down: 1, repeat: 1, unit: code, .. };
     send_record(stdin, record);
 }
 
-fn send_record(stdin: u64, record: loon_windows::ConsoleRecord) {
+fn send_record(stdin: u64, record: loon_backend::ConsoleRecord) {
     var written: u32 = 0;
     assert(WriteConsoleInputW(stdin, record, 1, written) != 0 && written == 1);
 }
@@ -43,12 +43,12 @@ fn main() {
     defer { CloseHandle(stdout); }
     var original_in:  u32 = 0;
     var original_out: u32 = 0;
-    assert(loon_windows::GetConsoleMode(stdin, original_in) != 0);
-    assert(loon_windows::GetConsoleMode(stdout, original_out) != 0);
-    var session = loon_windows::Session { .. };
+    assert(loon_backend::GetConsoleMode(stdin, original_in) != 0);
+    assert(loon_backend::GetConsoleMode(stdout, original_out) != 0);
+    var session = loon_backend::Session { .. };
     let options = loon::TerminalOptions { viewport: loon::fixed_viewport(loon::Rect { 0, 0, 8, 2 }), .. };
-    assert(loon_windows::open_handles(session, stdin, stdout, options));
-    defer { loon_windows::close(session); }
+    assert(loon_backend::open_handles(session, stdin, stdout, options));
+    defer { loon_backend::close(session); }
     assert(loon_terminal::area(session) == loon::Rect { 0, 0, 8, 2 });
     assert(FlushConsoleInputBuffer(stdin) != 0);
     var keys: u8[>..] = [];
@@ -64,11 +64,11 @@ fn main() {
         loon::text(view, view.area, 0, 0, "L界");
     });
     assert(loon_terminal::show(session, display, frame));
-    var info = loon_windows::ConsoleInfo { .. };
-    assert(loon_windows::GetConsoleScreenBufferInfo(stdout, info) != 0);
+    var info = loon_backend::ConsoleInfo { .. };
+    assert(loon_backend::GetConsoleScreenBufferInfo(stdout, info) != 0);
     var rendered: u16[6] = [0; 6];
     var count:    u32    = 0;
-    let at = loon_windows::ConsolePoint { info.window.left, info.window.top };
+    let at = loon_backend::ConsolePoint { info.window.left, info.window.top };
     let success = ReadConsoleOutputCharacterW(stdout, rendered[0], 6, at, count);
     let found = success != 0 && count >= 2 && rendered[0] == 'L' && rendered[1] == 0x754c;
     if !found { write_stderr(str("console output ", rendered, " cells read ", count, " position ", info.window, "\n")); }
@@ -82,22 +82,22 @@ fn main() {
     assert(loon_terminal::close(session));
     var input:  u32 = 0;
     var output: u32 = 0;
-    assert(loon_windows::GetConsoleMode(stdin, input) != 0 && input == original_in);
-    assert(loon_windows::GetConsoleMode(stdout, output) != 0 && output == original_out);
+    assert(loon_backend::GetConsoleMode(stdin, input) != 0 && input == original_in);
+    assert(loon_backend::GetConsoleMode(stdout, output) != 0 && output == original_out);
 
     let standard_in:  u32 = 0xfffffff6;
     let standard_out: u32 = 0xfffffff5;
-    let saved_in = loon_windows::GetStdHandle(standard_in);
-    let saved_out = loon_windows::GetStdHandle(standard_out);
+    let saved_in = loon_backend::GetStdHandle(standard_in);
+    let saved_out = loon_backend::GetStdHandle(standard_out);
     assert(SetStdHandle(standard_in, stdin) != 0);
     defer { SetStdHandle(standard_in, saved_in); }
     assert(SetStdHandle(standard_out, stdout) != 0);
     defer { SetStdHandle(standard_out, saved_out); }
-    assert(loon_terminal::run<loon_windows::Session>(options) { active =>
+    assert(loon_terminal::run<loon_backend::Session>(options) { active =>
         loon_terminal::area(active) == loon::Rect { 0, 0, 8, 2 }
     });
-    assert(loon_windows::GetConsoleMode(stdin, input) != 0 && input == original_in);
-    assert(loon_windows::GetConsoleMode(stdout, output) != 0 && output == original_out);
+    assert(loon_backend::GetConsoleMode(stdin, input) != 0 && input == original_in);
+    assert(loon_backend::GetConsoleMode(stdout, output) != 0 && output == original_out);
 
     let interactive = loon::TerminalOptions { viewport: loon::inline_viewport(2),
         input: loon::InputModes { mouse: loon::MouseMode.Buttons, focus: true, extended_keys: true, .. },
@@ -105,25 +105,25 @@ fn main() {
     assert(loon_terminal::run(interactive) { active =>
         assert(FlushConsoleInputBuffer(stdin) != 0);
         var decoder = loon_terminal::EventDecoder { .. };
-        send_record(stdin, loon_windows::ConsoleRecord { kind: 1, down: 1, repeat: 1, unit: 3, controls: 8, .. });
+        send_record(stdin, loon_backend::ConsoleRecord { kind: 1, down: 1, repeat: 1, unit: 3, controls: 8, .. });
         let expected_key: loon_terminal::Event = loon_terminal::Event.Key {
             loon_terminal::Key { code: loon_terminal::KeyCode.Character, scalar: 'c', modifiers: loon_terminal::Modifiers { control: true, .. }, .. },
         };
         assert(loon_terminal::read_event(active, decoder, keys, 500) == expected_key);
-        send_record(stdin, loon_windows::ConsoleRecord { kind: 1, repeat: 1, key: 0x26, controls: 16, .. });
+        send_record(stdin, loon_backend::ConsoleRecord { kind: 1, repeat: 1, key: 0x26, controls: 16, .. });
         let expected_release: loon_terminal::Event = loon_terminal::Event.Key {
             loon_terminal::Key { code: loon_terminal::KeyCode.Up, modifiers: loon_terminal::Modifiers { shift: true, .. },
                                  action: loon_terminal::KeyAction.Release, .. },
         };
         assert(loon_terminal::read_event(active, decoder, keys, 500) == expected_release);
-        send_record(stdin, loon_windows::ConsoleRecord { kind: 1, down: 1, repeat: 1, key: 0x70, .. });
+        send_record(stdin, loon_backend::ConsoleRecord { kind: 1, down: 1, repeat: 1, key: 0x70, .. });
         let expected_f1: loon_terminal::Event = loon_terminal::Event.Key {
             loon_terminal::Key { code: loon_terminal::KeyCode.Function, number: 1, .. },
         };
         assert(loon_terminal::read_event(active, decoder, keys, 500) == expected_f1);
-        assert(loon_windows::GetConsoleScreenBufferInfo(stdout, info) != 0);
+        assert(loon_backend::GetConsoleScreenBufferInfo(stdout, info) != 0);
         let position = ((info.window.top as i32) << 16) | info.window.left;
-        send_record(stdin, loon_windows::ConsoleRecord { kind: 2, down: position, repeat: 1, scan: 16, .. });
+        send_record(stdin, loon_backend::ConsoleRecord { kind: 2, down: position, repeat: 1, scan: 16, .. });
         let expected_mouse: loon_terminal::Event = loon_terminal::Event.Mouse {
             loon_terminal::Mouse { 0, 0, loon_terminal::MouseAction.Press, loon_terminal::MouseButton.Left,
                                    loon_terminal::Modifiers { shift: true, .. } },
@@ -133,8 +133,8 @@ fn main() {
         assert(loon_terminal::insert_before(active, display, 1) { log => loon::text(log, log.area, 0, 0, "LOG"); });
         true
     });
-    assert(loon_windows::GetConsoleMode(stdin, input) != 0 && input == original_in);
-    assert(loon_windows::GetConsoleMode(stdout, output) != 0 && output == original_out);
+    assert(loon_backend::GetConsoleMode(stdin, input) != 0 && input == original_in);
+    assert(loon_backend::GetConsoleMode(stdout, output) != 0 && output == original_out);
 
     // Ctrl+C is a key in the raw console and the interruption other systems deliver as a signal: Report
     // delivers it once and a second one before it is cleared reaches the application as a key.
@@ -143,7 +143,7 @@ fn main() {
     assert(loon_terminal::run(reporting) { active =>
         assert(FlushConsoleInputBuffer(stdin) != 0);
         var decoder = loon_terminal::EventDecoder { .. };
-        let ctrl_c = loon_windows::ConsoleRecord { kind: 1, down: 1, repeat: 1, unit: 3, controls: 8, .. };
+        let ctrl_c = loon_backend::ConsoleRecord { kind: 1, down: 1, repeat: 1, unit: 3, controls: 8, .. };
         send_record(stdin, ctrl_c);
         let interrupt: loon_terminal::Event = loon_terminal::Event.Interrupt { kind: loon_terminal::Interruption.Interrupt };
         assert(loon_terminal::read_event(active, decoder, keys, 500) == interrupt);
@@ -162,8 +162,8 @@ fn main() {
     assert(loon_terminal::run_attached("powershell.exe", ["-NoProfile", "-Command", "exit", "3"]) == 3);
     assert(loon_terminal::run_attached("loon-missing-program.exe") == 127);
     assert(loon_terminal::run_attached("powershell.exe", ["-NoProfile", "-Command", "exit", "4"], true) == 4);
-    assert(loon_windows::GetConsoleMode(stdin, input) != 0 && input == original_in);
-    assert(loon_windows::GetConsoleMode(stdout, output) != 0 && output == original_out);
+    assert(loon_backend::GetConsoleMode(stdin, input) != 0 && input == original_in);
+    assert(loon_backend::GetConsoleMode(stdout, output) != 0 && output == original_out);
     assert(!loon_terminal::interrupted());
     assert(loon_terminal::run(interactive) { active =>
         assert(loon_terminal::run_process(active, "powershell.exe", ["-NoProfile", "-Command", "exit", "5"]) == 5);
@@ -175,6 +175,6 @@ fn main() {
         true
     });
     loon_terminal::interrupt_clear();
-    assert(loon_windows::GetConsoleMode(stdin, input) != 0 && input == original_in);
-    assert(loon_windows::GetConsoleMode(stdout, output) != 0 && output == original_out);
+    assert(loon_backend::GetConsoleMode(stdin, input) != 0 && input == original_in);
+    assert(loon_backend::GetConsoleMode(stdout, output) != 0 && output == original_out);
 }

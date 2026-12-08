@@ -1,3 +1,4 @@
+import platform;
 import loon from "..";
 import os;
 

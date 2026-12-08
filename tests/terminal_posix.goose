@@ -1,33 +1,32 @@
+import platform;
 import loon from "..";
-import loon.terminal.posix;
 import os;
 import std;
 
 fn child() {
-    var session = loon_posix::Session { .. };
+    var session = loon_backend::Session { .. };
     let initial = loon::TerminalOptions { size: loon::TerminalSize { 65, 12 }, input: loon::InputModes { paste: true, .. }, .. };
     assert(loon_terminal::open(session, initial));
     defer { loon_terminal::close(session); }
-    assert(!loon_posix::open(session, initial));
+    assert(!loon_backend::open(session, initial));
     var keys: u8[>..] = [];
-    assert(loon_posix::probe_size(session, 1000));
     assert(loon_terminal::area(session) == loon::Rect { 0, 0, 40, 6 });
     var display = loon::Frame { .. };
     var frame = loon::Frame { .. };
     assert(loon::begin(frame, 40, 6));
     loon::text(frame, frame.area, 0, 0, "READY界");
     assert(loon_terminal::show(session, display, frame));
-    assert(loon_posix::show(session, display, frame));
+    assert(loon_backend::show(session, display, frame));
     assert(loon_terminal::input(session, keys, 500) == loon::Input.Data);
     assert(keys == "j\x1b[200~\x1b[8;10;20t\x1b[201~");
-    assert(loon_posix::probe_size(session, 1000));
-    assert(loon_posix::area(session) == loon::Rect { 0, 0, 44, 8 });
+    assert(loon_backend::probe_size(session, 1000));
+    assert(loon_backend::area(session) == loon::Rect { 0, 0, 44, 8 });
     assert(loon::begin(frame, 44, 8));
     loon::text(frame, frame.area, 0, 0, "RESIZED");
     assert(loon_terminal::show(session, display, frame));
     assert(loon_terminal::input(session, keys, 500) == loon::Input.Data && keys[0] == 3);
     assert(loon_terminal::close(session));
-    assert(loon_posix::close(session));
+    assert(loon_backend::close(session));
     assert(loon_terminal::input(session, keys, 0) == loon::Input.Closed);
     assert(!loon_terminal::refresh_size(session));
     let inline = loon::TerminalOptions { viewport: loon::inline_viewport(2), size: loon::TerminalSize { 10, 4 }, .. };
@@ -62,14 +61,14 @@ extern "loon_posix" {
 fn await_text(master: i32, captured: u8[>..]&, marker: const u8[:], from: i64 = 0) -> bool {
     let deadline = clock_ns() + 2000000000;
     while find(captured[from..], marker) < 0 && clock_ns() < deadline {
-        var fds = loon_posix::DescriptorSet { [0; 16] };
+        var fds = loon_backend::DescriptorSet { [0; 16] };
         fds.words[master / 64] = (1 as u64) << (master % 64);
-        var timeout = loon_posix::Timeval { 0, 100000, .. };
-        let ready = loon_posix::select(master + 1, fds, 0, 0, timeout);
+        var timeout = loon_backend::Timeval { 0, 100000, .. };
+        let ready = loon_backend::select(master + 1, fds, 0, 0, timeout);
         if ready < 0 { return false; }
         if ready == 0 { continue; }
         var bytes: u8[4096];
-        let count = loon_posix::read(master, bytes[0], 4096);
+        let count = loon_backend::read(master, bytes[0], 4096);
         if count <= 0 { return false; }
         captured.append(bytes[..count]);
     }
@@ -77,7 +76,7 @@ fn await_text(master: i32, captured: u8[>..]&, marker: const u8[:], from: i64 = 
 }
 
 fn send(master: i32, bytes: const u8[:]) {
-    assert(loon_posix::write(master, bytes[0], bytes.len as u64) == bytes.len);
+    assert(loon_backend::write(master, bytes[0], bytes.len as u64) == bytes.len);
 }
 
 fn basic() {
@@ -93,8 +92,8 @@ fn basic() {
     defer { fclose(terminal); }
     let slave = fileno(terminal);
     assert(slave >= 0);
-    var before = loon_posix::TerminalAttributes { [0; 16] };
-    assert(loon_posix::tcgetattr(slave, before) == 0);
+    var before = loon_backend::TerminalAttributes { [0; 16] };
+    assert(loon_backend::tcgetattr(slave, before) == 0);
 
     let pid = fork();
     assert(pid >= 0);
@@ -115,8 +114,8 @@ fn basic() {
     }
     var captured: u8[>..] = [];
     assert(await_text(master, captured, "\x1b[18t"));
-    var raw = loon_posix::TerminalAttributes { [0; 16] };
-    assert(loon_posix::tcgetattr(slave, raw) == 0 && raw != before);
+    var raw = loon_backend::TerminalAttributes { [0; 16] };
+    assert(loon_backend::tcgetattr(slave, raw) == 0 && raw != before);
     assert(find(captured, "\x1b[?1049h") >= 0);
     send(master, "j\x1b[200~\x1b[8;10;20t\x1b[201~\x1b[8;6;");
     sleep_ms(15);
@@ -139,8 +138,8 @@ fn basic() {
     assert(waitpid(pid, result, 0) == pid);
     complete = true;
     assert(result == 0);
-    var after = loon_posix::TerminalAttributes { [0; 16] };
-    assert(loon_posix::tcgetattr(slave, after) == 0);
+    var after = loon_backend::TerminalAttributes { [0; 16] };
+    assert(loon_backend::tcgetattr(slave, after) == 0);
     var system: u8[1536] = [0; 1536];
     assert(uname(system[0]) == 0);
     // Darwin marks pending terminal input in c_lflag. This is kernel state,
@@ -192,9 +191,9 @@ fn finish(pid: i32) -> i32 {
     return result;
 }
 
-fn same_modes(slave: i32, before: loon_posix::TerminalAttributes) -> bool {
-    var after = loon_posix::TerminalAttributes { [0; 16] };
-    assert(loon_posix::tcgetattr(slave, after) == 0);
+fn same_modes(slave: i32, before: loon_backend::TerminalAttributes) -> bool {
+    var after = loon_backend::TerminalAttributes { [0; 16] };
+    assert(loon_backend::tcgetattr(slave, after) == 0);
     var system: u8[1536] = [0; 1536];
     assert(uname(system[0]) == 0);
     var expected = before;
@@ -229,18 +228,18 @@ fn signalled(mode: loon::InterruptMode) {
     var context = loon_terminal::EventLoop { .. };
     loon_terminal::set_timer(context, 1, 20, true);
     let options = loon::TerminalOptions { size: loon::TerminalSize { 40, 6 }, interrupts: mode, .. };
-    let completed = loon_terminal::run<loon_posix::Session>(options) { session =>
+    let completed = loon_terminal::run<loon_backend::Session>(options) { session =>
         loon_terminal::run_loop(session, seen, context, signal_update, signal_paint)
     };
     assert(completed);
-    let kind = loon_posix::interrupt_pending();
+    let kind = loon_backend::interrupt_pending();
     assert(kind != 0);
     write_stdout(str("DONE:", match kind {
         1 => "interrupt", 2 => "terminate", 3 => "hangup", 4 => "break", _ => "none",
     }, "\n"));
 }
 
-fn signalled_native(mode: loon::InterruptMode) {
+fn signalled_public(mode: loon::InterruptMode) {
     var seen = Seen { .. };
     var context = loon_terminal::EventLoop { .. };
     loon_terminal::set_timer(context, 1, 20, true);
@@ -257,8 +256,8 @@ fn signalled_native(mode: loon::InterruptMode) {
 
 fn signalled_quit() { signalled(loon::InterruptMode.Quit); }
 fn signalled_report() { signalled(loon::InterruptMode.Report); }
-fn native_quit() { signalled_native(loon::InterruptMode.Quit); }
-fn native_report() { signalled_native(loon::InterruptMode.Report); }
+fn public_quit() { signalled_public(loon::InterruptMode.Quit); }
+fn public_report() { signalled_public(loon::InterruptMode.Report); }
 
 // Reports the first interruption and keeps running, so only a second one can end it.
 fn stubborn_update(model: Seen&, _context: loon_terminal::EventLoop&, event: loon_terminal::Event,
@@ -279,22 +278,22 @@ fn stubborn() {
 }
 
 // Terminals restore exactly, whatever ends the process, and the application learns what happened.
-// Each case runs on the in-process POSIX session and on the native one an application links, and the
+// Each case runs through the backend session API and through the public `loon_terminal` interruption API, and the
 // keyboard's Ctrl+C is the interruption every system reports.
 fn interrupts() {
     // The last case is the Ctrl+C key, sent as a byte to the raw terminal.
     var cases: i32[4] = [15, 2, 1, 0];
     let names: const u8[:][4] = ["terminate", "interrupt", "hangup", "interrupt"];
-    for native in 2 {
+    for public in 2 {
         for report in 2 {
             for index in cases.len {
                 var pty = Pty { .. };
                 open_pty(pty);
-                var before = loon_posix::TerminalAttributes { [0; 16] };
-                assert(loon_posix::tcgetattr(pty.slave, before) == 0);
+                var before = loon_backend::TerminalAttributes { [0; 16] };
+                assert(loon_backend::tcgetattr(pty.slave, before) == 0);
                 var pid: i32 = 0;
-                if native == 1 {
-                    pid = if report == 1 { launch(pty) { native_report(); } } else { launch(pty) { native_quit(); } };
+                if public == 1 {
+                    pid = if report == 1 { launch(pty) { public_report(); } } else { launch(pty) { public_quit(); } };
                 } else {
                     pid = if report == 1 { launch(pty) { signalled_report(); } } else { launch(pty) { signalled_quit(); } };
                 }
@@ -328,16 +327,16 @@ fn editing() {
     let options = loon::TerminalOptions { size: loon::TerminalSize { 40, 6 }, .. };
     var display = loon::Frame { .. };
     var frame = loon::Frame { .. };
-    var saved = loon_posix::TerminalAttributes { [0; 16] };
-    assert(loon_posix::tcgetattr(0, saved) == 0);
-    let completed = loon_terminal::run<loon_posix::Session>(options) { session =>
+    var saved = loon_backend::TerminalAttributes { [0; 16] };
+    assert(loon_backend::tcgetattr(0, saved) == 0);
+    let completed = loon_terminal::run<loon_backend::Session>(options) { session =>
         assert(loon_terminal::draw(session, display, frame) { view => loon::text(view, view.area, 0, 0, "BEFORE"); });
         let status = loon_terminal::run_process(session, "/bin/sh",
             ["-c", "if stty -a | grep -q ' icanon'; then echo COOKED; fi; exit 7"]);
         assert(status == 7 && session.active);
         assert(loon_terminal::draw(session, display, frame) { view => loon::text(view, view.area, 0, 0, "BEFORE"); });
         // A child that crashes with the terminal in raw mode and mouse reporting on leaves it clean.
-        var inner = loon_posix::TerminalAttributes { [0; 16] };
+        var inner = loon_backend::TerminalAttributes { [0; 16] };
         let crashed = loon_terminal::run_process(session, "/bin/sh",
             ["-c", "stty raw -echo; printf '\\033[?1000h\\033[?1049h'; exit 3"]);
         assert(crashed == 3 && session.active);
@@ -348,15 +347,15 @@ fn editing() {
         flush_stdout();
         // Interrupting this process ends the child and still returns to the session.
         let terminated = loon_terminal::run_process(session, "/bin/sh", ["-c", "echo SLEEPING; exec sleep 30"]);
-        assert(terminated == 143 && session.active && loon_posix::interrupt_pending() != 0);
+        assert(terminated == 143 && session.active && loon_backend::interrupt_pending() != 0);
         true
     };
     assert(completed);
 }
 
 fn attached() {
-    var saved = loon_posix::TerminalAttributes { [0; 16] };
-    assert(loon_posix::tcgetattr(0, saved) == 0);
+    var saved = loon_backend::TerminalAttributes { [0; 16] };
+    assert(loon_backend::tcgetattr(0, saved) == 0);
     let status = loon_terminal::run_attached("/bin/sh", ["-c", "stty raw -echo; printf '\\033[?1004h'; exit 4"], true);
     assert(status == 4);
     assert(same_modes(0, saved));
@@ -371,8 +370,8 @@ fn attached() {
 fn shelling_out() {
     var pty = Pty { .. };
     open_pty(pty);
-    var before = loon_posix::TerminalAttributes { [0; 16] };
-    assert(loon_posix::tcgetattr(pty.slave, before) == 0);
+    var before = loon_backend::TerminalAttributes { [0; 16] };
+    assert(loon_backend::tcgetattr(pty.slave, before) == 0);
     let pid = launch(pty) { editing(); };
     var captured: u8[>..] = [];
     assert(await_text(pty.master, captured, "\x1b[?1049h"));
@@ -397,7 +396,7 @@ fn shelling_out() {
     close_pty(pty);
 
     open_pty(pty);
-    assert(loon_posix::tcgetattr(pty.slave, before) == 0);
+    assert(loon_backend::tcgetattr(pty.slave, before) == 0);
     let second = launch(pty) { attached(); };
     var output: u8[>..] = [];
     assert(await_text(pty.master, output, "\x1b[?1004l"));

@@ -2,30 +2,13 @@ namespace loon_terminal;
 
 import .events;
 
-extern fn backend_init(argc: i32, argv: u64) = "loon_backend_init";
-extern fn backend_trap() -> i32 = "loon_interrupt_trap";
-extern fn backend_release() = "loon_interrupt_release";
-extern fn backend_pending() -> i32 = "loon_interrupt_pending";
-extern fn backend_take() -> i32 = "loon_interrupt_take";
-extern fn backend_clear() = "loon_interrupt_clear";
-extern fn backend_request(kind: i32) = "loon_interrupt_request";
-
-var backend_ready = false;
-
-// The state lives in the native backend, which must be started before it is called.
-fn detail_ready() {
-    if !backend_ready {
-        backend_init(0, 0);
-        backend_ready = true;
-    }
-}
-
-fn native_trap() -> i32 { detail_ready(); return backend_trap(); }
-fn native_release() { detail_ready(); backend_release(); }
-fn native_pending() -> i32 { detail_ready(); return backend_pending(); }
-fn native_take() -> i32 { detail_ready(); return backend_take(); }
-fn native_clear() { detail_ready(); backend_clear(); }
-fn native_request(kind: i32) { detail_ready(); backend_request(kind); }
+// The interruption state belongs to the terminal backend that the application's `platform.goose` selects.
+fn native_trap() -> i32 { return loon_backend::interrupt_trap(); }
+fn native_release() { loon_backend::interrupt_release(); }
+fn native_pending() -> i32 { return loon_backend::interrupt_pending(); }
+fn native_take() -> i32 { return loon_backend::interrupt_take(); }
+fn native_clear() { loon_backend::interrupt_clear(); }
+fn native_request(kind: i32) { loon_backend::interrupt_request(kind); }
 
 fn kind_of(value: i32) -> Interruption {
     return match value { 1 => Interruption.Interrupt, 2 => Interruption.Terminate, 3 => Interruption.Hangup,

@@ -218,7 +218,7 @@ fn run<Session>(session: Session&) -> bool {
     return loon_terminal::run_loop(session, model, context, update, paint);
 }
 
-fn ::main() {
+fn preview() {
     var frame = loon::Frame { .. };
     assert(loon::begin(frame, 100, 26));
     var filter = loon::Editor { .. };

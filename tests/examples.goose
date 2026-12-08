@@ -1,3 +1,4 @@
+import platform;
 import loon from "..";
 import loon.examples.incident_search;
 import loon.examples.operations_dashboard;

@@ -1,3 +1,4 @@
+import platform;
 import loon from "nicodes/loon@v0.1.0";
 
 fn show(label: const u8[:], caps: loon_terminal::TerminalCapabilities) {

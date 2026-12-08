@@ -51,7 +51,8 @@
     <section id="report">
       <h2>Reporting and deciding</h2>
       <p>This headless program uses <code>Report</code> mode. It raises a termination from application code on the third timer tick, receives it as an event, quits, and then reads the interruption after the session closed.</p>
-      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>interrupts.goose</strong><button type="button" class="copy" data-copy aria-label="Copy interrupts.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@v0.1.0&quot;</span>;
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>interrupts.goose</strong><button type="button" class="copy" data-copy aria-label="Copy interrupts.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> platform;
+<span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@v0.1.0&quot;</span>;
 
 struct Seen { ticks: i32 = <span class="syntax-number">0</span>, reported: loon_terminal::Interruption = loon_terminal::Interruption.None }
 
@@ -107,7 +108,8 @@ after clear: interrupted=false</pre></figure>
       <h2>Your own resources and threads</h2>
       <p>If your application owns things that must be set up before the session opens and closed after it (an audio mixer, a log file, worker threads), trap around them. Call <code>interrupt_trap()</code> on the main thread before you start any thread and <code>interrupt_release()</code> after everything is closed. Traps nest, and sessions trap again on their own and release only their share on <code>close</code>. Only the first trap does anything. A <code>false</code> return means the system refused.</p>
       <p>On POSIX the trap blocks SIGINT, SIGTERM and SIGHUP for the calling thread, and threads inherit the block from the thread that starts them. Trap before starting threads so no thread keeps the default signal action. The interruption API belongs to the thread that first used Loon.</p>
-      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>trap.goose</strong><button type="button" class="copy" data-copy aria-label="Copy trap.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@v0.1.0&quot;</span>;
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>trap.goose</strong><button type="button" class="copy" data-copy aria-label="Copy trap.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> platform;
+<span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@v0.1.0&quot;</span>;
 
 <span class="syntax-keyword">fn</span> main() {
     // Trap before starting threads or opening resources, release after everything is closed.

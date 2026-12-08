@@ -39,7 +39,7 @@ ASSETS = (
 SNIPPETS = (
     "hello.goose", "layout.goose", "arrange.goose", "widgets.goose", "charts.goose", "styling.goose", "pixels.goose", "editor.goose",
     "events.goose", "keys.goose", "held.goose", "counter.goose", "viewports.goose", "interrupts.goose",
-    "process.goose", "shellout.goose", "trap.goose", "capabilities.goose", "headless.goose", "compare.goose",
+    "platform_tool.goose", "process.goose", "shellout.goose", "trap.goose", "capabilities.goose", "headless.goose", "compare.goose",
 )
 FRAGMENTS = ("install-goose", "import-loon")
 GOOSE_TOKEN = re.compile(

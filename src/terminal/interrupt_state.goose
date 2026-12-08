@@ -1,8 +1,7 @@
 namespace loon_terminal;
 
-// The process-wide interruption record behind `interrupt_trap`, kept by the native backend (see
-// backend.goose.in). Kinds: 0 none, 1 interrupt, 2 terminate, 3 hangup, 4 break. The operating-system
-// modules add what each system needs to learn of an interruption and call these.
+// The process-wide interruption record behind `interrupt_trap`, kept by the terminal backend.
+// Kinds: 0 none, 1 interrupt, 2 terminate, 3 hangup, 4 break. The operating-system modules add what each system needs to learn of an interruption and call these.
 struct InterruptState {
     pending:  i32 = 0,
     reported: i32 = 0,

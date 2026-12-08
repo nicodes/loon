@@ -1,4 +1,4 @@
-namespace loon_posix;
+namespace loon_backend;
 
 import std;
 import os;
@@ -51,6 +51,14 @@ root struct Session {
     pending:      u8[>..]               = [],
     report_retry: i64                   = 0,
     trapped:      bool                  = false,
+}
+
+// The terminal options a fresh program starts from: the color profile this system's environment reports,
+// with Ansi16 as the fallback.
+fn options() -> loon::TerminalOptions {
+    var options = loon::TerminalOptions { .. };
+    options.profile = loon::detect_color_profile(loon::ColorProfile.Ansi16);
+    return options;
 }
 
 fn detail_write(_session: const Session&, bytes: const u8[:]) -> bool {
@@ -238,6 +246,7 @@ fn open(session: Session&, options: loon::TerminalOptions = loon::TerminalOption
         close(session);
         return false;
     }
+    refresh_size(session);
     return true;
 }
 
