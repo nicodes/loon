@@ -246,7 +246,7 @@ fn open(session: Session&, options: loon::TerminalOptions = loon::TerminalOption
         close(session);
         return false;
     }
-    refresh_size(session);
+    detail_refresh(session, 500);
     return true;
 }
 
@@ -413,13 +413,19 @@ fn detail_system_size() -> loon::TerminalSize {
     return size;
 }
 
-fn refresh_size(session: Session&) -> bool {
+fn refresh_size(session: Session&) -> bool { return detail_refresh(session, 75); }
+
+// `open` waits longer for the terminal's size report than later refreshes do, because a loaded system or a
+// remote terminal can answer slowly and this is the only moment the size is otherwise unknown. When
+// neither the kernel nor the terminal answers, the configured fallback size stays and the next
+// `refresh_size` retries after a five second back-off.
+fn detail_refresh(session: Session&, timeout_ms: i32) -> bool {
     if !session.active { return false; }
     let previous = session.options.size;
     if set_size(session, detail_system_size()) { return session.options.size != previous; }
     let now = clock_ns();
     if session.pending.len != 0 || now < session.report_retry { return false; }
-    if probe_size(session) { return session.options.size != previous; }
+    if probe_size(session, timeout_ms) { return session.options.size != previous; }
     session.report_retry = now + 5000000000;
     return false;
 }
