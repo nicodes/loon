@@ -1,4 +1,4 @@
-import loon from "nicodes/loon@v0.3.0";
+import loon from "nicodes/loon@v0.3.1";
 
 fn show(label: const u8[:], caps: loon_terminal::TerminalCapabilities) {
     print(label, ": name=", caps.name[..], " keyboard=", caps.keyboard, " multiplexer=", caps.multiplexer, " probed=", caps.probed);
