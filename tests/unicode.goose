@@ -41,8 +41,51 @@ fn check_property_lookup() {
     }
 }
 
+// The width fast path must agree with the cluster-by-cluster width for every code point alone and next to ASCII,
+// itself, a combining mark, an ideograph and a Hangul syllable.
+fn reference_width(text: const u8[:]) -> i64 {
+    var width:  i64 = 0;
+    var offset: i64 = 0;
+    while offset < text.len {
+        let glyph = loon::detail_cluster(text, offset);
+        width += glyph.width;
+        offset = glyph.end;
+    }
+    return width;
+}
+
+fn check_width() {
+    let partners: i64[5] = [97, 0x0301, 0x4E00, 0xAC00, 0x1F600];
+    for code in 0x110000 {
+        if code >= 0xD800 && code <= 0xDFFF { continue; }
+        var text: u8[>..] = [];
+        push_utf8(text, code);
+        assert(loon::text_width(text) == reference_width(text));
+        for partner in partners {
+            var pair: u8[>..] = [];
+            push_utf8(pair, code);
+            push_utf8(pair, partner);
+            assert(loon::text_width(pair) == reference_width(pair));
+            push_utf8(pair, code);
+            assert(loon::text_width(pair) == reference_width(pair));
+            var triple: u8[>..] = [];
+            push_utf8(triple, 101);
+            push_utf8(triple, code);
+            push_utf8(triple, partner);
+            push_utf8(triple, 0x0301);
+            push_utf8(triple, 97);
+            assert(loon::text_width(triple) == reference_width(triple));
+            var before: u8[>..] = [];
+            push_utf8(before, partner);
+            push_utf8(before, code);
+            assert(loon::text_width(before) == reference_width(before));
+        }
+    }
+}
+
 fn main() {
     check_property_lookup();
+    check_width();
     var fixture: u8[>..] = [];
     assert(read_file("tests/data/GraphemeBreakTest.txt", fixture));
     let lines = split(fixture, '\n');

@@ -26,8 +26,9 @@ fn detail_record_rows(history: Scrollback&, frame: const Frame&, count: i32) {
             var cell = frame.cells[detail_index(frame.area, x, y)];
             if cell.length != 0 {
                 let offset = history.glyphs.len;
-                history.glyphs.append(frame.glyphs[cell.offset..cell.offset + cell.length]);
-                cell.offset = offset;
+                let start: i64 = cell.offset;
+                history.glyphs.append(frame.glyphs[start..start + cell.length]);
+                cell.offset = offset as i32;
             }
             history.cells.push(cell);
         }
@@ -46,7 +47,10 @@ fn snapshot_scrollback(history: const Scrollback&, out: u8[>..]&) {
             let cell = history.cells[row.index + x];
             if cell.width == 0 { continue; }
             if cell.length == 0 { out.push(' '); }
-            else { out.append(history.glyphs[cell.offset..cell.offset + cell.length]); }
+            else {
+                let start: i64 = cell.offset;
+                out.append(history.glyphs[start..start + cell.length]);
+            }
         }
         out.push('\n');
     }
