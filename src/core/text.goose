@@ -2,6 +2,7 @@ namespace loon;
 
 import std;
 import .unicode_data;
+import .unicode_table;
 
 // The low four bits in the property table hold Grapheme_Cluster_Break.
 const GCB_MASK = 15;
@@ -75,18 +76,7 @@ fn detail_properties(code: i64) -> u16 {
     if code >= 0xAC00 && code <= 0xD7A3 {
         return WIDE | (if (code - 0xAC00) % 28 == 0 { HANGUL_LV } else { HANGUL_LVT });
     }
-    // Narrow the search to the ranges that can touch this code point's 256-wide block.
-    let page = code >> 8;
-    var lo = UNICODE_BLOCK_START[page] as i64;
-    var hi = min((UNICODE_BLOCK_START[page + 1] as i64) + 1, UNICODE_PROPERTIES.len);
-    while lo < hi {
-        let mid = lo + (hi - lo) / 2;
-        let range = UNICODE_PROPERTIES[mid];
-        if code < range.first { hi = mid; }
-        else if code > range.last { lo = mid + 1; }
-        else { return range.flags; }
-    }
-    return 0;
+    return UNICODE_FLAGS[((UNICODE_PAGE[code >> 8] as i64) << 8) | (code & 255)];
 }
 
 fn detail_is_control(kind: u16) -> bool { kind == CR || kind == LF || kind == CONTROL }
@@ -178,6 +168,27 @@ fn detail_cluster(text: const u8[:], at: i64) -> Grapheme {
     return Grapheme { end, if wide || emoji { 2 } else { 1 }, false };
 }
 
+// A two- or three-byte sequence that is valid and not an overlong, surrogate or noncharacter special lead, as the code
+// point, or -1 for anything else (the general decoder then handles it).
+fn detail_simple_rune(text: const u8[:], at: i64) -> i64 {
+    let lead = text[at] as i64;
+    if lead >= 0xC2 && lead < 0xE0 {
+        if at + 1 < text.len && (text[at + 1] & 0xC0) == 0x80 { return ((lead & 0x1F) << 6) | ((text[at + 1] as i64) & 0x3F); }
+    } else if lead >= 0xE1 && lead < 0xF0 && lead != 0xED && at + 2 < text.len {
+        if (text[at + 1] & 0xC0) == 0x80 && (text[at + 2] & 0xC0) == 0x80 {
+            return ((lead & 0x0F) << 12) | (((text[at + 1] as i64) & 0x3F) << 6) | ((text[at + 2] as i64) & 0x3F);
+        }
+    }
+    return -1;
+}
+
+fn detail_flags(code: i64) -> u16 {
+    return UNICODE_FLAGS[((UNICODE_PAGE[code >> 8] as i64) << 8) | (code & 255)];
+}
+
+// Width of text. Printable ASCII, plain base characters (ideographs, Hangul syllables, box-drawing glyphs) and a
+// letter followed by combining marks are resolved here without the cluster-break state machine; everything else
+// (emoji, joiners, Indic scripts, controls, invalid bytes) goes to `detail_grapheme`.
 fn text_width(value: const u8[:]) -> i64 {
     var width = 0;
     var offset = 0;
@@ -186,6 +197,56 @@ fn text_width(value: const u8[:]) -> i64 {
         while offset < value.len && value[offset] >= 32 && value[offset] < 127
               && (offset + 1 == value.len || value[offset + 1] < 128) { width += 1; offset += 1; }
         if offset == value.len { break; }
+        var handled = false;
+        let lead = value[offset];
+        if lead >= 128 {
+            var code = detail_simple_rune(value, offset);
+            while code >= 0x80 {
+                let hangul = code >= 0xAC00 && code <= 0xD7A3;
+                let kind: u16 = if hangul { WIDE | HANGUL_LV } else { detail_flags(code) };
+                if (kind & (INCB_MASK | PICTOGRAPHIC | EMOJI_PRESENTATION | EMOJI)) != 0
+                        || ((kind & GCB_MASK) != 0 && (kind & GCB_MASK) != HANGUL_LV) { break; }
+                let end = offset + (if code < 0x800 { 2 } else { 3 });
+                let cells = if (kind & WIDE) != 0 { 2 } else { 1 };
+                if end == value.len || value[end] < 128 {
+                    width += cells;
+                    offset = end;
+                    handled = true;
+                    break;
+                }
+                let next = detail_simple_rune(value, end);
+                if next < 0x80 || (next >= 0xAC00 && next <= 0xD7A3) || (detail_flags(next) & GCB_MASK) != 0 { break; }
+                // The next character starts its own cluster and is already decoded: carry on from it.
+                width += cells;
+                offset = end;
+                code = next;
+                handled = true;
+            }
+        } else if lead >= 32 && lead < 127 && lead != 35 && lead != 42 && (lead < 48 || lead > 57) {
+            // A letter or symbol with combining marks after it: marks of plain Extend class add no width.
+            var end = offset + 1;
+            var marks = 0;
+            while end < value.len && value[end] >= 128 {
+                let mark = detail_simple_rune(value, end);
+                if mark < 0x80 { break; }
+                let kind = detail_flags(mark);
+                if (kind & (GCB_MASK | PICTOGRAPHIC | EMOJI_PRESENTATION | EMOJI | WIDE)) != EXTEND
+                        || (kind & INCB_MASK) == INCB_LINKER { break; }
+                end += if mark < 0x800 { 2 } else { 3 };
+                marks += 1;
+            }
+            let settled = if end == value.len || value[end] < 128 { true } else {
+                let after = detail_simple_rune(value, end);
+                after >= 0x80 && (detail_flags(after) & GCB_MASK) != EXTEND && (detail_flags(after) & GCB_MASK) != ZWJ
+                    && (detail_flags(after) & GCB_MASK) != SPACING_MARK
+            };
+            if marks > 0 && settled {
+                width += 1;
+                offset = end;
+                handled = true;
+            }
+        }
+        if handled { continue; }
         let glyph = detail_grapheme(value, offset);
         width += glyph.width;
         offset = glyph.end;

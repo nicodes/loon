@@ -17,8 +17,8 @@ struct Cursor {
 struct Cell {
     style:  Style = Style { .. },
     width:  i32   = 1,
-    offset: i64   = 0,
-    length: i64   = 0,
+    offset: i32   = 0,
+    length: i32   = 0,
 }
 
 root struct Frame {
@@ -45,7 +45,7 @@ fn begin(frame: Frame&, width: i32, height: i32, style: Style = Style { .. }) ->
     frame.glyphs.clear();
     frame.cells.clear();
     let blank = Cell { style: style, .. };
-    for i in count { frame.cells.push(blank); }
+    frame.cells.resize(count, blank);
     return true;
 }
 
@@ -65,14 +65,16 @@ fn cell_at(frame: const Frame&, x: i32, y: i32) -> Cell, bool {
 // The bytes a cell shows: a blank cell holds no glyph bytes.
 fn detail_cell_glyph(frame: const Frame&, cell: const Cell&) -> const u8[:] {
     if cell.length == 0 { return " "; }
-    return frame.glyphs[cell.offset..cell.offset + cell.length];
+    let start: i64 = cell.offset;
+    return frame.glyphs[start..start + cell.length];
 }
 
 fn glyph_at(frame: const Frame&, x: i32, y: i32) -> const u8[:] {
     let cell, found = cell_at(frame, x, y);
     if !found || cell.width == 0 { return ""; }
     if cell.length == 0 { return " "; }
-    return frame.glyphs[cell.offset..cell.offset + cell.length];
+    let start: i64 = cell.offset;
+    return frame.glyphs[start..start + cell.length];
 }
 
 fn detail_erase(frame: Frame&, index: i64) {
@@ -95,7 +97,7 @@ fn detail_put(frame: Frame&, index: i64, glyph: const u8[:], width: i32, style: 
     }
     let offset = frame.glyphs.len;
     if glyph.len == 1 { frame.glyphs.push(glyph[0]); } else { frame.glyphs.append(glyph); }
-    frame.cells[index] = Cell { style, width, offset, glyph.len };
+    frame.cells[index] = Cell { style, width, offset as i32, glyph.len as i32 };
 }
 
 fn fill(frame: Frame&, area: Rect, style: Style) {
@@ -147,7 +149,9 @@ fn detail_same_cell(before: const Frame&, after: const Frame&, index: i64) -> bo
     if a.length == b.length {
         if a.length == 0 { return true; }
         if a.length == 1 { return before.glyphs[a.offset] == after.glyphs[b.offset]; }
-        return before.glyphs[a.offset..a.offset + a.length] == after.glyphs[b.offset..b.offset + b.length];
+        let from: i64 = a.offset;
+        let to:   i64 = b.offset;
+        return before.glyphs[from..from + a.length] == after.glyphs[to..to + b.length];
     }
     if a.length == 0 { return b.length == 1 && after.glyphs[b.offset] == ' '; }
     if b.length == 0 { return a.length == 1 && before.glyphs[a.offset] == ' '; }
