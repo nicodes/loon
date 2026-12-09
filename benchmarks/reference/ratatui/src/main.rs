@@ -1,4 +1,4 @@
-//! Development-only Ratatui 0.30 reference for tools/bench/bench.goose. It builds the same deterministic
+//! Development-only Ratatui 0.30 reference for benchmarks/bench.goose. It builds the same deterministic
 //! scenes and prints the same lines: name,median_ns_per_op,min_ns_per_op,max_ns_per_op,bytes
 use std::cell::RefCell;
 use std::hint::black_box;
