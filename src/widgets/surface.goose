@@ -295,6 +295,16 @@ fn detail_surface_cell(frame: Frame&, x: i32, y: i32, surface: const Surface&, p
     if opaque == 0 { return; }
     let full: u32 = (1 << count) - 1;
     let index = detail_index(frame.area, x, y);
+    if mode == SurfaceMode.HalfBlock && opaque == full {
+        // Two opaque pixels: the general split reduces to "same color, or top over bottom".
+        if detail_distance(cells[0], cells[1]) == 0 {
+            let color = pixel_color(cells[0]);
+            detail_put(frame, index, " ", 1, Style { fg: color, bg: color, .. });
+        } else {
+            detail_put(frame, index, "▀", 1, Style { fg: pixel_color(cells[0]), bg: pixel_color(cells[1]), .. });
+        }
+        return;
+    }
     let below = frame.cells[index].style.bg;
     var ink: u32 = opaque;
     var fg = detail_average(cells, count, opaque);
