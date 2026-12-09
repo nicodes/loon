@@ -115,7 +115,10 @@ fn detail_grapheme(text: const u8[:], at: i64) -> Grapheme {
     if byte >= 32 && byte < 127 && (at + 1 == text.len || text[at + 1] < 128) {
         return Grapheme { at + 1, 1, false };
     }
+    return detail_cluster(text, at);
+}
 
+fn detail_cluster(text: const u8[:], at: i64) -> Grapheme {
     let first = detail_decode(text, at);
     if !first.valid { return Grapheme { first.end, 1, true }; }
     var previous = detail_properties(first.value);
