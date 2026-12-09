@@ -49,7 +49,7 @@
       </ul>
       <p>This live program draws a menu. Press <kbd>s</kbd> to run a shell command in the terminal, then it comes back with the status. It was run in a pseudo-terminal while verifying these pages: the alternate screen was left, the child's output appeared, the UI came back and showed status 0.</p>
       <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>shellout.goose</strong><button type="button" class="copy" data-copy aria-label="Copy shellout.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> platform.loon;
-<span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@v0.3.0&quot;</span>;
+<span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@v0.3.1&quot;</span>;
 <span class="syntax-keyword">import</span> loon.terminal;
 <span class="syntax-keyword">import</span> std;
 
@@ -97,7 +97,7 @@ struct Model { status: i32 = -<span class="syntax-number">2</span> }
     <section id="test">
       <h2>Testing without a real child</h2>
       <p><code>loon_test::Session</code> records the call instead of starting a program, and returns the status you set in <code>session.process_status</code>. Use it to test that your UI reacts to the exit code and repaints.</p>
-      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>process.goose</strong><button type="button" class="copy" data-copy aria-label="Copy process.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@v0.3.0&quot;</span>;
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>process.goose</strong><button type="button" class="copy" data-copy aria-label="Copy process.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@v0.3.1&quot;</span>;
 
 <span class="syntax-keyword">fn</span> main() {
     <span class="syntax-keyword">var</span> display = loon::Frame { .. };

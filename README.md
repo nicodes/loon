@@ -1,4 +1,4 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 191a168288ccb35ce83093de04d7c1427424d43e801574a60770d67ff428779d -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 07bb477e17b2ff1b6a3f157eb98d6b2239ee0487b7b40a52552202224cb93824 -->
 
 # Loon
 
@@ -8,10 +8,10 @@ The documentation site has a quickstart, guides for each area of the library wit
 
 ## Run the examples
 
-Install [Goose v2026.4](https://github.com/aardappel/goose/releases/tag/v2026.4), then run an example from the [Loon v0.3.0](https://github.com/nicodes/loon/releases/tag/v0.3.0) checkout.
+Install [Goose v2026.4](https://github.com/aardappel/goose/releases/tag/v2026.4), then run an example from the [Loon v0.3.1](https://github.com/nicodes/loon/releases/tag/v0.3.1) checkout.
 
 ```sh
-git clone --branch v0.3.0 https://github.com/nicodes/loon.git
+git clone --branch v0.3.1 https://github.com/nicodes/loon.git
 cd loon
 mise trust
 mise install --locked
@@ -42,7 +42,7 @@ Drawing and headless rendering need only `import loon`. Opening a live terminal 
 Declare the tagged package in your Goose entry file. Use a relative directory such as `../loon` to develop against a local checkout.
 
 ```goose
-import loon from "nicodes/loon@v0.3.0";
+import loon from "nicodes/loon@v0.3.1";
 import os;
 
 fn main() {
@@ -88,7 +88,7 @@ goose run tools/gen_platform.goose -- . loon loon.terminal
 
 ```goose
 import platform.loon;
-import loon from "nicodes/loon@v0.3.0";
+import loon from "nicodes/loon@v0.3.1";
 import loon.terminal;
 ```
 
@@ -157,6 +157,8 @@ mise run check
 `mise run check` runs `setup` first, which generates the git-ignored `platform/loon.goose` next to each main file in `tests/`, `tools/examples/`, and `examples/picker/`. Run `mise run setup` yourself before `goose run` on a single live test. The test task also type-checks every documentation snippet in `docs/code` against this checkout (`mise run test:docs`).
 
 Run an individual suite with `mise exec -- goose run --debug tests/events.goose`.
+
+Run `mise run bench` to time Loon's frame rendering, buffer diffing, escape output, text layout and widgets against a development-only Ratatui 0.30 reference. It needs cargo, builds in `.artifacts/bench`, and prints median microseconds with the spread across runs; set `BENCH_CPUS=<cpu list>` to pin both programs with `taskset`. Both programs build the same scenes from `tools/bench`.
 
 ## License
 
