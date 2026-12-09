@@ -44,14 +44,60 @@ def compilers():
                 rustc=capture(["rustc", "--version"]))
 
 
-def build_loon(output):
-    subprocess.run(["goose", "build", "--offline", "benchmarks/bench.goose", "-o", str(output)], cwd=ROOT, check=True)
+CONFIGS = ("baseline", "native")  # the CPU target of every program: what a plain compiler gives, and -march=native
 
 
-def build_ratatui():
-    env = dict(os.environ, CARGO_TARGET_DIR=str(SCRATCH / "ratatui-target"))
+def probe_flags(flag):
+    run_probe = subprocess.run(["cc", *flag, "-dM", "-E", "-x", "c", os.devnull], capture_output=True, text=True)
+    return run_probe.returncode == 0 and "__AVX2__" not in run_probe.stdout
+
+
+def cc_flags(config):
+    """C and C++ flags that fix the CPU target, the same for Goose's generated C and the C references.
+
+    Baseline is the compiler's default x86-64 (SSE2) target; Zig cc defaults to the host CPU instead, so it is
+    pinned with -mcpu=baseline. Native is -march=native."""
+    if config == "native":
+        return ["-march=native"]
+    if probe_flags(["-march=x86-64"]):
+        return ["-march=x86-64", "-mtune=generic"]
+    if probe_flags(["-mcpu=baseline"]):  # Zig cc does not parse -march=x86-64; baseline is its generic target
+        return ["-mcpu=baseline"]
+    return []
+
+
+def rust_flags(config):
+    return "-C target-cpu=native" if config == "native" else ""
+
+
+def toolchain(config):
+    """Environment whose `cc` and `c++` add the config's flags, for Goose's C build and the C references."""
+    flags = cc_flags(config)
+    shim = SCRATCH / f"shim-{config}"
+    shim.mkdir(parents=True, exist_ok=True)
+    for name in ("cc", "c++"):
+        real = shutil.which(name)
+        if real:
+            script = shim / name
+            script.write_text('#!/bin/sh\nexec "%s" %s "$@"\n' % (real, " ".join(flags)))
+            script.chmod(0o755)
+    return dict(os.environ, PATH=str(shim) + os.pathsep + os.environ["PATH"]), flags
+
+
+def describe(config):
+    return dict(goose_cc="cc -O2 " + " ".join(cc_flags(config)), rust="RUSTFLAGS='%s' (opt-level 3, lto)" % rust_flags(config),
+                compiler_default_native=not probe_flags([]))
+
+
+def build_loon(output, config):
+    env, _ = toolchain(config)
+    subprocess.run(["goose", "build", "--offline", "benchmarks/bench.goose", "-o", str(output)], cwd=ROOT, check=True, env=env)
+
+
+def build_ratatui(config):
+    env = dict(os.environ, CARGO_TARGET_DIR=str(SCRATCH / f"ratatui-target-{config}"), RUSTFLAGS=rust_flags(config))
     subprocess.run(["cargo", "build", "--release", "--quiet"], cwd=ROOT / "benchmarks/reference/ratatui", env=env, check=True)
-    return SCRATCH / "ratatui-target/release/loon-bench-ratatui"
+    return SCRATCH / f"ratatui-target-{config}/release/loon-bench-ratatui"
 
 
 def run(binary, cpus, filter_text):
@@ -73,15 +119,16 @@ def main():
     parser.add_argument("--filter", default="")
     parser.add_argument("--loon-only", action="store_true")
     parser.add_argument("--loon-binary")
+    parser.add_argument("--config", default="baseline", choices=CONFIGS, help="CPU target of both programs: generic x86-64 (the default, and the only one published) or native")
     parser.add_argument("--json")
     parser.add_argument("--record", action="store_true", help="write benchmarks/results/<date>-<version>.json")
     parser.add_argument("--version", default="")
     args = parser.parse_args()
     SCRATCH.mkdir(parents=True, exist_ok=True)
-    loon = Path(args.loon_binary) if args.loon_binary else SCRATCH / "loon-bench"
+    loon = Path(args.loon_binary) if args.loon_binary else SCRATCH / f"loon-bench-{args.config}"
     if not args.loon_binary:
-        build_loon(loon)
-    ratatui = None if args.loon_only else build_ratatui()
+        build_loon(loon, args.config)
+    ratatui = None if args.loon_only else build_ratatui(args.config)
     samples = {"loon": {}, "ratatui": {}}
     sizes = {"loon": {}, "ratatui": {}}
     for _ in range(args.runs):
@@ -126,7 +173,7 @@ def main():
         Path(target).write_text(json.dumps(dict(
             project="loon", version=args.version or None, commit=capture(["git", "rev-parse", "HEAD"]),
             date=datetime.date.today().isoformat(), pinning=args.cpus or "none", runs=args.runs, machine=machine(),
-            compilers=compilers(), references=REFERENCES, results=result), indent=1))
+            compilers=compilers(), references=REFERENCES, configuration=args.config, flags=describe(args.config), results=result), indent=1))
 
 
 if __name__ == "__main__":
