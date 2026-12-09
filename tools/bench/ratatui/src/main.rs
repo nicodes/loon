@@ -120,6 +120,10 @@ fn bench_grid(b: &Bench, width: u16, height: u16, cjk: bool, tag: &str) {
     let area = Rect::new(0, 0, width, height);
     let mut frame = Buffer::empty(area);
     let cells = width as u64 * height as u64;
+    b.report(&format!("{tag}.begin"), 200000 / cells + 1, 0, || {
+        frame.reset();
+        black_box(&frame);
+    });
     b.report(&format!("{tag}.render"), 200000 / cells + 1, 0, || {
         frame.reset();
         paint_grid(&mut frame, &segs);

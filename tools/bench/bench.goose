@@ -95,6 +95,7 @@ fn bench_grid(width: i32, height: i32, cjk: bool, tag: const u8[:]) {
     var segs = Pool { .. };
     make_segments(segs, height * 3, chars, source);
     var frame = loon::Frame { .. };
+    report(label(tag, ".begin"), 200000 / (width * height) + 1, 0) { assert(loon::begin(frame, width, height)); }
     report(label(tag, ".render"), 200000 / (width * height) + 1, 0) {
         assert(loon::begin(frame, width, height));
         paint_grid(frame, segs, cjk);
