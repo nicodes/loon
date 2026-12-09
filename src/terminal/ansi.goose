@@ -295,13 +295,13 @@ fn ansi_hyperlink(out: u8[>..]&, url: const u8[:], label: const u8[:], style: St
 fn detail_render_row(frame: const Frame&, row: i32, profile: ColorProfile, out: u8[>..]&) {
     var style = Style { .. };
     for col in frame.area.width {
-        let cell = frame.cells[detail_index(frame.area, col, row)];
+        let cell .= frame.cells[detail_index(frame.area, col, row)];
         if cell.width == 0 { continue; }
         if style != cell.style {
             style = cell.style;
             detail_ansi_style(out, style, profile);
         }
-        out.append(glyph_at(frame, col, row));
+        out.append(detail_cell_glyph(frame, cell));
     }
     out.append("\x1b[0m");
 }
@@ -331,7 +331,7 @@ fn encode_frame(before: const Frame&, after: const Frame&, area: Rect, mode: Vie
         var next = -1;
         for col in area.width {
             let index = detail_index(after.area, col, row);
-            let cell = after.cells[index];
+            let cell .= after.cells[index];
             if cell.width == 0 || (!full && detail_same_cell(before, after, index)) { continue; }
             if !painted {
                 out.append("\x1b[?25l");
@@ -346,7 +346,7 @@ fn encode_frame(before: const Frame&, after: const Frame&, area: Rect, mode: Vie
                 active = cell.style;
                 has_style = true;
             }
-            out.append(glyph_at(after, col, row));
+            out.append(detail_cell_glyph(after, cell));
             next = col + cell.width;
         }
     }
