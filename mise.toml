@@ -82,6 +82,7 @@ done
 goose run tools/examples/preview.goose -- widgets calendar
 goose run tools/examples/preview.goose -- widgets map
 goose check tools/examples/main.goose
+goose check tools/bench/bench.goose
 for example in dashboard search widgets pixels; do
   mise run "example:$example" -- --help
 done
@@ -106,6 +107,10 @@ fi
 [tasks.check]
 description = "Run the same formatting and test checks as CI"
 run = [{ task = "setup" }, { task = "lint" }, { task = "test" }]
+
+[tasks.bench]
+description = "Benchmark Loon against the development-only Ratatui 0.30 reference (needs cargo; BENCH_CPUS pins with taskset)"
+run = "python3 tools/bench/run.py"
 
 [tasks."example:dashboard"]
 description = "Open the operations dashboard example"
