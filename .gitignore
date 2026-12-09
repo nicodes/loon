@@ -4,4 +4,4 @@
 /tools/examples/platform/
 /.docs-check/
 /.artifacts/
-/tools/bench/ratatui/target/
+/benchmarks/reference/ratatui/target/

@@ -1,12 +1,14 @@
 """Build and run the Loon and Ratatui benchmark programs interleaved, and print median tables.
 
-    python tools/bench/run.py [--runs 5] [--cpus 14-15] [--filter text] [--loon-only] [--json out.json]
+    python benchmarks/run.py [--runs 5] [--cpus 14-15] [--filter text] [--loon-only] [--json out.json]
 
 Each program prints name,median_ns,min_ns,max_ns,bytes per scenario (the median of 9 batches). This driver
 runs each program --runs times, alternating Loon and Ratatui, pins them with taskset when available, and
 reports the median across runs and the spread (max/min of the per-run medians).
 """
 import argparse
+import datetime
+import platform
 import json
 import os
 import shutil
@@ -15,17 +17,40 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 SCRATCH = Path(os.environ.get("LOON_BENCH_DIR", ROOT / ".artifacts" / "bench"))
 
 
+REFERENCES = {"ratatui": "0.30.0 (Cargo.lock, crossterm backend)", "unicode-width": "0.2 (Cargo.lock)"}
+
+
+def capture(cmd):
+    try:
+        return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    except OSError:
+        return ""
+
+
+def machine():
+    try:
+        cpu = next(line.split(":", 1)[1].strip() for line in open("/proc/cpuinfo") if line.startswith("model name"))
+    except (OSError, StopIteration):
+        cpu = platform.processor()
+    return dict(cpu=cpu, logical_cpus=os.cpu_count(), os=platform.platform(), kernel=platform.release())
+
+
+def compilers():
+    return dict(goose=capture(["goose", "--version"]), cc=capture(["cc", "--version"]).splitlines()[:1],
+                rustc=capture(["rustc", "--version"]))
+
+
 def build_loon(output):
-    subprocess.run(["goose", "build", "--offline", "tools/bench/bench.goose", "-o", str(output)], cwd=ROOT, check=True)
+    subprocess.run(["goose", "build", "--offline", "benchmarks/bench.goose", "-o", str(output)], cwd=ROOT, check=True)
 
 
 def build_ratatui():
     env = dict(os.environ, CARGO_TARGET_DIR=str(SCRATCH / "ratatui-target"))
-    subprocess.run(["cargo", "build", "--release", "--quiet"], cwd=ROOT / "tools/bench/ratatui", env=env, check=True)
+    subprocess.run(["cargo", "build", "--release", "--quiet"], cwd=ROOT / "benchmarks/reference/ratatui", env=env, check=True)
     return SCRATCH / "ratatui-target/release/loon-bench-ratatui"
 
 
@@ -49,6 +74,8 @@ def main():
     parser.add_argument("--loon-only", action="store_true")
     parser.add_argument("--loon-binary")
     parser.add_argument("--json")
+    parser.add_argument("--record", action="store_true", help="write benchmarks/results/<date>-<version>.json")
+    parser.add_argument("--version", default="")
     args = parser.parse_args()
     SCRATCH.mkdir(parents=True, exist_ok=True)
     loon = Path(args.loon_binary) if args.loon_binary else SCRATCH / "loon-bench"
@@ -87,8 +114,19 @@ def main():
         lb = row["loon"]["bytes"] or ""
         rb = row.get("ratatui", {}).get("bytes", "") or ""
         print(f"| {name} | {l} | {ls} | {r} | {rs} | {ratio} | {lb} | {rb} |")
-    if args.json:
-        Path(args.json).write_text(json.dumps(result, indent=1))
+    target = args.json
+    if args.record:
+        version = args.version or capture(["git", "describe", "--tags", "--abbrev=0"])
+        target = str(ROOT / "benchmarks" / "results" / f"{datetime.date.today().isoformat()}-{version}.json")
+        Path(target).parent.mkdir(exist_ok=True)
+    if target:
+        for name, row in result.items():
+            for side in row:
+                row[side]["raw_ns"] = samples[side][name]
+        Path(target).write_text(json.dumps(dict(
+            project="loon", version=args.version or None, commit=capture(["git", "rev-parse", "HEAD"]),
+            date=datetime.date.today().isoformat(), pinning=args.cpus or "none", runs=args.runs, machine=machine(),
+            compilers=compilers(), references=REFERENCES, results=result), indent=1))
 
 
 if __name__ == "__main__":

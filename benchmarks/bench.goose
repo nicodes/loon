@@ -1,8 +1,8 @@
-// Loon benchmark harness. Pairs with tools/bench/ratatui (the development-only Ratatui 0.30 reference):
+// Loon benchmark harness. Pairs with benchmarks/reference/ratatui (the development-only Ratatui 0.30 reference):
 // both programs build the same deterministic scenes and print one line per scenario,
 //   name,median_ns_per_op,min_ns_per_op,max_ns_per_op,bytes
-// goose build tools/bench/bench.goose -o loon-bench && loon-bench [filter]
-import loon from "../..";
+// goose build benchmarks/bench.goose -o loon-bench && loon-bench [filter]
+import loon from "..";
 import std;
 import os;
 
