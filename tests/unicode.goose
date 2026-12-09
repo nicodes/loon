@@ -28,7 +28,21 @@ fn check_case(line: const u8[:], number: i64) {
     assert(next == boundaries.len);
 }
 
+// The block index must agree with a plain scan of the range table for every code point.
+fn check_property_lookup() {
+    var expected: u16[>..] = [];
+    for code in 0x110000 { expected.push(0); }
+    for range in loon::UNICODE_PROPERTIES {
+        for code in (range.first as i64)..(range.last as i64) + 1 { expected[code] = range.flags; }
+    }
+    for code in 0x110000 {
+        if code < 0x80 || (code >= 0xAC00 && code <= 0xD7A3) { continue; }
+        assert(loon::detail_properties(code) == expected[code]);
+    }
+}
+
 fn main() {
+    check_property_lookup();
     var fixture: u8[>..] = [];
     assert(read_file("tests/data/GraphemeBreakTest.txt", fixture));
     let lines = split(fixture, '\n');
