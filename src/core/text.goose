@@ -35,6 +35,19 @@ fn detail_decode(text: const u8[:], at: i64) -> Rune {
     let lead = text[at] as i64;
     if lead < 0x80 { return Rune { lead, at + 1, true }; }
     if lead < 0xC2 || lead > 0xF4 { return Rune { 0xFFFD, at + 1, false }; }
+    // Complete two- and three-byte sequences without the special overlong and surrogate leads.
+    if lead < 0xE0 {
+        if at + 1 < text.len {
+            let second = text[at + 1] as i64;
+            if (second & 0xC0) == 0x80 { return Rune { ((lead & 0x1F) << 6) | (second & 0x3F), at + 2, true }; }
+        }
+    } else if lead < 0xF0 && lead != 0xE0 && lead != 0xED && at + 2 < text.len {
+        let second = text[at + 1] as i64;
+        let third = text[at + 2] as i64;
+        if (second & 0xC0) == 0x80 && (third & 0xC0) == 0x80 {
+            return Rune { ((lead & 0x0F) << 12) | ((second & 0x3F) << 6) | (third & 0x3F), at + 3, true };
+        }
+    }
 
     let size = if lead < 0xE0 { 2 } else if lead < 0xF0 { 3 } else { 4 };
     var value = lead & (0x7F >> size);
@@ -62,8 +75,10 @@ fn detail_properties(code: i64) -> u16 {
     if code >= 0xAC00 && code <= 0xD7A3 {
         return WIDE | (if (code - 0xAC00) % 28 == 0 { HANGUL_LV } else { HANGUL_LVT });
     }
-    var lo = 0;
-    var hi = UNICODE_PROPERTIES.len;
+    // Narrow the search to the ranges that can touch this code point's 256-wide block.
+    let page = code >> 8;
+    var lo = UNICODE_BLOCK_START[page] as i64;
+    var hi = min((UNICODE_BLOCK_START[page + 1] as i64) + 1, UNICODE_PROPERTIES.len);
     while lo < hi {
         let mid = lo + (hi - lo) / 2;
         let range = UNICODE_PROPERTIES[mid];
@@ -100,7 +115,10 @@ fn detail_grapheme(text: const u8[:], at: i64) -> Grapheme {
     if byte >= 32 && byte < 127 && (at + 1 == text.len || text[at + 1] < 128) {
         return Grapheme { at + 1, 1, false };
     }
+    return detail_cluster(text, at);
+}
 
+fn detail_cluster(text: const u8[:], at: i64) -> Grapheme {
     let first = detail_decode(text, at);
     if !first.valid { return Grapheme { first.end, 1, true }; }
     var previous = detail_properties(first.value);
@@ -114,7 +132,20 @@ fn detail_grapheme(text: const u8[:], at: i64) -> Grapheme {
     var indic = (previous & INCB_MASK) == INCB_CONSONANT;
     var indic_linked = false;
     var end = first.end;
+    // A plain base character, such as a CJK ideograph, a box-drawing glyph or a Hangul syllable, ends its
+    // cluster when the next character has no cluster-break property of its own.
+    if base && (previous & (INCB_MASK | PICTOGRAPHIC | EMOJI_PRESENTATION | EMOJI)) == 0
+            && (kind == 0 || kind == HANGUL_LV || kind == HANGUL_LVT) {
+        if end == text.len || text[end] < 128 { return Grapheme { end, if wide { 2 } else { 1 }, false }; }
+        let following = detail_decode(text, end);
+        if following.valid && (detail_properties(following.value) & GCB_MASK) == 0 {
+            return Grapheme { end, if wide { 2 } else { 1 }, false };
+        }
+    }
     while end < text.len {
+        // Plain printable ASCII always starts a new cluster, except after a Prepend character.
+        let lead = text[end];
+        if lead >= 32 && lead < 127 && (previous & GCB_MASK) != PREPEND { break; }
         let rune = detail_decode(text, end);
         if !rune.valid { break; }
         let next = detail_properties(rune.value);
@@ -151,6 +182,10 @@ fn text_width(value: const u8[:]) -> i64 {
     var width = 0;
     var offset = 0;
     while offset < value.len {
+        // A run of printable ASCII is one cell per byte.
+        while offset < value.len && value[offset] >= 32 && value[offset] < 127
+              && (offset + 1 == value.len || value[offset + 1] < 128) { width += 1; offset += 1; }
+        if offset == value.len { break; }
         let glyph = detail_grapheme(value, offset);
         width += glyph.width;
         offset = glyph.end;
