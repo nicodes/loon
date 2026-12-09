@@ -62,6 +62,12 @@ fn cell_at(frame: const Frame&, x: i32, y: i32) -> Cell, bool {
     return frame.cells[detail_index(frame.area, x, y)], true;
 }
 
+// The bytes a cell shows: a blank cell holds no glyph bytes.
+fn detail_cell_glyph(frame: const Frame&, cell: const Cell&) -> const u8[:] {
+    if cell.length == 0 { return " "; }
+    return frame.glyphs[cell.offset..cell.offset + cell.length];
+}
+
 fn glyph_at(frame: const Frame&, x: i32, y: i32) -> const u8[:] {
     let cell, found = cell_at(frame, x, y);
     if !found || cell.width == 0 { return ""; }
@@ -81,24 +87,27 @@ fn detail_erase(frame: Frame&, index: i64) {
 }
 
 fn detail_put(frame: Frame&, index: i64, glyph: const u8[:], width: i32, style: Style) {
-    detail_erase(frame, index);
+    // Only a half of a wide glyph has a partner to blank; the final write replaces a plain cell anyway.
+    if frame.cells[index].width != 1 { detail_erase(frame, index); }
     if width == 2 {
         detail_erase(frame, index + 1);
         frame.cells[index + 1] = Cell { style: style, width: 0, .. };
     }
     let offset = frame.glyphs.len;
-    frame.glyphs.append(glyph);
+    if glyph.len == 1 { frame.glyphs.push(glyph[0]); } else { frame.glyphs.append(glyph); }
     frame.cells[index] = Cell { style, width, offset, glyph.len };
 }
 
 fn fill(frame: Frame&, area: Rect, style: Style) {
     let clip = intersect(frame.area, area);
+    let blank = Cell { style: style, .. };
     for row in clip.height {
         let start = detail_index(frame.area, clip.x, clip.y + row);
         for col in clip.width {
             let index = start + col;
-            detail_erase(frame, index);
-            frame.cells[index] = Cell { style: style, .. };
+            // Only half of a wide glyph has a partner to blank; a plain cell is simply replaced.
+            if frame.cells[index].width != 1 { detail_erase(frame, index); }
+            frame.cells[index] = blank;
         }
     }
 }
@@ -131,13 +140,18 @@ fn snapshot(frame: const Frame&, out: u8[>..]&) {
 }
 
 fn detail_same_cell(before: const Frame&, after: const Frame&, index: i64) -> bool {
-    let a = before.cells[index];
-    let b = after.cells[index];
-    if a.style != b.style || a.width != b.width { return false; }
+    let a .= before.cells[index];
+    let b .= after.cells[index];
+    if a.width != b.width || a.style != b.style { return false; }
     // A space written as text and an untouched blank have the same appearance.
-    let left = if a.length == 0 { " " } else { before.glyphs[a.offset..a.offset + a.length] };
-    let right = if b.length == 0 { " " } else { after.glyphs[b.offset..b.offset + b.length] };
-    return left == right;
+    if a.length == b.length {
+        if a.length == 0 { return true; }
+        if a.length == 1 { return before.glyphs[a.offset] == after.glyphs[b.offset]; }
+        return before.glyphs[a.offset..a.offset + a.length] == after.glyphs[b.offset..b.offset + b.length];
+    }
+    if a.length == 0 { return b.length == 1 && after.glyphs[b.offset] == ' '; }
+    if b.length == 0 { return a.length == 1 && before.glyphs[a.offset] == ' '; }
+    return false;
 }
 
 fn diff(before: const Frame&, after: const Frame&, changed: Point[>..]&) -> Damage {
