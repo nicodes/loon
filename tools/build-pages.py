@@ -26,6 +26,7 @@ PAGES = {
     "guides/testing": ("Guides", "Headless testing", "Test applications with an in-memory session, frame assertions and scrollback"),
     "api": ("API", "API reference", "Every public function, type and constant in Loon, generated from source"),
     "docs": ("Docs", "Docs", "How Loon renders, reads events and selects a terminal backend, and how to run its examples"),
+    "benchmarks": ("Benchmarks", "Benchmarks", "Loon against Ratatui 0.30: method, results with a verdict per scenario and how to rerun them"),
     "contribute": ("Contribute", "Contributing", "Commands for building, testing and publishing Loon"),
 }
 DOCS_REDIRECTS = {"architecture": "#architecture"}
