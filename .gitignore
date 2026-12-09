@@ -3,3 +3,5 @@
 /examples/picker/platform/
 /tools/examples/platform/
 /.docs-check/
+/.artifacts/
+/tools/bench/ratatui/target/
