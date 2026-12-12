@@ -76,14 +76,14 @@ for suite in tests/*.goose; do
   goose run --debug "$suite"
 done
 
-for example in dashboard search widgets pixels; do
+for example in dashboard search widgets pixels editor; do
   goose run tools/examples/preview.goose -- "$example"
 done
 goose run tools/examples/preview.goose -- widgets calendar
 goose run tools/examples/preview.goose -- widgets map
 goose check tools/examples/main.goose
 goose check benchmarks/bench.goose
-for example in dashboard search widgets pixels; do
+for example in dashboard search widgets pixels editor; do
   mise run "example:$example" -- --help
 done
 
@@ -127,6 +127,10 @@ run = "goose run tools/examples/main.goose -- widgets"
 [tasks."example:pixels"]
 description = "Open the pixel surface example"
 run = "goose run tools/examples/main.goose -- pixels"
+
+[tasks."example:editor"]
+description = "Open the code editor example on a file, or on a built-in sample"
+run = "goose run tools/examples/main.goose -- editor"
 
 [tasks."example:picker"]
 description = "Build and open the asynchronous file picker"
