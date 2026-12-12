@@ -45,7 +45,7 @@ jobs:
 
   gate:
     needs: candidate
-    uses: nicodes/aukio/.github/workflows/consumer-gate-reusable.yml@2265af559238ba994c813efefb9505e1808a46a4
+    uses: nicodes/aukio/.github/workflows/consumer-gate-reusable.yml@39921be09429ff42abd37c67e4744b51689a56a8
     with:
       library: loon
       candidate: ${{ needs.candidate.outputs.sha }}
