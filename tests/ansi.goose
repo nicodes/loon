@@ -69,7 +69,9 @@ fn inline_and_scroll() {
     loon::set_cursor(display, 1, 0);
     let inline = loon::TerminalOptions { viewport: loon::inline_viewport(2), size: loon::TerminalSize { 8, 4 }, .. };
     assert(loon::ansi_insert_before(inline, log, display, bytes));
-    assert(find(bytes, "\x1b[2K\x1b[0;1mlog界\x1b[0m   \x1b[0m\r\n") >= 0);
+    // Log rows start from the default rendition, so they write only what changes and end with a reset only
+    // when the row ends styled.
+    assert(find(bytes, "\x1b[2K\x1b[1mlog界\x1b[0m   \r\n") >= 0);
     assert(find(bytes, "\x1b[1A\x1b7\x1b[?25l\x1b8\x1b[0mlive") >= 0);
     assert(find(bytes, "\x1b8\x1b[1C\x1b[0m\x1b[?25h") >= 0);
     assert(!loon::ansi_scroll_region(inline, 0, 2, 1, bytes) && bytes.len == 0);
@@ -102,5 +104,5 @@ fn styled_output() {
     assert(loon::begin(frame, 2, 1));
     loon::text(frame, frame.area, 0, 0, "界", red);
     loon::ansi_snapshot(frame, bytes, loon::ColorProfile.Ansi16);
-    assert(bytes == "\x1b[0m\x1b[0;91m界\x1b[0m\n");
+    assert(bytes == "\x1b[0m\x1b[91m界\x1b[0m\n");
 }

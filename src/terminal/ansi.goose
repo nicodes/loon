@@ -157,26 +157,249 @@ fn detail_ansi_rgb(index: i32) -> u32 {
         let level = (8 + 10 * (index - 232)) as u32;
         return (level << 16) | (level << 8) | level;
     }
-    let steps: u32[6] = [0, 95, 135, 175, 215, 255];
     let i = index - 16;
-    return (steps[i / 36] << 16) | (steps[(i / 6) % 6] << 8) | steps[i % 6];
+    return ((CUBE_LEVELS[i / 36] as u32) << 16) | ((CUBE_LEVELS[(i / 6) % 6] as u32) << 8) | (CUBE_LEVELS[i % 6] as u32);
 }
 
-fn detail_color_distance(a: u32, b: u32) -> i32 {
-    let r = ((a >> 16) & 255) as i32 - ((b >> 16) & 255) as i32;
-    let g = ((a >> 8) & 255) as i32 - ((b >> 8) & 255) as i32;
-    let blue = (a & 255) as i32 - (b & 255) as i32;
-    return r * r + g * g + blue * blue;
+// The channel levels of the 6x6x6 colour cube (palette entries 16 to 231).
+const CUBE_LEVELS: i32[6] = [0, 95, 135, 175, 215, 255];
+
+// sRGB channel value to linear light, scaled to 0..65535.
+const LINEAR: u16[256] = [
+    0, 20, 40, 60, 80, 99, 119, 139, 159, 179, 199, 219, 241, 264, 288, 313,
+    340, 367, 396, 427, 458, 491, 526, 562, 599, 637, 677, 718, 761, 805, 851, 898,
+    947, 997, 1048, 1101, 1156, 1212, 1270, 1330, 1391, 1453, 1517, 1583, 1651, 1720, 1790, 1863,
+    1937, 2013, 2090, 2170, 2250, 2333, 2418, 2504, 2592, 2681, 2773, 2866, 2961, 3058, 3157, 3258,
+    3360, 3464, 3570, 3678, 3788, 3900, 4014, 4129, 4247, 4366, 4488, 4611, 4736, 4864, 4993, 5124,
+    5257, 5392, 5530, 5669, 5810, 5953, 6099, 6246, 6395, 6547, 6700, 6856, 7014, 7174, 7335, 7500,
+    7666, 7834, 8004, 8177, 8352, 8528, 8708, 8889, 9072, 9258, 9445, 9635, 9828, 10022, 10219, 10417,
+    10619, 10822, 11028, 11235, 11446, 11658, 11873, 12090, 12309, 12530, 12754, 12980, 13209, 13440, 13673, 13909,
+    14146, 14387, 14629, 14874, 15122, 15371, 15623, 15878, 16135, 16394, 16656, 16920, 17187, 17456, 17727, 18001,
+    18277, 18556, 18837, 19121, 19407, 19696, 19987, 20281, 20577, 20876, 21177, 21481, 21787, 22096, 22407, 22721,
+    23038, 23357, 23678, 24002, 24329, 24658, 24990, 25325, 25662, 26001, 26344, 26688, 27036, 27386, 27739, 28094,
+    28452, 28813, 29176, 29542, 29911, 30282, 30656, 31033, 31412, 31794, 32179, 32567, 32957, 33350, 33745, 34143,
+    34544, 34948, 35355, 35764, 36176, 36591, 37008, 37429, 37852, 38278, 38706, 39138, 39572, 40009, 40449, 40891,
+    41337, 41785, 42236, 42690, 43147, 43606, 44069, 44534, 45002, 45473, 45947, 46423, 46903, 47385, 47871, 48359,
+    48850, 49344, 49841, 50341, 50844, 51349, 51858, 52369, 52884, 53401, 53921, 54445, 54971, 55500, 56032, 56567,
+    57105, 57646, 58190, 58737, 59287, 59840, 60396, 60955, 61517, 62082, 62650, 63221, 63795, 64372, 64952, 65535,
+];
+
+// Linear luminance of an RGB colour, 0..65535.
+fn detail_luminance(r: i32, g: i32, b: i32) -> i32 {
+    return ((2126 * (LINEAR[r] as i64) + 7152 * (LINEAR[g] as i64) + 722 * (LINEAR[b] as i64)) / 10000) as i32;
 }
 
-fn detail_nearest_color(color: u32, count: i32) -> i32 {
-    var result: i32 = 0;
-    var best = detail_color_distance(color, detail_ansi_rgb(0));
-    for i in 1..count {
-        let difference = detail_color_distance(color, detail_ansi_rgb(i));
-        if difference < best { best = difference; result = i; }
+// Integer cube root of 0..1e9.
+fn detail_cube_root(value: i64) -> i64 {
+    var low:  i64 = 0;
+    var high: i64 = 1000;
+    while low < high {
+        let middle = (low + high + 1) / 2;
+        if middle * middle * middle <= value { low = middle; } else { high = middle - 1; }
     }
-    return result;
+    return low;
+}
+
+// CIE lightness L* of an RGB colour, in tenths (0 to 1000).
+fn detail_lightness(r: i32, g: i32, b: i32) -> i32 {
+    let y = detail_luminance(r, g, b) as i64;
+    if y <= 580 { return (9033 * y / 65535) as i32; }
+    return (1160 * detail_cube_root(y * 1000000000 / 65535) / 1000 - 160) as i32;
+}
+
+// `detail_lightness` of the 256-colour palette's entries 16 to 255.
+const PALETTE_LIGHTNESS: i16[240] = [
+    0, 74, 140, 203, 264, 322, 343, 359, 377, 400, 428, 461, 486, 496, 507, 522, 541, 566, 621, 628,
+    635, 647, 661, 678, 751, 756, 762, 770, 780, 794, 877, 880, 885, 892, 900, 910, 175, 210, 242, 280,
+    324, 371, 388, 402, 417, 437, 462, 491, 515, 524, 534, 548, 567, 589, 641, 648, 655, 665, 679, 696,
+    766, 771, 777, 784, 794, 808, 888, 892, 896, 902, 910, 921, 271, 292, 315, 344, 379, 417, 431, 444,
+    457, 474, 497, 524, 545, 553, 562, 575, 592, 613, 663, 669, 676, 686, 699, 714, 783, 787, 792, 800,
+    810, 822, 901, 904, 909, 915, 923, 933, 362, 377, 393, 415, 442, 473, 486, 495, 507, 522, 541, 565,
+    583, 591, 599, 611, 627, 646, 692, 698, 705, 714, 726, 741, 805, 809, 814, 822, 831, 843, 918, 922,
+    926, 932, 940, 950, 447, 459, 472, 488, 510, 536, 546, 554, 563, 577, 594, 614, 631, 638, 645, 655,
+    669, 686, 728, 734, 740, 749, 759, 773, 834, 838, 843, 850, 859, 871, 942, 945, 950, 955, 962, 972,
+    531, 540, 549, 563, 581, 602, 611, 618, 626, 636, 652, 669, 684, 690, 696, 705, 718, 733, 771, 776,
+    781, 790, 800, 813, 868, 872, 877, 884, 892, 902, 971, 974, 977, 983, 990, 1000, 21, 54, 102, 150,
+    198, 243, 287, 330, 373, 415, 455, 495, 534, 574, 612, 650, 687, 725, 762, 798, 834, 870, 904, 940,
+];
+
+// Weighted colour difference: the "redmean" approximation of perceived difference, which weighs green most and
+// shifts weight between red and blue with the colours' redness, plus a lightness term so a conversion keeps the
+// colour's lightness first (a gradient that brightens stays in order). `lightness` and `other` are the two
+// colours' `detail_lightness`.
+fn detail_color_distance(r1: i32, g1: i32, b1: i32, r2: i32, g2: i32, b2: i32, lightness: i32, other: i32) -> i32 {
+    let mean = (r1 + r2) / 2;
+    let r = r1 - r2;
+    let g = g1 - g2;
+    let b = b1 - b2;
+    let l = lightness - other;
+    return (((512 + mean) * r * r) >> 8) + 4 * g * g + (((767 - mean) * b * b) >> 8) + l * l / 5;
+}
+
+fn detail_palette_distance(r: i32, g: i32, b: i32, lightness: i32, index: i32) -> i32 {
+    let rgb = detail_ansi_rgb(index);
+    return detail_color_distance(r, g, b, ((rgb >> 16) & 255) as i32, ((rgb >> 8) & 255) as i32, (rgb & 255) as i32,
+                                 lightness, PALETTE_LIGHTNESS[index - 16]);
+}
+
+fn detail_cube_level(value: i32) -> i32 {
+    if value < 48 { return 0; }
+    if value < 115 { return 1; }
+    return (value - 35) / 40;
+}
+
+// The cube level on the other side of `value` from the nearest one (the nearest itself on an exact level).
+fn detail_cube_other(value: i32, level: i32) -> i32 {
+    if CUBE_LEVELS[level] < value && level < 5 { return level + 1; }
+    if CUBE_LEVELS[level] > value && level > 0 { return level - 1; }
+    return level;
+}
+
+// The nearest entry of the 256-colour palette's colour cube (16 to 231) or grey ramp (232 to 255) by weighted
+// distance. The 16 system colours (0 to 15) are left out: terminals theme them, so their RGB is not known.
+// Only the cube levels that bracket each channel (eight cube entries) and the five grey steps around the
+// colour's average are compared; the tests check that this finds the nearest of all 240 entries.
+fn detail_ansi256(rgb: u32) -> i32 {
+    let r = ((rgb >> 16) & 255) as i32;
+    let g = ((rgb >> 8) & 255) as i32;
+    let b = (rgb & 255) as i32;
+    let r0 = detail_cube_level(r);
+    let g0 = detail_cube_level(g);
+    let b0 = detail_cube_level(b);
+    if CUBE_LEVELS[r0] == r && CUBE_LEVELS[g0] == g && CUBE_LEVELS[b0] == b { return 16 + 36 * r0 + 6 * g0 + b0; }
+    let r1 = detail_cube_other(r, r0);
+    let g1 = detail_cube_other(g, g0);
+    let b1 = detail_cube_other(b, b0);
+    let lightness = detail_lightness(r, g, b);
+    var best:     i32 = 0;
+    var distance: i32 = 2147483647;
+    var ri = r0;
+    loop {
+        var gi = g0;
+        loop {
+            var bi = b0;
+            loop {
+                let index = 36 * ri + 6 * gi + bi;
+                let d = detail_color_distance(r, g, b, CUBE_LEVELS[ri], CUBE_LEVELS[gi], CUBE_LEVELS[bi],
+                                              lightness, PALETTE_LIGHTNESS[index]);
+                if d < distance { distance = d; best = 16 + index; }
+                if bi == b1 { break; }
+                bi = b1;
+            }
+            if gi == g1 { break; }
+            gi = g1;
+        }
+        if ri == r1 { break; }
+        ri = r1;
+    }
+    let step = clamp(((r + g + b) / 3 - 3) / 10, 0, 23);
+    for near in max(0, step - 2)..min(23, step + 2) + 1 {
+        let level = 8 + 10 * near;
+        let d = detail_color_distance(r, g, b, level, level, level, lightness, PALETTE_LIGHTNESS[216 + near]);
+        if d < distance { distance = d; best = 232 + near; }
+    }
+    return best;
+}
+
+// Luminance thresholds (0..65535) at the lightness midpoints between black, dark grey (8), light grey (7)
+// and white (15), and the darkest lightness a background keeps its hue at.
+const LUMINANCE_VISIBLE = 580;      // lightness 8: darker foregrounds are black
+const LUMINANCE_DARK_GREY = 3292;   // lightness 26.8: darker backgrounds are black
+const LUMINANCE_LIGHT_GREY = 22813; // lightness 65.6
+const LUMINANCE_WHITE = 48463;      // lightness 88.9
+const LUMINANCE_TINTED = 738;       // lightness 10: darker tinted backgrounds are black
+
+// One of the 16 system colours. These have no fixed RGB (every terminal theme sets its own), so a colour is
+// placed by what is portable about them: its hue picks one of the six hues (red, yellow, green, cyan, blue,
+// magenta), its brightness picks the normal or bright half, and a colour with little saturation becomes
+// black, dark grey, light grey or white by lightness. A foreground is black only when it is nearly black,
+// so a dark foreground stays visible; a background is black up to a darker grey, so dark panels stay dark.
+fn detail_ansi16(rgb: u32, background: bool) -> i32 {
+    let r = ((rgb >> 16) & 255) as i32;
+    let g = ((rgb >> 8) & 255) as i32;
+    let b = (rgb & 255) as i32;
+    let high = max(r, max(g, b));
+    let low = min(r, min(g, b));
+    let chroma = high - low;
+    let luminance = detail_luminance(r, g, b);
+    if chroma >= 24 && chroma * 10 >= high * 3 {
+        if background && luminance < LUMINANCE_TINTED { return 0; }
+        let hue = if high == r { (60 * (g - b) / chroma + 360) % 360 }
+                  else if high == g { 120 + 60 * (b - r) / chroma }
+                  else { 240 + 60 * (r - g) / chroma };
+        let hues: i32[6] = [1, 3, 2, 6, 4, 5];
+        let base = hues[((hue + 30) / 60) % 6];
+        return if high >= 192 { base + 8 } else { base };
+    }
+    if luminance < (if background { LUMINANCE_DARK_GREY } else { LUMINANCE_VISIBLE }) { return 0; }
+    if luminance < LUMINANCE_LIGHT_GREY { return 8; }
+    if luminance < LUMINANCE_WHITE { return 7; }
+    return 15;
+}
+
+// The graphic rendition a style shows under one profile: the attributes as bits (bit n - 1 for SGR n, so
+// bold is 1 and crossed out 256) and each colour as -1 for the default, 0 to 255 for a palette entry or
+// `SGR_RGB` plus 0xRRGGBB for true colour. Two styles that look the same under the profile are equal.
+struct detail_sgr {
+    attrs: i32 = 0,
+    fg:    i32 = -1,
+    bg:    i32 = -1,
+    ul:    i32 = -1,
+}
+
+const SGR_RGB = 0x1000000;
+const SGR_BOLD_DIM = 3;
+const SGR_BLINKS = 48;
+
+fn detail_sgr_color(color: Color, param: i32, profile: ColorProfile) -> i32 {
+    if profile == ColorProfile.Monochrome || (param == 58 && profile == ColorProfile.Ansi16) { return -1; }
+    match color {
+        Default => { return -1; },
+        Indexed index => {
+            if profile == ColorProfile.Ansi16 && index.index >= 16 {
+                return detail_ansi16(detail_ansi_rgb(index.index), param == 48);
+            }
+            return index.index;
+        },
+        Rgb color => {
+            let rgb = ((color.red as u32) << 16) | ((color.green as u32) << 8) | color.blue;
+            if profile == ColorProfile.TrueColor { return SGR_RGB | (rgb as i32); }
+            if profile == ColorProfile.Ansi256 { return detail_ansi256(rgb); }
+            return detail_ansi16(rgb, param == 48);
+        },
+    }
+}
+
+fn detail_sgr_of(style: const Style&, profile: ColorProfile) -> detail_sgr {
+    var sgr = detail_sgr_of_attrs(style);
+    sgr.fg = detail_sgr_color(style.fg, 38, profile);
+    sgr.bg = detail_sgr_color(style.bg, 48, profile);
+    sgr.ul = detail_sgr_color(style.underline_color, 58, profile);
+    return sgr;
+}
+
+fn detail_sgr_of_attrs(style: const Style&) -> detail_sgr {
+    var attrs: i32 = 0;
+    if style.bold { attrs |= 1; }
+    if style.dim { attrs |= 2; }
+    if style.italic { attrs |= 4; }
+    if style.underline { attrs |= 8; }
+    if style.slow_blink { attrs |= 16; }
+    if style.rapid_blink { attrs |= 32; }
+    if style.reverse { attrs |= 64; }
+    if style.hidden { attrs |= 128; }
+    if style.crossed_out { attrs |= 256; }
+    return detail_sgr { attrs: attrs, .. };
+}
+
+// `detail_sgr_of(style, profile)` when `previous` showed as `shown`: colours that did not change are not
+// converted again, which matters for the 256- and 16-colour profiles.
+fn detail_sgr_next(style: const Style&, previous: const Style&, shown: detail_sgr, profile: ColorProfile) -> detail_sgr {
+    var next = detail_sgr_of_attrs(style);
+    next.fg = if style.fg == previous.fg { shown.fg } else { detail_sgr_color(style.fg, 38, profile) };
+    next.bg = if style.bg == previous.bg { shown.bg } else { detail_sgr_color(style.bg, 48, profile) };
+    next.ul = if style.underline_color == previous.underline_color { shown.ul } else { detail_sgr_color(style.underline_color, 58, profile) };
+    return next;
 }
 
 fn detail_sgr_param(out: u8[>..]&, param: i64) {
@@ -195,47 +418,98 @@ fn detail_ansi_index(out: u8[>..]&, index: i32, param: i32) {
     }
 }
 
-fn detail_ansi_color(out: u8[>..]&, color: Color, param: i32, profile: ColorProfile) {
-    if profile == ColorProfile.Monochrome || (param == 58 && profile == ColorProfile.Ansi16) { return; }
-    match color {
-        Default => {},
-        Indexed index => {
-            let at = if profile == ColorProfile.Ansi16 && index.index >= 16 {
-                detail_nearest_color(detail_ansi_rgb(index.index), 16)
-            } else { index.index as i32 };
-            detail_ansi_index(out, at, param);
-        },
-        Rgb color => {
-            if profile == ColorProfile.TrueColor {
-                detail_sgr_param(out, param);
-                detail_sgr_param(out, 2);
-                detail_sgr_param(out, color.red);
-                detail_sgr_param(out, color.green);
-                detail_sgr_param(out, color.blue);
-            } else {
-                let rgb = ((color.red as u32) << 16) | ((color.green as u32) << 8) | color.blue;
-                let count: i32 = if profile == ColorProfile.Ansi16 { 16 } else { 256 };
-                detail_ansi_index(out, detail_nearest_color(rgb, count), param);
-            }
-        },
+fn detail_sgr_color_params(out: u8[>..]&, value: i32, param: i32) {
+    if value >= SGR_RGB {
+        detail_sgr_param(out, param);
+        detail_sgr_param(out, 2);
+        detail_sgr_param(out, (value >> 16) & 255);
+        detail_sgr_param(out, (value >> 8) & 255);
+        detail_sgr_param(out, value & 255);
+    } else if value >= 0 {
+        detail_ansi_index(out, value, param);
     }
 }
 
-fn detail_ansi_style(out: u8[>..]&, style: Style, profile: ColorProfile) {
+fn detail_sgr_attr_params(out: u8[>..]&, attrs: i32) {
+    for bit in 9 {
+        if (attrs & (1 << bit)) != 0 { detail_sgr_param(out, bit + 1); }
+    }
+}
+
+// The whole rendition after a reset: `\x1b[0;...m`, correct whatever the terminal showed before.
+fn detail_sgr_full(out: u8[>..]&, sgr: detail_sgr) {
     out.append("\x1b[0");
-    if style.bold { detail_sgr_param(out, 1); }
-    if style.dim { detail_sgr_param(out, 2); }
-    if style.italic { detail_sgr_param(out, 3); }
-    if style.underline { detail_sgr_param(out, 4); }
-    if style.slow_blink { detail_sgr_param(out, 5); }
-    if style.rapid_blink { detail_sgr_param(out, 6); }
-    if style.reverse { detail_sgr_param(out, 7); }
-    if style.hidden { detail_sgr_param(out, 8); }
-    if style.crossed_out { detail_sgr_param(out, 9); }
-    detail_ansi_color(out, style.fg, 38, profile);
-    detail_ansi_color(out, style.bg, 48, profile);
-    detail_ansi_color(out, style.underline_color, 58, profile);
+    detail_sgr_attr_params(out, sgr.attrs);
+    detail_sgr_color_params(out, sgr.fg, 38);
+    detail_sgr_color_params(out, sgr.bg, 48);
+    detail_sgr_color_params(out, sgr.ul, 58);
     out.push('m');
+}
+
+// Parameters (each after a `;`) that change the terminal from `from` to `to`, or false when a change has no
+// portable off code. 22 turns off both bold and dim and 25 both blinks, so a remaining one is turned on again.
+// Underline colour has no off code that every terminal knows, so turning it off resets instead.
+fn detail_sgr_change(out: u8[>..]&, from: detail_sgr, to: detail_sgr) -> bool {
+    if to.ul != from.ul && to.ul < 0 { return false; }
+    let off = from.attrs & ~to.attrs;
+    var on = to.attrs & ~from.attrs;
+    if (off & SGR_BOLD_DIM) != 0 {
+        detail_sgr_param(out, 22);
+        on |= to.attrs & SGR_BOLD_DIM;
+    }
+    if (off & 4) != 0 { detail_sgr_param(out, 23); }
+    if (off & 8) != 0 { detail_sgr_param(out, 24); }
+    if (off & SGR_BLINKS) != 0 {
+        detail_sgr_param(out, 25);
+        on |= to.attrs & SGR_BLINKS;
+    }
+    if (off & 64) != 0 { detail_sgr_param(out, 27); }
+    if (off & 128) != 0 { detail_sgr_param(out, 28); }
+    if (off & 256) != 0 { detail_sgr_param(out, 29); }
+    detail_sgr_attr_params(out, on);
+    if to.fg != from.fg {
+        if to.fg < 0 { detail_sgr_param(out, 39); } else { detail_sgr_color_params(out, to.fg, 38); }
+    }
+    if to.bg != from.bg {
+        if to.bg < 0 { detail_sgr_param(out, 49); } else { detail_sgr_color_params(out, to.bg, 48); }
+    }
+    if to.ul != from.ul { detail_sgr_color_params(out, to.ul, 58); }
+    return true;
+}
+
+// Write the change from `from`, which the terminal shows now, to `to`: only what differs, or a reset and the
+// whole of `to` when that is shorter or a change cannot be undone portably. `scratch` is reused between calls.
+fn detail_sgr_transition(out: u8[>..]&, from: detail_sgr, to: detail_sgr, scratch: u8[>..]&) {
+    if from == to { return; }
+    // Nothing to turn off and no colour back to its default: the change is part of the whole rendition, so it
+    // is always shorter. This is every change between cells of a gradient.
+    if (from.attrs & ~to.attrs) == 0 && (to.fg >= 0 || to.fg == from.fg) && (to.bg >= 0 || to.bg == from.bg)
+        && (to.ul >= 0 || to.ul == from.ul) {
+        let start = out.len;
+        detail_sgr_change(out, from, to);
+        out[start] = '[';
+        out.insert_at(start, 27);
+        out.push('m');
+        return;
+    }
+    // Back to the default rendition: a plain reset is the shortest way.
+    let plain = detail_sgr { .. };
+    if to == plain {
+        out.append("\x1b[0m");
+        return;
+    }
+    scratch.clear();
+    let start = out.len;
+    detail_sgr_full(out, to);
+    if !detail_sgr_change(scratch, from, to) || scratch.len + 2 >= out.len - start { return; }
+    out.resize(start, 0);
+    out.append("\x1b[");
+    out.append(scratch[1..]);
+    out.push('m');
+}
+
+fn detail_ansi_style(out: u8[>..]&, style: Style, profile: ColorProfile) {
+    detail_sgr_full(out, detail_sgr_of(style, profile));
 }
 
 fn color_profile_for(term: const u8[:], colorterm: const u8[:], no_color: bool = false) -> ColorProfile {
@@ -329,25 +603,32 @@ fn ansi_clipboard(out: u8[>..]&, text: const u8[:], limit: i64 = MAX_CLIPBOARD_B
     return true;
 }
 
-fn detail_render_row(frame: const Frame&, row: i32, profile: ColorProfile, out: u8[>..]&) {
+// One row of styled text. The terminal must show the default rendition when it starts (every caller writes a
+// reset first), and does again when it ends.
+fn detail_render_row(frame: const Frame&, row: i32, profile: ColorProfile, out: u8[>..]&, scratch: u8[>..]&) {
     var style = Style { .. };
+    var shown = detail_sgr { .. };
     for col in frame.area.width {
         let cell .= frame.cells[detail_index(frame.area, col, row)];
         if cell.width == 0 { continue; }
         if style != cell.style {
+            let next = detail_sgr_next(cell.style, style, shown, profile);
             style = cell.style;
-            detail_ansi_style(out, style, profile);
+            detail_sgr_transition(out, shown, next, scratch);
+            shown = next;
         }
         out.append(detail_cell_glyph(frame, cell));
     }
-    out.append("\x1b[0m");
+    let plain = detail_sgr { .. };
+    if shown != plain { out.append("\x1b[0m"); }
 }
 
 fn ansi_snapshot(frame: const Frame&, out: u8[>..]&, profile: ColorProfile = ColorProfile.TrueColor) {
     out.clear();
     out.append("\x1b[0m");
+    var scratch: u8[>..] = [];
     for row in frame.area.height {
-        detail_render_row(frame, row, profile, out);
+        detail_render_row(frame, row, profile, out, scratch);
         out.push('\n');
     }
 }
@@ -361,9 +642,13 @@ fn encode_frame(before: const Frame&, after: const Frame&, area: Rect, mode: Vie
         || detail_right(area) > MAX_FRAME_DIMENSION || detail_bottom(area) > MAX_FRAME_DIMENSION { return false; }
     let full = force || before.area != after.area;
     if full && mode == ViewportMode.Fullscreen { out.append("\x1b[0m\x1b[2J"); }
+    // What the terminal shows is unknown until this frame writes a whole rendition after a reset: anything may
+    // have written to it since the last frame. After that each change of style writes only what differs.
     var active = Style { .. };
+    var shown = detail_sgr { .. };
     var has_style = false;
     var painted = false;
+    var scratch: u8[>..] = [];
     for row in area.height {
         var next = -1;
         for col in area.width {
@@ -376,12 +661,19 @@ fn encode_frame(before: const Frame&, after: const Frame&, area: Rect, mode: Vie
             }
             if col != next {
                 detail_position(out, mode, area.x + col, area.y + row);
+                // Restoring the saved cursor (inline viewports) also restores the rendition saved with it.
                 if mode == ViewportMode.Inline { has_style = false; }
             }
-            if !has_style || cell.style != active {
-                detail_ansi_style(out, cell.style, profile);
+            if !has_style {
+                shown = detail_sgr_of(cell.style, profile);
+                detail_sgr_full(out, shown);
                 active = cell.style;
                 has_style = true;
+            } else if cell.style != active {
+                let next = detail_sgr_next(cell.style, active, shown, profile);
+                detail_sgr_transition(out, shown, next, scratch);
+                shown = next;
+                active = cell.style;
             }
             out.append(detail_cell_glyph(after, cell));
             next = col + cell.width;
@@ -420,9 +712,10 @@ fn ansi_insert_before(options: TerminalOptions, log: const Frame&, display: cons
     var repaint: u8[>..] = [];
     if !encode_frame(display, display, area, ViewportMode.Inline, repaint, true, options.profile) { return false; }
     out.append("\x1b8\x1b[0m\x1b[?25l");
+    var scratch: u8[>..] = [];
     for row in log.area.height {
         out.append("\r\x1b[2K");
-        detail_render_row(log, row, options.profile, out);
+        detail_render_row(log, row, options.profile, out, scratch);
         out.append("\r\n");
     }
     detail_reserve_inline(out, area.height);

@@ -351,7 +351,7 @@ fn clipping_and_diff() {
     loon::ansi_snapshot(frame, ansi, loon::ColorProfile.TrueColor);
     assert(find(ansi, "48;2;255;0;0") >= 0);
     loon::ansi_snapshot(frame, ansi, loon::ColorProfile.Ansi256);
-    assert(find(ansi, ";101m") >= 0 && find(ansi, "48;2;") < 0);
+    assert(find(ansi, "48;5;196") >= 0 && find(ansi, "48;2;") < 0);
     loon::ansi_snapshot(frame, ansi, loon::ColorProfile.Monochrome);
     assert(find(ansi, "48;") < 0);
 }

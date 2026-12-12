@@ -330,6 +330,77 @@ fn bench_code_editor() {
     }
 }
 
+// Gradient-heavy frames, as charts with colour scales draw them: every cell a block glyph whose foreground comes
+// from a seven-stop heat scale over a fixed ground. Consecutive frames shift the scale, so every cell changes.
+let HEAT: u32[7] = [0x1b1030, 0x45125a, 0x86195d, 0xc62a4a, 0xee5f2c, 0xf8a21c, 0xfde68a];
+let EIGHTHS = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
+
+fn heat_channel(a: u32, b: u32, shift: i32, f: i64) -> i64 {
+    let from = ((a >> shift) & 255) as i64;
+    let to = ((b >> shift) & 255) as i64;
+    return from + (to - from) * f / 256;
+}
+
+fn heat(t: i64) -> loon::Color {
+    let i = min(t / 256, 5);
+    let f = t - i * 256;
+    let r = heat_channel(HEAT[i], HEAT[i + 1], 16, f);
+    let g = heat_channel(HEAT[i], HEAT[i + 1], 8, f);
+    let b = heat_channel(HEAT[i], HEAT[i + 1], 0, f);
+    return loon::Color.Rgb { r as u8, g as u8, b as u8 };
+}
+
+fn paint_gradient(frame: loon::Frame&, phase: i64) {
+    let ground = loon::rgb(0x0b0b0c);
+    for y in frame.area.height {
+        for x in frame.area.width {
+            let t = (x * 9 + y * 5 + phase * 37) % 1536;
+            loon::text(frame, frame.area, x as i32, y as i32, EIGHTHS[(x + y + phase) % 8], loon::Style { fg: heat(t), bg: ground, .. });
+        }
+    }
+}
+
+fn bench_gradient(width: i32, height: i32, tag: const u8[:]) {
+    var a = loon::Frame { .. };
+    var b = loon::Frame { .. };
+    assert(loon::begin(a, width, height) && loon::begin(b, width, height));
+    paint_gradient(a, 0);
+    paint_gradient(b, 1);
+    let area = loon::Rect { 0, 0, width, height };
+    var out: u8[>..] = [];
+    report(label(tag, ".render"), 200000 / (width * height) + 1, 0) {
+        assert(loon::begin(b, width, height));
+        paint_gradient(b, 1);
+    }
+    assert(loon::encode_frame(a, b, area, loon::ViewportMode.Fullscreen, out));
+    let bytes = out.len;
+    var display = loon::Frame { .. };
+    var state = loon::Presentation { .. };
+    let options = loon::TerminalOptions { size: loon::TerminalSize { width, height }, .. };
+    assert(loon::stage_frame(state, display, a, options, out));
+    loon::commit_frame(state, display, a, options);
+    var flip = false;
+    report(label(tag, ".present"), 100000 / (width * height) + 1, bytes) {
+        if flip { assert(loon::stage_frame(state, display, a, options, out)); loon::commit_frame(state, display, a, options); }
+        else { assert(loon::stage_frame(state, display, b, options, out)); loon::commit_frame(state, display, b, options); }
+        flip = !flip;
+    }
+    // The encoder alone in each colour profile, every cell changed.
+    let profiles = [loon::ColorProfile.TrueColor, loon::ColorProfile.Ansi256, loon::ColorProfile.Ansi16];
+    let names = [".encode.truecolor", ".encode.ansi256", ".encode.ansi16"];
+    for i in 3 {
+        let profile = profiles[i];
+        assert(loon::encode_frame(a, b, area, loon::ViewportMode.Fullscreen, out, false, profile));
+        report(label(tag, names[i]), 100000 / (width * height) + 1, out.len) {
+            assert(loon::encode_frame(a, b, area, loon::ViewportMode.Fullscreen, out, false, profile));
+        }
+    }
+    assert(loon::encode_frame(a, a, area, loon::ViewportMode.Fullscreen, out, true));
+    report(label(tag, ".full_encode"), 100000 / (width * height) + 1, out.len) {
+        assert(loon::encode_frame(a, a, area, loon::ViewportMode.Fullscreen, out, true));
+    }
+}
+
 fn main() {
     let argv = args();
     if argv.len > 1 { filter.append(argv[1]); }
@@ -341,4 +412,6 @@ fn main() {
     bench_widgets(300, 100, "300x100");
     bench_surface();
     bench_code_editor();
+    bench_gradient(80, 24, "gradient80x24");
+    bench_gradient(160, 45, "gradient160x45");
 }
