@@ -112,7 +112,8 @@ let b = [a, 2
 line endings kept: true</pre></figure>
       <ul>
         <li>Line endings are kept: a file loaded with CRLF writes CRLF back from <code>code_text</code>, and inserted text takes the file's style. Pass <code>lf: true</code> to <code>code_range_text</code>, <code>code_lines_text</code> or <code>code_selected_text</code> to get plain <code>\n</code> instead.</li>
-        <li>Positions are a <code>CodePosition</code>: a zero-based line and a byte column, always on a grapheme boundary. <code>code_display_column</code> turns one into a screen column, counting wide characters and tabs.</li>
+        <li>Only LF breaks lines when loading. A CR right before an LF makes that line's ending CRLF; any other CR, as in old Mac files, is a character of its line, drawn as a replacement glyph, and is never merged with a later line break into CRLF. Typed and pasted text is different: an LF, a CRLF or a lone CR each become one line break in the file's style.</li>
+        <li>Positions are a <code>CodePosition</code>: a zero-based line and a byte column, always on a grapheme boundary. <code>code_display_column</code> turns one into a screen column, counting wide characters and tabs. When an edit joins a character with a combining mark, ZWJ, variation selector or skin-tone modifier that follows it, for example typing before a mark, deleting a tab before one, or joining a line whose next line starts with one, the mark attaches to that character and the caret moves after the whole cluster.</li>
         <li><code>tab_width</code> sets the tab stops (default 4). With <code>soft_tabs</code> (the default) Tab inserts spaces and Backspace removes back to the previous stop.</li>
         <li><code>wrap: true</code> wraps long lines at word boundaries. Without it the view scrolls horizontally to follow the caret.</li>
         <li><code>read_only</code> on the editor keeps every motion, selection and copy, and refuses edits.</li>
@@ -156,7 +157,8 @@ line endings kept: true</pre></figure>
         <tr><td>Find</td><td><code>code_find(editor, query, forward, incremental, case_sensitive)</code> selects the next match and wraps around; <code>incremental</code> searches again from the current match, for a find box that searches as you type. <code>code_matching_bracket</code> finds the partner of the bracket at the caret.</td></tr>
         <tr><td>Scrolling</td><td><code>code_scroll</code>, <code>code_scroll_to</code>. The view follows the caret again after the next caret move.</td></tr>
       </tbody></table></div>
-      <p>The editor never shrinks its arrays, so a slice you hold, such as a line from <code>code_line</code> or <code>code_clipboard</code>, can be passed back to any editor function, and stays valid until the next edit changes that text.</p>
+      <p>The editor never shrinks its arrays, so a slice you hold, such as a line from <code>code_line</code> or <code>code_clipboard</code>, can be passed back to any editor function, and stays valid until the next edit changes that text. The arrays inside <code>CodeEditor</code> (<code>bytes</code>, <code>lines</code>, <code>rows</code>, <code>history</code>, <code>decorations</code>, <code>clipboard</code> and the others) are internal and hold stale bytes past their used length: read through the functions above, <code>code_clipboard</code> and <code>code_decorations</code>, never the fields.</p>
+      <p>Events may be handled in a batch before the next draw. The editor lays out the rows again for mouse input when the text or the scroll position changed since the last frame.</p>
 
     </section>
     <section id="undo">
@@ -178,7 +180,7 @@ if loon::code_handle(editor, event, payload, options) == loon::CodeAction.Copied
     </section>
     <section id="large">
       <h2>Large files</h2>
-      <p>Lines are records in a gap buffer over one byte arena, so an edit rewrites one line and moves no other text, and a frame touches only the visible lines. <code>max_bytes</code> (default 64 MiB) caps the text. On the benchmark machine a 100,000-line, 6.7 MB file loads in about 0.7 ms, a typed character in its middle costs about 0.2 µs with its undo record, and a 120 by 40 frame paints in about 55 µs. The <code>editor.</code> rows of the benchmark harness measure these; <code>python3 benchmarks/run.py --loon-only --filter editor.</code> reruns them (see <a href="../../benchmarks/">Benchmarks</a> for the method and machine). Ratatui has no editor widget, so these rows have no reference.</p>
+      <p>Lines are records in a gap buffer over one byte arena, so an edit rewrites one line and moves no other text, and a frame touches only the visible lines. <code>max_bytes</code> (default 64 MiB) caps the text. On the benchmark machine a 100,000-line, 6.7 MB file loads in about 0.7 ms, a typed character in its middle costs about 0.2 µs with its undo record, and a 120 by 40 frame paints in about 55 µs. The <code>editor.</code> rows of the benchmark harness measure these; <code>python3 benchmarks/run.py --loon-only --filter editor.</code> reruns them (see <a href="../../benchmarks/">Benchmarks</a> for the method and machine). Ratatui has no editor widget, so these rows have no reference. Known limits: a single line of several megabytes is rewritten on each keystroke, about 34 ms per keystroke and redraw for a 4 MB line under the JIT (52 ms with soft wrap), so very long lines stay usable but not instant.</p>
 
     </section>
     <section id="example">

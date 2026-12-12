@@ -287,8 +287,8 @@ fn run<Session>(session: Session&, path: const u8[:]) -> bool {
         if !update(model, event, payload, clock_ns()) { return true; }
         if model.clipboard {
             model.clipboard = false;
-            if loon_terminal::copy_to_clipboard(session, capabilities, model.editor.clipboard) {
-                say(model, str("Copied ", model.editor.clipboard.len, " bytes to the clipboard."), example_ui::GREEN);
+            if loon_terminal::copy_to_clipboard(session, capabilities, loon::code_clipboard(model.editor)) {
+                say(model, str("Copied ", loon::code_clipboard(model.editor).len, " bytes to the clipboard."), example_ui::GREEN);
             } else {
                 say(model, "Copied inside the editor (this terminal does not take clipboard writes).", example_ui::AMBER);
             }

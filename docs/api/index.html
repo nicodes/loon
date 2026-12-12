@@ -1828,8 +1828,8 @@ expires: i64 = 0,</code></pre></details>
           <article class="api-item" id="loon-codeeditor" data-api="loon::CodeEditor">
             <h4><a href="#loon-codeeditor"><code>CodeEditor</code></a><span class="api-kind">struct</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>root struct CodeEditor</code></pre>
-            <p>A code editor: a line buffer that stays fast on large files, a caret and selection, bounded undo with grouping, scrolling, and an internal clipboard. Construct it with <code>CodeEditor { .. }</code> and fill it with <code>code_load</code>. Fields are readable; change them through the <code>code_</code> functions, except <code>read_only</code>. The editor never shrinks its arrays (each has a used length beside it), so a slice a caller holds, such as <code>code_line</code> or a search query, may stay live across any editor call (Goose spec §5.1).</p>
-            <details class="api-fields"><summary>Fields (46)</summary><pre tabindex="0"><code>bytes:        u8[&gt;..]             = [],
+            <p>A code editor: a line buffer that stays fast on large files, a caret and selection, bounded undo with grouping, scrolling, and an internal clipboard. Construct it with <code>CodeEditor { .. }</code> and fill it with <code>code_load</code>. Read <code>caret</code>, <code>anchor</code>, <code>revision</code>, <code>read_only</code> and the scroll fields directly, and set <code>read_only</code>; change everything else through the <code>code_</code> functions. The arrays (<code>bytes</code>, <code>lines</code>, <code>rows</code>, <code>history</code>, <code>history_text</code>, <code>decorations</code>, <code>clipboard</code>) are internal: they never shrink, so each holds stale bytes past its used length. Read text with <code>code_line</code>, <code>code_text</code>, <code>code_clipboard</code> and <code>code_decorations</code> instead. Because nothing shrinks, a slice a caller holds, such as <code>code_line</code> or a search query, may stay live across any editor call (Goose spec §5.1).</p>
+            <details class="api-fields"><summary>Fields (49)</summary><pre tabindex="0"><code>bytes:        u8[&gt;..]             = [],
 bytes_used:   i64                 = 0,
 lines:        CodeLine[&gt;..]       = [],
 line_slots:   i64                 = 0,
@@ -1854,6 +1854,9 @@ wrap:         bool                = false,
 tab_width:    i32                 = 4,
 rows:         CodeRow[&gt;..]        = [],
 row_count:    i64                 = 0,
+rows_for:     i64                 = -1,
+rows_line:    i64                 = 0,
+rows_row:     i64                 = 0,
 history:      CodeEdit[&gt;..]       = [],
 edit_count:   i64                 = 0,
 history_text: u8[&gt;..]             = [],
@@ -1875,7 +1878,7 @@ click_y:      i32                 = -1,
 clicks:       i32                 = 0,
 dragging:     bool                = false,
 dragging_bar: bool                = false,</code></pre></details>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L58">src/widgets/code_editor.goose:58</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L61">src/widgets/code_editor.goose:61</a></p>
           </article>
           <article class="api-item" id="loon-codespan" data-api="loon::CodeSpan">
             <h4><a href="#loon-codespan"><code>CodeSpan</code></a><span class="api-kind">struct</span><span class="api-ns">loon</span></h4>
@@ -1885,7 +1888,7 @@ dragging_bar: bool                = false,</code></pre></details>
 start: i64,
 end:   i64,
 style: StylePatch,</code></pre></details>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L109">src/widgets/code_editor.goose:109</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L115">src/widgets/code_editor.goose:115</a></p>
           </article>
           <article class="api-item" id="loon-codemark" data-api="loon::CodeMark">
             <h4><a href="#loon-codemark"><code>CodeMark</code></a><span class="api-kind">struct</span><span class="api-ns">loon</span></h4>
@@ -1895,19 +1898,19 @@ style: StylePatch,</code></pre></details>
 glyph: const u8[:] = &quot;&quot;,
 style: StylePatch  = StylePatch { .. },
 row:   StylePatch  = StylePatch { .. },</code></pre></details>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L118">src/widgets/code_editor.goose:118</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L124">src/widgets/code_editor.goose:124</a></p>
           </article>
           <article class="api-item" id="loon-codemotion" data-api="loon::CodeMotion">
             <h4><a href="#loon-codemotion"><code>CodeMotion</code></a><span class="api-kind">enum</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>enum CodeMotion { Left, Right, WordLeft, WordRight, Up, Down, LineStart, LineEnd, PageUp, PageDown, DocumentStart, DocumentEnd }</code></pre>
             <p>Caret motions for <code>code_move</code> and <code>code_delete</code>.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L129">src/widgets/code_editor.goose:129</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L135">src/widgets/code_editor.goose:135</a></p>
           </article>
           <article class="api-item" id="loon-codeaction" data-api="loon::CodeAction">
             <h4><a href="#loon-codeaction"><code>CodeAction</code></a><span class="api-kind">enum</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>enum CodeAction { Ignored, Handled, Edited, Copied }</code></pre>
             <p>What <code>code_handle</code> did with an event: nothing, moved or scrolled, changed the text, or copied text that <code>code_clipboard</code> now gives, for the application to place (see <code>loon_terminal::copy_to_clipboard</code>).</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L133">src/widgets/code_editor.goose:133</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L139">src/widgets/code_editor.goose:139</a></p>
           </article>
           <article class="api-item" id="loon-codeeditoroptions" data-api="loon::CodeEditorOptions">
             <h4><a href="#loon-codeeditoroptions"><code>CodeEditorOptions</code></a><span class="api-kind">struct</span><span class="api-ns">loon</span></h4>
@@ -1938,283 +1941,283 @@ selection:       StylePatch  = StylePatch { reverse: Toggle.On, .. },
 match_style:     StylePatch  = StylePatch { underline: Toggle.On, .. },
 bracket_style:   StylePatch  = StylePatch { bold: Toggle.On, underline: Toggle.On, .. },
 scrollbar_style: Scrollbar   = Scrollbar { .. },</code></pre></details>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L137">src/widgets/code_editor.goose:137</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L143">src/widgets/code_editor.goose:143</a></p>
           </article>
           <article class="api-item" id="loon-code-line-count" data-api="loon::code_line_count">
             <h4><a href="#loon-code-line-count"><code>code_line_count</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_line_count(editor: const <a href="#loon-codeeditor">CodeEditor</a>&amp;) -&gt; i64</code></pre>
             <p>Number of lines; an empty document has one empty line.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L198">src/widgets/code_editor.goose:198</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L204">src/widgets/code_editor.goose:204</a></p>
           </article>
           <article class="api-item" id="loon-code-line" data-api="loon::code_line">
             <h4><a href="#loon-code-line"><code>code_line</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_line(editor: const <a href="#loon-codeeditor">CodeEditor</a>&amp;, line: i64) -&gt; const u8[:]</code></pre>
             <p>The content of a line without its line ending, or "" for a line outside the document.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L201">src/widgets/code_editor.goose:201</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L207">src/widgets/code_editor.goose:207</a></p>
           </article>
           <article class="api-item" id="loon-code-line-ending" data-api="loon::code_line_ending">
             <h4><a href="#loon-code-line-ending"><code>code_line_ending</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_line_ending(editor: const <a href="#loon-codeeditor">CodeEditor</a>&amp;, line: i64) -&gt; const u8[:]</code></pre>
             <p>The line ending after a line as stored: "\r\n", "\n", or "" for the last line.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L208">src/widgets/code_editor.goose:208</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L214">src/widgets/code_editor.goose:214</a></p>
           </article>
           <article class="api-item" id="loon-code-load" data-api="loon::code_load">
             <h4><a href="#loon-code-load"><code>code_load</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_load(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;, text: const u8[:], options: <a href="#loon-codeeditoroptions">CodeEditorOptions</a> = <a href="#loon-codeeditoroptions">CodeEditorOptions</a> { .. }) -&gt; bool</code></pre>
-            <p>Replace the whole document with <code>text</code>, keeping every byte: line endings (LF or CRLF, per line), a missing or present final newline, tabs and invalid UTF-8 come back unchanged from <code>code_text</code>. New line breaks use CRLF when the first line ends with CRLF. Clears the selection, undo history and decorations and counts as saved. False, with the editor unchanged, when <code>text</code> is longer than <code>options.max_bytes</code>.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L315">src/widgets/code_editor.goose:315</a></p>
+            <p>Replace the whole document with <code>text</code>, keeping every byte: line endings (LF or CRLF, per line), a missing or present final newline, tabs, control characters and invalid UTF-8 come back unchanged from <code>code_text</code>. Only LF breaks lines: a CR right before it makes that line's ending CRLF, and any other CR (as in old Mac files) is a character of the line, drawn as a replacement glyph. New line breaks use CRLF when the first line ends with CRLF. Clears the selection, undo history and decorations and counts as saved. False, with the editor unchanged, when <code>text</code> is longer than <code>options.max_bytes</code>.</p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L325">src/widgets/code_editor.goose:325</a></p>
           </article>
           <article class="api-item" id="loon-code-text" data-api="loon::code_text">
             <h4><a href="#loon-code-text"><code>code_text</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_text(editor: const <a href="#loon-codeeditor">CodeEditor</a>&amp;, out: u8[&gt;..]&amp;)</code></pre>
             <p>The whole document with its original line endings, replacing <code>out</code>.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L348">src/widgets/code_editor.goose:348</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L358">src/widgets/code_editor.goose:358</a></p>
           </article>
           <article class="api-item" id="loon-code-clamp" data-api="loon::code_clamp">
             <h4><a href="#loon-code-clamp"><code>code_clamp</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_clamp(editor: const <a href="#loon-codeeditor">CodeEditor</a>&amp;, position: <a href="#loon-codeposition">CodePosition</a>) -&gt; <a href="#loon-codeposition">CodePosition</a></code></pre>
             <p>Clamp a position into the document, onto a grapheme boundary at or before it.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L365">src/widgets/code_editor.goose:365</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L375">src/widgets/code_editor.goose:375</a></p>
           </article>
           <article class="api-item" id="loon-code-range-text" data-api="loon::code_range_text">
             <h4><a href="#loon-code-range-text"><code>code_range_text</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_range_text(editor: const <a href="#loon-codeeditor">CodeEditor</a>&amp;, from: <a href="#loon-codeposition">CodePosition</a>, to: <a href="#loon-codeposition">CodePosition</a>, out: u8[&gt;..]&amp;, lf: bool = false)</code></pre>
             <p>Text between two positions in document order, with the stored line endings, or with "\n" for every break when <code>lf</code> is true. Replaces <code>out</code>.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L377">src/widgets/code_editor.goose:377</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L407">src/widgets/code_editor.goose:407</a></p>
           </article>
           <article class="api-item" id="loon-code-lines-text" data-api="loon::code_lines_text">
             <h4><a href="#loon-code-lines-text"><code>code_lines_text</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_lines_text(editor: const <a href="#loon-codeeditor">CodeEditor</a>&amp;, first: i64, end: i64, out: u8[&gt;..]&amp;, lf: bool = false)</code></pre>
             <p>Lines <code>first</code> up to but not including <code>end</code>, each followed by its ending except the last one requested.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L390">src/widgets/code_editor.goose:390</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L420">src/widgets/code_editor.goose:420</a></p>
           </article>
           <article class="api-item" id="loon-code-word-at" data-api="loon::code_word_at">
             <h4><a href="#loon-code-word-at"><code>code_word_at</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_word_at(editor: const <a href="#loon-codeeditor">CodeEditor</a>&amp;, position: <a href="#loon-codeposition">CodePosition</a>) -&gt; <a href="#loon-codeposition">CodePosition</a>, <a href="#loon-codeposition">CodePosition</a></code></pre>
             <p>The run of same-class characters around a position: a word, a run of punctuation or of spaces.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L611">src/widgets/code_editor.goose:611</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L713">src/widgets/code_editor.goose:713</a></p>
           </article>
           <article class="api-item" id="loon-code-caret" data-api="loon::code_caret">
             <h4><a href="#loon-code-caret"><code>code_caret</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_caret(editor: const <a href="#loon-codeeditor">CodeEditor</a>&amp;) -&gt; <a href="#loon-codeposition">CodePosition</a></code></pre>
             <p>The caret: where typing goes and the moving end of the selection.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L681">src/widgets/code_editor.goose:681</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L783">src/widgets/code_editor.goose:783</a></p>
           </article>
           <article class="api-item" id="loon-code-selection" data-api="loon::code_selection">
             <h4><a href="#loon-code-selection"><code>code_selection</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_selection(editor: const <a href="#loon-codeeditor">CodeEditor</a>&amp;) -&gt; <a href="#loon-codeposition">CodePosition</a>, <a href="#loon-codeposition">CodePosition</a></code></pre>
             <p>The selection in document order; both ends are the caret when nothing is selected.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L684">src/widgets/code_editor.goose:684</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L786">src/widgets/code_editor.goose:786</a></p>
           </article>
           <article class="api-item" id="loon-code-has-selection" data-api="loon::code_has_selection">
             <h4><a href="#loon-code-has-selection"><code>code_has_selection</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_has_selection(editor: const <a href="#loon-codeeditor">CodeEditor</a>&amp;) -&gt; bool</code></pre>
             <p>True when some text is selected.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L687">src/widgets/code_editor.goose:687</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L789">src/widgets/code_editor.goose:789</a></p>
           </article>
           <article class="api-item" id="loon-code-display-column" data-api="loon::code_display_column">
             <h4><a href="#loon-code-display-column"><code>code_display_column</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_display_column(editor: const <a href="#loon-codeeditor">CodeEditor</a>&amp;, position: <a href="#loon-codeposition">CodePosition</a>, tab_width: i32 = 4) -&gt; i64</code></pre>
             <p>Display column of a position, with tabs expanded to <code>tab_width</code> and wide glyphs counting two.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L690">src/widgets/code_editor.goose:690</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L792">src/widgets/code_editor.goose:792</a></p>
           </article>
           <article class="api-item" id="loon-code-set-caret" data-api="loon::code_set_caret">
             <h4><a href="#loon-code-set-caret"><code>code_set_caret</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_set_caret(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;, position: <a href="#loon-codeposition">CodePosition</a>, extend: bool = false)</code></pre>
             <p>Move the caret to a position (clamped onto the text). With <code>extend</code> the selection keeps its anchor.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L703">src/widgets/code_editor.goose:703</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L805">src/widgets/code_editor.goose:805</a></p>
           </article>
           <article class="api-item" id="loon-code-select" data-api="loon::code_select">
             <h4><a href="#loon-code-select"><code>code_select</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_select(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;, from: <a href="#loon-codeposition">CodePosition</a>, to: <a href="#loon-codeposition">CodePosition</a>)</code></pre>
             <p>Select from <code>from</code> to <code>to</code>; the caret ends at <code>to</code>.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L709">src/widgets/code_editor.goose:709</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L811">src/widgets/code_editor.goose:811</a></p>
           </article>
           <article class="api-item" id="loon-code-select-all" data-api="loon::code_select_all">
             <h4><a href="#loon-code-select-all"><code>code_select_all</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_select_all(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;)</code></pre>
             <p>Select the whole document.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L716">src/widgets/code_editor.goose:716</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L818">src/widgets/code_editor.goose:818</a></p>
           </article>
           <article class="api-item" id="loon-code-move" data-api="loon::code_move">
             <h4><a href="#loon-code-move"><code>code_move</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_move(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;, motion: <a href="#loon-codemotion">CodeMotion</a>, extend: bool = false, options: <a href="#loon-codeeditoroptions">CodeEditorOptions</a> = <a href="#loon-codeeditoroptions">CodeEditorOptions</a> { .. })</code></pre>
             <p>Move the caret. With <code>extend</code> the selection grows from its anchor; without it a selection collapses (Left and Right collapse it to its start or end without moving further). Page motions also scroll the view by a page, keeping the caret's row on screen.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L805">src/widgets/code_editor.goose:805</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L908">src/widgets/code_editor.goose:908</a></p>
           </article>
           <article class="api-item" id="loon-code-undo" data-api="loon::code_undo">
             <h4><a href="#loon-code-undo"><code>code_undo</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_undo(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;) -&gt; bool</code></pre>
             <p>Undo the last step (a run of typing, a paste, a cut, an indent and so on). False when there is none.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L943">src/widgets/code_editor.goose:943</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1049">src/widgets/code_editor.goose:1049</a></p>
           </article>
           <article class="api-item" id="loon-code-redo" data-api="loon::code_redo">
             <h4><a href="#loon-code-redo"><code>code_redo</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_redo(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;) -&gt; bool</code></pre>
             <p>Redo the step <code>code_undo</code> last undid. False when there is none.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L967">src/widgets/code_editor.goose:967</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1074">src/widgets/code_editor.goose:1074</a></p>
           </article>
           <article class="api-item" id="loon-code-modified" data-api="loon::code_modified">
             <h4><a href="#loon-code-modified"><code>code_modified</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_modified(editor: const <a href="#loon-codeeditor">CodeEditor</a>&amp;) -&gt; bool</code></pre>
             <p>True when the text differs from the last <code>code_load</code> or <code>code_mark_saved</code> (undoing back to it counts as unmodified).</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L991">src/widgets/code_editor.goose:991</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1099">src/widgets/code_editor.goose:1099</a></p>
           </article>
           <article class="api-item" id="loon-code-mark-saved" data-api="loon::code_mark_saved">
             <h4><a href="#loon-code-mark-saved"><code>code_mark_saved</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_mark_saved(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;)</code></pre>
             <p>Record the current text as saved, for <code>code_modified</code>. Saving also ends a typing run, so that undo can return to exactly this text.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L995">src/widgets/code_editor.goose:995</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1103">src/widgets/code_editor.goose:1103</a></p>
           </article>
           <article class="api-item" id="loon-code-insert" data-api="loon::code_insert">
             <h4><a href="#loon-code-insert"><code>code_insert</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_insert(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;, text: const u8[:], options: <a href="#loon-codeeditoroptions">CodeEditorOptions</a> = <a href="#loon-codeeditoroptions">CodeEditorOptions</a> { .. }) -&gt; bool</code></pre>
-            <p>Insert text at the caret, replacing the selection, as one undo step. Line breaks become the document's own; control characters other than tab are dropped. False in read-only mode, when nothing would change, or when the document would grow past <code>options.max_bytes</code>.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1064">src/widgets/code_editor.goose:1064</a></p>
+            <p>Insert text at the caret, replacing the selection, as one undo step. Line breaks (LF, CRLF or a lone CR) become the document's own; control characters other than tab are dropped. False, changing nothing, in read-only mode, when nothing is left to insert, or when the document would grow past <code>options.max_bytes</code>.</p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1175">src/widgets/code_editor.goose:1175</a></p>
           </article>
           <article class="api-item" id="loon-code-type" data-api="loon::code_type">
             <h4><a href="#loon-code-type"><code>code_type</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_type(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;, text: const u8[:], options: <a href="#loon-codeeditoroptions">CodeEditorOptions</a> = <a href="#loon-codeeditoroptions">CodeEditorOptions</a> { .. }) -&gt; bool</code></pre>
             <p>Type text at the caret: like <code>code_insert</code>, but consecutive typing joins one undo step until the caret moves or a line break is typed.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1070">src/widgets/code_editor.goose:1070</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1181">src/widgets/code_editor.goose:1181</a></p>
           </article>
           <article class="api-item" id="loon-code-delete" data-api="loon::code_delete">
             <h4><a href="#loon-code-delete"><code>code_delete</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_delete(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;, motion: <a href="#loon-codemotion">CodeMotion</a>, options: <a href="#loon-codeeditoroptions">CodeEditorOptions</a> = <a href="#loon-codeeditoroptions">CodeEditorOptions</a> { .. }) -&gt; bool</code></pre>
             <p>Delete the selection, or the text between the caret and where <code>motion</code> would move it (Left is Backspace, Right is Delete, WordLeft deletes the previous word). Consecutive single deletions undo together.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1077">src/widgets/code_editor.goose:1077</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1188">src/widgets/code_editor.goose:1188</a></p>
           </article>
           <article class="api-item" id="loon-code-newline" data-api="loon::code_newline">
             <h4><a href="#loon-code-newline"><code>code_newline</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_newline(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;, options: <a href="#loon-codeeditoroptions">CodeEditorOptions</a> = <a href="#loon-codeeditoroptions">CodeEditorOptions</a> { .. }) -&gt; bool</code></pre>
             <p>Insert a line break, copying the current line's leading whitespace when <code>options.auto_indent</code> is on.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1118">src/widgets/code_editor.goose:1118</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1231">src/widgets/code_editor.goose:1231</a></p>
           </article>
           <article class="api-item" id="loon-code-replace-all" data-api="loon::code_replace_all">
             <h4><a href="#loon-code-replace-all"><code>code_replace_all</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_replace_all(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;, text: const u8[:], options: <a href="#loon-codeeditoroptions">CodeEditorOptions</a> = <a href="#loon-codeeditoroptions">CodeEditorOptions</a> { .. }) -&gt; bool</code></pre>
             <p>Replace the whole text as one undo step, keeping the caret's line and column where they still exist.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1131">src/widgets/code_editor.goose:1131</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1244">src/widgets/code_editor.goose:1244</a></p>
           </article>
           <article class="api-item" id="loon-code-indent" data-api="loon::code_indent">
             <h4><a href="#loon-code-indent"><code>code_indent</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_indent(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;, options: <a href="#loon-codeeditoroptions">CodeEditorOptions</a> = <a href="#loon-codeeditoroptions">CodeEditorOptions</a> { .. }) -&gt; bool</code></pre>
             <p>Indent every line the selection touches by one tab or <code>tab_width</code> spaces, as one undo step. Blank lines stay empty.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1172">src/widgets/code_editor.goose:1172</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1286">src/widgets/code_editor.goose:1286</a></p>
           </article>
           <article class="api-item" id="loon-code-dedent" data-api="loon::code_dedent">
             <h4><a href="#loon-code-dedent"><code>code_dedent</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_dedent(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;, options: <a href="#loon-codeeditoroptions">CodeEditorOptions</a> = <a href="#loon-codeeditoroptions">CodeEditorOptions</a> { .. }) -&gt; bool</code></pre>
             <p>Remove up to one indent level (a tab, or up to <code>tab_width</code> spaces) from every line the selection touches, as one undo step. False when no line is indented.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1199">src/widgets/code_editor.goose:1199</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1314">src/widgets/code_editor.goose:1314</a></p>
           </article>
           <article class="api-item" id="loon-code-toggle-comment" data-api="loon::code_toggle_comment">
             <h4><a href="#loon-code-toggle-comment"><code>code_toggle_comment</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_toggle_comment(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;, prefix: const u8[:], options: <a href="#loon-codeeditoroptions">CodeEditorOptions</a> = <a href="#loon-codeeditoroptions">CodeEditorOptions</a> { .. }) -&gt; bool</code></pre>
             <p>Comment or uncomment the lines the selection touches with a caller-supplied line prefix such as "//" or "#", as one undo step. When every non-blank line already starts with the prefix (after its indent) it is removed with one following space; otherwise the prefix and a space go in at the smallest indent.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1230">src/widgets/code_editor.goose:1230</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1346">src/widgets/code_editor.goose:1346</a></p>
           </article>
           <article class="api-item" id="loon-code-selected-text" data-api="loon::code_selected_text">
             <h4><a href="#loon-code-selected-text"><code>code_selected_text</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_selected_text(editor: const <a href="#loon-codeeditor">CodeEditor</a>&amp;, out: u8[&gt;..]&amp;, lf: bool = false) -&gt; bool</code></pre>
             <p>The selected text with its stored line endings, replacing <code>out</code>. False when nothing is selected.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1284">src/widgets/code_editor.goose:1284</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1401">src/widgets/code_editor.goose:1401</a></p>
           </article>
           <article class="api-item" id="loon-code-clipboard" data-api="loon::code_clipboard">
             <h4><a href="#loon-code-clipboard"><code>code_clipboard</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_clipboard(editor: const <a href="#loon-codeeditor">CodeEditor</a>&amp;) -&gt; const u8[:]</code></pre>
             <p>The text the last copy or cut took: what Ctrl+V pastes and what an application sends to the system clipboard.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1294">src/widgets/code_editor.goose:1294</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1411">src/widgets/code_editor.goose:1411</a></p>
           </article>
           <article class="api-item" id="loon-code-copy" data-api="loon::code_copy">
             <h4><a href="#loon-code-copy"><code>code_copy</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_copy(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;) -&gt; bool</code></pre>
             <p>Copy the selection, or the caret's whole line with its ending when nothing is selected, into the editor's clipboard (<code>code_clipboard</code>). Send it on with <code>loon_terminal::copy_to_clipboard</code>.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1298">src/widgets/code_editor.goose:1298</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1415">src/widgets/code_editor.goose:1415</a></p>
           </article>
           <article class="api-item" id="loon-code-cut" data-api="loon::code_cut">
             <h4><a href="#loon-code-cut"><code>code_cut</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_cut(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;, options: <a href="#loon-codeeditoroptions">CodeEditorOptions</a> = <a href="#loon-codeeditoroptions">CodeEditorOptions</a> { .. }) -&gt; bool</code></pre>
             <p>Copy like <code>code_copy</code>, then delete what was copied (the whole line when nothing was selected).</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1315">src/widgets/code_editor.goose:1315</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1432">src/widgets/code_editor.goose:1432</a></p>
           </article>
           <article class="api-item" id="loon-code-paste" data-api="loon::code_paste">
             <h4><a href="#loon-code-paste"><code>code_paste</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_paste(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;, text: const u8[:], options: <a href="#loon-codeeditoroptions">CodeEditorOptions</a> = <a href="#loon-codeeditoroptions">CodeEditorOptions</a> { .. }) -&gt; bool</code></pre>
             <p>Paste text at the caret, replacing the selection, as one undo step (the same as <code>code_insert</code>).</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1337">src/widgets/code_editor.goose:1337</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1454">src/widgets/code_editor.goose:1454</a></p>
           </article>
           <article class="api-item" id="loon-code-block" data-api="loon::code_block">
             <h4><a href="#loon-code-block"><code>code_block</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_block(editor: const <a href="#loon-codeeditor">CodeEditor</a>&amp;, line: i64) -&gt; i64, i64, bool</code></pre>
             <p>The run of consecutive non-blank lines around <code>line</code> (whitespace-only lines are blank): its first line and the line after its last. False when <code>line</code> itself is blank.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1346">src/widgets/code_editor.goose:1346</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1463">src/widgets/code_editor.goose:1463</a></p>
           </article>
           <article class="api-item" id="loon-code-find" data-api="loon::code_find">
             <h4><a href="#loon-code-find"><code>code_find</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_find(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;, query: const u8[:], forward: bool = true, incremental: bool = false, case_sensitive: bool = true) -&gt; bool</code></pre>
             <p>Find <code>query</code> (within single lines) and select the match. Forward searches start at the selection's end, or at its start with <code>incremental</code> so that a growing query keeps its match; backward searches end before the selection's start. The search wraps around the document. False, leaving the selection, when there is no match.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1360">src/widgets/code_editor.goose:1360</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1477">src/widgets/code_editor.goose:1477</a></p>
           </article>
           <article class="api-item" id="loon-code-matching-bracket" data-api="loon::code_matching_bracket">
             <h4><a href="#loon-code-matching-bracket"><code>code_matching_bracket</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_matching_bracket(editor: const <a href="#loon-codeeditor">CodeEditor</a>&amp;) -&gt; <a href="#loon-codeposition">CodePosition</a>, <a href="#loon-codeposition">CodePosition</a>, bool</code></pre>
             <p>The bracket matching the one at or just before the caret, for <code>()</code>, <code>[]</code> and <code>{}</code>, ignoring quotes and comments. Gives the bracket's position and its match's; false when there is none within 1 MiB.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1422">src/widgets/code_editor.goose:1422</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1539">src/widgets/code_editor.goose:1539</a></p>
           </article>
           <article class="api-item" id="loon-code-decorate" data-api="loon::code_decorate">
             <h4><a href="#loon-code-decorate"><code>code_decorate</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_decorate(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;, from: <a href="#loon-codeposition">CodePosition</a>, to: <a href="#loon-codeposition">CodePosition</a>, style: <a href="#loon-stylepatch">StylePatch</a>, id: i32 = 0, duration_ms: i64 = 0, now: i64 = clock_ns())</code></pre>
             <p>Style a range until it is cleared, or for <code>duration_ms</code> from <code>now</code> (a <code>clock_ns</code> time) when positive. Edits move decorations with their text. <code>id</code> groups decorations for <code>code_clear_decorations</code>.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1475">src/widgets/code_editor.goose:1475</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1592">src/widgets/code_editor.goose:1592</a></p>
           </article>
           <article class="api-item" id="loon-code-clear-decorations" data-api="loon::code_clear_decorations">
             <h4><a href="#loon-code-clear-decorations"><code>code_clear_decorations</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_clear_decorations(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;, id: i32 = -1)</code></pre>
             <p>Remove decorations with this id, or every decoration with id -1.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1483">src/widgets/code_editor.goose:1483</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1600">src/widgets/code_editor.goose:1600</a></p>
           </article>
           <article class="api-item" id="loon-code-decorations" data-api="loon::code_decorations">
             <h4><a href="#loon-code-decorations"><code>code_decorations</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_decorations(editor: const <a href="#loon-codeeditor">CodeEditor</a>&amp;) -&gt; const <a href="#loon-codedecoration">CodeDecoration</a>[:]</code></pre>
             <p>The decorations in effect, in the order they were added.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1495">src/widgets/code_editor.goose:1495</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1612">src/widgets/code_editor.goose:1612</a></p>
           </article>
           <article class="api-item" id="loon-code-expire-decorations" data-api="loon::code_expire_decorations">
             <h4><a href="#loon-code-expire-decorations"><code>code_expire_decorations</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_expire_decorations(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;, now: i64 = clock_ns()) -&gt; i64</code></pre>
             <p>Remove expired decorations. Returns the next deadline (<code>clock_ns</code> time) among those left, or -1, so an application can set a timer to redraw when a flash ends.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1499">src/widgets/code_editor.goose:1499</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1616">src/widgets/code_editor.goose:1616</a></p>
           </article>
           <article class="api-item" id="loon-codelayout" data-api="loon::CodeLayout">
             <h4><a href="#loon-codelayout"><code>CodeLayout</code></a><span class="api-kind">struct</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>struct CodeLayout { text: <a href="#loon-rect">Rect</a>, gutter: <a href="#loon-rect">Rect</a>, bar: <a href="#loon-rect">Rect</a>, digits: i64 }</code></pre>
             <p>Where <code>code_draw</code> puts the text, the gutter and the scrollbar, and how many digits line numbers take.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1517">src/widgets/code_editor.goose:1517</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1634">src/widgets/code_editor.goose:1634</a></p>
           </article>
           <article class="api-item" id="loon-code-scroll" data-api="loon::code_scroll">
             <h4><a href="#loon-code-scroll"><code>code_scroll</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_scroll(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;, rows: i64)</code></pre>
             <p>Scroll the view by whole rows without moving the caret (positive is down). Uses the size of the last draw.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1596">src/widgets/code_editor.goose:1596</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1719">src/widgets/code_editor.goose:1719</a></p>
           </article>
           <article class="api-item" id="loon-code-scroll-to" data-api="loon::code_scroll_to">
             <h4><a href="#loon-code-scroll-to"><code>code_scroll_to</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_scroll_to(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;, line: i64)</code></pre>
             <p>Put <code>line</code> at the top of the view without moving the caret.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1603">src/widgets/code_editor.goose:1603</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1726">src/widgets/code_editor.goose:1726</a></p>
           </article>
           <article class="api-item" id="loon-code-visible-lines" data-api="loon::code_visible_lines">
             <h4><a href="#loon-code-visible-lines"><code>code_visible_lines</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_visible_lines(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;, area: <a href="#loon-rect">Rect</a>, options: <a href="#loon-codeeditoroptions">CodeEditorOptions</a> = <a href="#loon-codeeditoroptions">CodeEditorOptions</a> { .. }) -&gt; i64, i64</code></pre>
             <p>Lay the editor out in <code>area</code> as <code>code_draw</code> would, scroll so the caret is visible if it moved, and give the visible lines (first, and one past the last). Call it before building <code>CodeSpan</code>s so that only those lines need highlighting.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1666">src/widgets/code_editor.goose:1666</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1789">src/widgets/code_editor.goose:1789</a></p>
           </article>
           <article class="api-item" id="loon-code-handle" data-api="loon::code_handle">
             <h4><a href="#loon-code-handle"><code>code_handle</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_handle(editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;, event: <a href="#loon-terminal-event">loon_terminal::Event</a>, payload: const u8[:] = "", options: <a href="#loon-codeeditoroptions">CodeEditorOptions</a> = <a href="#loon-codeeditoroptions">CodeEditorOptions</a> { .. }, now: i64 = clock_ns()) -&gt; <a href="#loon-codeaction">CodeAction</a></code></pre>
             <p>Handle a key, paste or mouse event, as <code>editor_handle</code> does for <code>Editor</code>. Keys: arrows, Home (smart), End, Page Up/Down and Ctrl+Home/End move, with Shift to select and Ctrl+Left/Right by words; Ctrl+Up/Down scroll; typing, Enter (auto-indent), Tab and Shift+Tab (indent and dedent a selection), Backspace and Delete (Ctrl for words) edit; Ctrl+A selects all; Ctrl+Z undoes, Ctrl+Y and Ctrl+Shift+Z redo; Ctrl+C or Ctrl+Insert copy and Ctrl+X or Shift+Delete cut into <code>code_clipboard</code> (the result is <code>Copied</code>); Ctrl+V or Shift+Insert paste it; Ctrl+/ toggles <code>options.comment_prefix</code>; Escape clears the selection. Bracketed paste inserts its payload. The mouse places the caret, drags a selection, selects a word on double click and a line on triple click, and the wheel scrolls. <code>now</code> is a <code>clock_ns</code> time for double clicks.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1833">src/widgets/code_editor.goose:1833</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1990">src/widgets/code_editor.goose:1990</a></p>
           </article>
           <article class="api-item" id="loon-codepaint" data-api="loon::CodePaint">
             <h4><a href="#loon-codepaint"><code>CodePaint</code></a><span class="api-kind">struct</span><span class="api-ns">loon</span></h4>
@@ -2223,13 +2226,13 @@ scrollbar_style: Scrollbar   = Scrollbar { .. },</code></pre></details>
             <details class="api-fields"><summary>Fields (3)</summary><pre tabindex="0"><code>spans:       i64[&gt;..] = [],
 decorations: i64[&gt;..] = [],
 matches:     i64[&gt;..] = [],</code></pre></details>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1924">src/widgets/code_editor.goose:1924</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L2081">src/widgets/code_editor.goose:2081</a></p>
           </article>
           <article class="api-item" id="loon-code-draw" data-api="loon::code_draw">
             <h4><a href="#loon-code-draw"><code>code_draw</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn code_draw(frame: <a href="#loon-frame">Frame</a>&amp;, area: <a href="#loon-rect">Rect</a>, editor: <a href="#loon-codeeditor">CodeEditor</a>&amp;, options: <a href="#loon-codeeditoroptions">CodeEditorOptions</a> = <a href="#loon-codeeditoroptions">CodeEditorOptions</a> { .. }, spans: const <a href="#loon-codespan">CodeSpan</a>[:] = NO_CODE_SPANS[..], marks: const <a href="#loon-codemark">CodeMark</a>[:] = NO_CODE_MARKS[..], now: i64 = clock_ns())</code></pre>
             <p>Draw the editor into <code>area</code>: an optional mark column and line-number gutter, the text with soft wrap or horizontal scrolling, and a scrollbar on the right. The view scrolls to the caret when it moved. Styles apply in this order: <code>options.style</code>, <code>current_line</code> on the caret's line, a mark's <code>row</code>, the caller's <code>spans</code> (syntax highlighting, sorted by line), decorations, <code>search</code> matches, the matching bracket and the selection. The terminal cursor goes to the caret when <code>options.focused</code>. <code>now</code> expires decorations.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L1991">src/widgets/code_editor.goose:1991</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/widgets/code_editor.goose#L2148">src/widgets/code_editor.goose:2148</a></p>
           </article>
         </section>
       </div>
@@ -3156,8 +3159,9 @@ attributes: i64[..32] = [],
 // tmux, screen, or another multiplexer sits between the application and the real terminal.
 multiplexer: bool = false,
 // The terminal accepts clipboard writes (OSC 52): a terminal known to, or one whose device attributes
-// report it (52). Multiplexers pass them on only when configured to, so they count as false; set it
-// yourself when you know better.
+// report it (52). Multiplexers pass them on only when configured to, so they count as false. To decide
+// yourself, set it on the value `detect_capabilities` or `probe_capabilities` returns; a true in the
+// `fallback` given to `probe_capabilities` is kept.
 clipboard: bool = false,</code></pre></details>
             <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/terminal/capabilities.goose#L12">src/terminal/capabilities.goose:12</a></p>
           </article>
@@ -3165,13 +3169,13 @@ clipboard: bool = false,</code></pre></details>
             <h4><a href="#loon-terminal-capabilities-for"><code>capabilities_for</code></a><span class="api-kind">fn</span><span class="api-ns">loon_terminal</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn capabilities_for(term_program: const u8[:], term: const u8[:], windows_session: const u8[:], vte_version: const u8[:], kitty_window: const u8[:], tmux: const u8[:] = "") -&gt; <a href="#loon-terminal-terminalcapabilities">TerminalCapabilities</a></code></pre>
             <p>Guess from environment variables (TERM_PROGRAM, TERM, WT_SESSION, VTE_VERSION, KITTY_WINDOW_ID, TMUX). This is what <code>probe_capabilities</code> falls back to when the terminal does not answer in time.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/terminal/capabilities.goose#L73">src/terminal/capabilities.goose:73</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/terminal/capabilities.goose#L74">src/terminal/capabilities.goose:74</a></p>
           </article>
           <article class="api-item" id="loon-terminal-detect-capabilities" data-api="loon_terminal::detect_capabilities">
             <h4><a href="#loon-terminal-detect-capabilities"><code>detect_capabilities</code></a><span class="api-kind">fn</span><span class="api-ns">loon_terminal</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn detect_capabilities() -&gt; <a href="#loon-terminal-terminalcapabilities">TerminalCapabilities</a></code></pre>
             <p>Guess capabilities from this process's environment variables.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/terminal/capabilities.goose#L96">src/terminal/capabilities.goose:96</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/terminal/capabilities.goose#L97">src/terminal/capabilities.goose:97</a></p>
           </article>
           <article class="api-item" id="loon-terminal-replies" data-api="loon_terminal::Replies">
             <h4><a href="#loon-terminal-replies"><code>Replies</code></a><span class="api-kind">struct</span><span class="api-ns">loon_terminal</span></h4>
@@ -3183,25 +3187,25 @@ attributes:  bool      = false,
 numbers:     i64[..32] = [],
 version:     u8[..64]  = [],
 has_version: bool      = false,</code></pre></details>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/terminal/capabilities.goose#L125">src/terminal/capabilities.goose:125</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/terminal/capabilities.goose#L126">src/terminal/capabilities.goose:126</a></p>
           </article>
           <article class="api-item" id="loon-terminal-parse-replies" data-api="loon_terminal::parse_replies">
             <h4><a href="#loon-terminal-parse-replies"><code>parse_replies</code></a><span class="api-kind">fn</span><span class="api-ns">loon_terminal</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn parse_replies(bytes: const u8[:], replies: <a href="#loon-terminal-replies">Replies</a>&amp;, rest: u8[&gt;..]&amp;)</code></pre>
             <p>Take the answers to <code>probe_capabilities</code>' queries out of <code>bytes</code>, appending everything else (typed input) to <code>rest</code>. An unfinished reply at the end stays in <code>rest</code>.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/terminal/capabilities.goose#L136">src/terminal/capabilities.goose:136</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/terminal/capabilities.goose#L137">src/terminal/capabilities.goose:137</a></p>
           </article>
           <article class="api-item" id="loon-terminal-probe-capabilities" data-api="loon_terminal::probe_capabilities">
             <h4><a href="#loon-terminal-probe-capabilities"><code>probe_capabilities</code></a><span class="api-kind">fn</span><span class="api-ns">loon_terminal</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn probe_capabilities&lt;Session&gt;(session: Session&amp;, decoder: <a href="#loon-terminal-eventdecoder">EventDecoder</a>&amp;, timeout_ms: i32 = 200, fallback: <a href="#loon-terminal-terminalcapabilities">TerminalCapabilities</a> = detect_capabilities()) -&gt; <a href="#loon-terminal-terminalcapabilities">TerminalCapabilities</a></code></pre>
             <p>Ask the terminal what it is and what it supports, then fall back to <code>fallback</code> for anything it does not answer within <code>timeout_ms</code>. The query asks for the kitty keyboard flags (<code>CSI ? u</code>), the terminal's name and version (XTVERSION) and the primary device attributes, last. Every terminal answers the last query, so a reply to it means the earlier ones were answered or are not supported, and the wait ends at once. Without a terminal that answers, the full timeout elapses. Input typed meanwhile is fed to <code>decoder</code> in order. Call it right after the session opens, before the first frame. On a console that reports key releases itself (Windows) nothing is asked and <code>keyboard</code> is Console.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/terminal/capabilities.goose#L209">src/terminal/capabilities.goose:209</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/terminal/capabilities.goose#L210">src/terminal/capabilities.goose:210</a></p>
           </article>
           <article class="api-item" id="loon-terminal-copy-to-clipboard" data-api="loon_terminal::copy_to_clipboard">
             <h4><a href="#loon-terminal-copy-to-clipboard"><code>copy_to_clipboard</code></a><span class="api-kind">fn</span><span class="api-ns">loon_terminal</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn copy_to_clipboard&lt;Session&gt;(session: Session&amp;, capabilities: <a href="#loon-terminal-terminalcapabilities">TerminalCapabilities</a>, text: const u8[:]) -&gt; bool</code></pre>
-            <p>Put <code>text</code> on the system clipboard through the terminal (OSC 52), when <code>capabilities.clipboard</code> says the terminal accepts it and the text fits in <code>MAX_CLIPBOARD_BYTES</code>. False otherwise, and when the write fails; the application can then keep the text itself (for example <code>CodeEditor.clipboard</code>). Terminals may still ask the user or ignore the request, and nothing reports that back.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/terminal/capabilities.goose#L252">src/terminal/capabilities.goose:252</a></p>
+            <p>Put <code>text</code> on the system clipboard through the terminal (OSC 52), when <code>capabilities.clipboard</code> says the terminal accepts it and the text fits in <code>MAX_CLIPBOARD_BYTES</code>. False otherwise, and when the write fails; the application can then keep the text itself (for example <code>loon::code_clipboard</code>). Terminals may still ask the user or ignore the request, and nothing reports that back.</p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.5.0/src/terminal/capabilities.goose#L253">src/terminal/capabilities.goose:253</a></p>
           </article>
         </section>
       </div>

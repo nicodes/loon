@@ -52,9 +52,12 @@ struct CodeRow { line: i64, start: i64, end: i64 }
 
 // A code editor: a line buffer that stays fast on large files, a caret and selection, bounded undo with
 // grouping, scrolling, and an internal clipboard. Construct it with `CodeEditor { .. }` and fill it with
-// `code_load`. Fields are readable; change them through the `code_` functions, except `read_only`.
-// The editor never shrinks its arrays (each has a used length beside it), so a slice a caller holds, such
-// as `code_line` or a search query, may stay live across any editor call (Goose spec §5.1).
+// `code_load`. Read `caret`, `anchor`, `revision`, `read_only` and the scroll fields directly, and set
+// `read_only`; change everything else through the `code_` functions. The arrays (`bytes`, `lines`,
+// `rows`, `history`, `history_text`, `decorations`, `clipboard`) are internal: they never shrink, so each
+// holds stale bytes past its used length. Read text with `code_line`, `code_text`, `code_clipboard` and
+// `code_decorations` instead. Because nothing shrinks, a slice a caller holds, such as `code_line` or a
+// search query, may stay live across any editor call (Goose spec §5.1).
 root struct CodeEditor {
     bytes:        u8[>..]             = [],
     bytes_used:   i64                 = 0,
@@ -81,6 +84,9 @@ root struct CodeEditor {
     tab_width:    i32                 = 4,
     rows:         CodeRow[>..]        = [],
     row_count:    i64                 = 0,
+    rows_for:     i64                 = -1,
+    rows_line:    i64                 = 0,
+    rows_row:     i64                 = 0,
     history:      CodeEdit[>..]       = [],
     edit_count:   i64                 = 0,
     history_text: u8[>..]             = [],
@@ -240,9 +246,9 @@ fn detail_code_reserve(editor: CodeEditor&, count: i64) {
     editor.line_slots = old + extra;
 }
 
-// Room for `length` bytes at the end of the arena, with slack for typing.
-fn detail_code_alloc(editor: CodeEditor&, length: i64) -> i64, i64 {
-    let capacity = length + length / 2 + 16;
+// Room for `length` bytes at the end of the arena, with slack for typing unless `slack` is false.
+fn detail_code_alloc(editor: CodeEditor&, length: i64, slack: bool = true) -> i64, i64 {
+    let capacity = if slack { length + length / 2 + 16 } else { length };
     let start = editor.bytes_used;
     if editor.bytes.len < start + capacity { editor.bytes.push_n(0, start + capacity - editor.bytes.len); }
     editor.bytes_used = start + capacity;
@@ -250,7 +256,7 @@ fn detail_code_alloc(editor: CodeEditor&, length: i64) -> i64, i64 {
 }
 
 // Write `content` as the content of line `line`, in place when it fits.
-fn detail_code_store(editor: CodeEditor&, line: i64, content: const u8[:]) {
+fn detail_code_store(editor: CodeEditor&, line: i64, content: const u8[:], slack: bool = true) {
     let slot = detail_code_slot(editor, line);
     let record = editor.lines[slot];
     if content.len <= record.capacity {
@@ -259,7 +265,7 @@ fn detail_code_store(editor: CodeEditor&, line: i64, content: const u8[:]) {
         return;
     }
     editor.garbage += record.capacity;
-    let start, capacity = detail_code_alloc(editor, content.len);
+    let start, capacity = detail_code_alloc(editor, content.len, slack);
     editor.bytes[start..start + content.len].copy_into(content);
     editor.lines[slot] = CodeLine { start, content.len, capacity, record.crlf };
 }
@@ -274,10 +280,12 @@ fn detail_code_compact(editor: CodeEditor&) {
         let record = editor.lines[slot];
         let start = packed.len;
         packed.append(editor.bytes[record.start..record.start + record.length]);
-        let capacity = record.length + 8;
-        packed.push_n(0, 8);
-        editor.lines[slot] = CodeLine { start, record.length, capacity, record.crlf };
+        // A little room to type in, never more than the line itself, so that packing never grows the arena.
+        let slack = min(8, record.length);
+        packed.push_n(0, slack);
+        editor.lines[slot] = CodeLine { start, record.length, record.length + slack, record.crlf };
     }
+    if editor.bytes.len < packed.len { editor.bytes.push_n(0, packed.len - editor.bytes.len); }
     editor.bytes[0..packed.len].copy_into(packed);
     editor.bytes_used = packed.len;
     editor.garbage = 0;
@@ -309,8 +317,10 @@ fn detail_code_reset(editor: CodeEditor&) {
 }
 
 // Replace the whole document with `text`, keeping every byte: line endings (LF or CRLF, per line), a
-// missing or present final newline, tabs and invalid UTF-8 come back unchanged from `code_text`. New line
-// breaks use CRLF when the first line ends with CRLF. Clears the selection, undo history and decorations
+// missing or present final newline, tabs, control characters and invalid UTF-8 come back unchanged from
+// `code_text`. Only LF breaks lines: a CR right before it makes that line's ending CRLF, and any other CR
+// (as in old Mac files) is a character of the line, drawn as a replacement glyph. New line breaks use
+// CRLF when the first line ends with CRLF. Clears the selection, undo history and decorations
 // and counts as saved. False, with the editor unchanged, when `text` is longer than `options.max_bytes`.
 fn code_load(editor: CodeEditor&, text: const u8[:], options: CodeEditorOptions = CodeEditorOptions { .. }) -> bool {
     if text.len > options.max_bytes { return false; }
@@ -372,6 +382,26 @@ fn code_clamp(editor: const CodeEditor&, position: CodePosition) -> CodePosition
     return CodePosition { line, previous };
 }
 
+// A position inside the document on a grapheme boundary: a column inside a cluster moves to its end. Edits
+// can join a character with a combining mark, ZWJ, variation selector or skin-tone modifier that follows
+// it (typing before one, deleting a tab or line break before one); the caret then goes after the whole
+// cluster.
+fn detail_code_snap(editor: const CodeEditor&, position: CodePosition) -> CodePosition {
+    let line = clamp(position.line, 0, code_line_count(editor) - 1);
+    let content = code_line(editor, line);
+    let column = clamp(position.column, 0, content.len);
+    if column == content.len || column == 0 { return CodePosition { line, column }; }
+    let previous = detail_code_previous(content, column);
+    let next = detail_code_next(content, previous);
+    return CodePosition { line, if next >= column { next } else { column } };
+}
+
+// Put the caret and anchor back on grapheme boundaries after an edit.
+fn detail_code_settle(editor: CodeEditor&) {
+    editor.anchor = detail_code_snap(editor, editor.anchor);
+    editor.caret = detail_code_snap(editor, editor.caret);
+}
+
 // Text between two positions in document order, with the stored line endings, or with "\n" for every
 // break when `lf` is true. Replaces `out`.
 fn code_range_text(editor: const CodeEditor&, from: CodePosition, to: CodePosition, out: u8[>..]&, lf: bool = false) {
@@ -393,11 +423,82 @@ fn code_lines_text(editor: const CodeEditor&, first: i64, end: i64, out: u8[>..]
     code_range_text(editor, CodePosition { first, 0 }, CodePosition { last, code_line(editor, last).len }, out, lf);
 }
 
-// Where the text `inserted` ends when it is inserted at `at`.
+// Edits and the undo history carry text in an exact internal form: line content bytes as stored, and each
+// line break as '\n' followed by one flag byte, 0 for LF and 1 for CRLF. Content never holds '\n', so the
+// form reads back to the same lines and endings whatever CR bytes the content holds.
+fn detail_code_push_break(out: u8[>..]&, crlf: bool) {
+    out.push('\n');
+    out.push(if crlf { 1 } else { 0 });
+}
+
+// The text between two positions in the internal form, exactly: the positions are not moved.
+fn detail_code_raw_range(editor: const CodeEditor&, a: CodePosition, b: CodePosition, out: u8[>..]&) {
+    out.clear();
+    for line in a.line..b.line + 1 {
+        let content = code_line(editor, line);
+        let start = if line == a.line { a.column } else { 0 };
+        let end = if line == b.line { b.column } else { content.len };
+        out.append(content[start..end]);
+        if line < b.line { detail_code_push_break(out, editor.lines[detail_code_slot(editor, line)].crlf); }
+    }
+}
+
+// The bytes `code_text` gives for the ordered range `a`..`b`.
+fn detail_code_range_size(editor: const CodeEditor&, a: CodePosition, b: CodePosition) -> i64 {
+    var size = 0;
+    for line in a.line..b.line + 1 {
+        let start = if line == a.line { a.column } else { 0 };
+        let end = if line == b.line { b.column } else { code_line(editor, line).len };
+        size += end - start;
+        if line < b.line { size += code_line_ending(editor, line).len; }
+    }
+    return size;
+}
+
+// The bytes `code_text` gives for text in the internal form.
+fn detail_code_raw_size(raw: const u8[:]) -> i64 {
+    var size = raw.len;
+    var at = 0;
+    while at < raw.len {
+        if raw[at] == '\n' {
+            if raw[at + 1] == 0 { size -= 1; }
+            at += 2;
+        } else { at += 1; }
+    }
+    return size;
+}
+
+// Real bytes in the internal form, as `code_load` reads them: LF breaks lines, CR LF is a CRLF break, and
+// every other byte, a lone CR included, is content.
+fn detail_code_encode(text: const u8[:], out: u8[>..]&) {
+    out.clear();
+    var at = 0;
+    while at < text.len {
+        let found = find(text[at..], "\n");
+        if found < 0 {
+            out.append(text[at..]);
+            return;
+        }
+        let end = at + found;
+        let crlf = end > at && text[end - 1] == '\r';
+        out.append(text[at..if crlf { end - 1 } else { end }]);
+        detail_code_push_break(out, crlf);
+        at = end + 1;
+    }
+}
+
+// Where text in the internal form ends when it is inserted at `at`.
 fn detail_code_end(at: CodePosition, inserted: const u8[:]) -> CodePosition {
     var breaks = 0;
     var last = -1;
-    for i in inserted.len { if inserted[i] == '\n' { breaks += 1; last = i; } }
+    var i = 0;
+    while i < inserted.len {
+        if inserted[i] == '\n' {
+            breaks += 1;
+            last = i + 1;
+            i += 2;
+        } else { i += 1; }
+    }
     if breaks == 0 { return CodePosition { at.line, at.column + inserted.len }; }
     return CodePosition { at.line + breaks, inserted.len - last - 1 };
 }
@@ -410,20 +511,12 @@ fn detail_code_shift(position: CodePosition, from: CodePosition, to: CodePositio
     return CodePosition { position.line + end.line - to.line, position.column };
 }
 
-// The buffer operation under every edit: replace `from`..`to` (ordered, clamped) with `raw`, whose LF and
-// CRLF breaks become line breaks of that kind. Returns where the inserted text ends.
+// The buffer operation under every edit: replace `from`..`to` (ordered, inside the document) with `raw`, in
+// the internal form. Returns where the inserted text ends.
 fn detail_code_replace(editor: CodeEditor&, from: CodePosition, to: CodePosition, raw: const u8[:]) -> CodePosition {
     detail_code_ready(editor);
     let tail_crlf = detail_code_record(editor, to.line).crlf;
-    // Removed bytes, counted for the size limit.
-    var removed = 0;
-    for line in from.line..to.line + 1 {
-        let length = code_line(editor, line).len;
-        let start = if line == from.line { from.column } else { 0 };
-        let end = if line == to.line { to.column } else { length };
-        removed += end - start;
-        if line < to.line { removed += code_line_ending(editor, line).len; }
-    }
+    let removed = detail_code_range_size(editor, from, to);
     // The first new line is the kept prefix and the inserted text up to its first break; the last one is
     // the inserted text's last part and the suffix of the last replaced line.
     var prefix: u8[>..] = [];
@@ -431,7 +524,13 @@ fn detail_code_replace(editor: CodeEditor&, from: CodePosition, to: CodePosition
     var suffix: u8[>..] = [];
     suffix.append(code_line(editor, to.line)[to.column..]);
     var breaks = 0;
-    for byte in raw { if byte == '\n' { breaks += 1; } }
+    var scan = 0;
+    while scan < raw.len {
+        if raw[scan] == '\n' {
+            breaks += 1;
+            scan += 2;
+        } else { scan += 1; }
+    }
     // Drop the removed lines after the first one and open room for the inserted ones.
     let dropped = to.line - from.line;
     for line in from.line + 1..to.line + 1 { editor.garbage += detail_code_record(editor, line).capacity; }
@@ -452,7 +551,7 @@ fn detail_code_replace(editor: CodeEditor&, from: CodePosition, to: CodePosition
         var stop = at;
         while stop < raw.len && raw[stop] != '\n' { stop += 1; }
         let last = stop == raw.len;
-        let crlf = !last && stop > at && raw[stop - 1] == '\r';
+        let crlf = !last && raw[stop + 1] == 1;
         if !first {
             // A new line from the gap.
             editor.lines[editor.gap_start] = CodeLine { editor.bytes_used, 0, 0, false };
@@ -461,13 +560,14 @@ fn detail_code_replace(editor: CodeEditor&, from: CodePosition, to: CodePosition
         }
         content.clear();
         if first { content.append(prefix); }
-        content.append(raw[at..if crlf { stop - 1 } else { stop }]);
+        content.append(raw[at..stop]);
         let column = content.len;
         if last { content.append(suffix); }
-        detail_code_store(editor, line, content);
+        // Lines in the middle of a large insertion get no room to grow: only the ends are typed into.
+        detail_code_store(editor, line, content, first || last);
         detail_code_record(editor, line).crlf = if last { tail_crlf } else { crlf };
         if last {
-            editor.size += raw.len - removed;
+            editor.size += detail_code_raw_size(raw) - removed;
             editor.revision += 1;
             let end = CodePosition { line, column };
             // Keep decorations attached to their text.
@@ -486,7 +586,7 @@ fn detail_code_replace(editor: CodeEditor&, from: CodePosition, to: CodePosition
             return end;
         }
         first = false;
-        at = stop + 1;
+        at = stop + 2;
     }
 }
 
@@ -525,6 +625,8 @@ fn detail_code_previous(content: const u8[:], at: i64) -> i64 {
 fn detail_code_cell(content: const u8[:], at: i64, x: i64, tab: i64) -> i64, i64 {
     let byte = content[at];
     if byte == '\t' { return at + 1, tab - x % tab; }
+    // Other control characters, such as a lone CR, take one cell and show as a replacement glyph.
+    if byte < 32 || byte == 127 { return at + 1, 1; }
     if byte >= 32 && byte < 127 && (at + 1 == content.len || content[at + 1] < 128) { return at + 1, 1; }
     let grain = detail_grapheme(content, at);
     return grain.end, grain.width;
@@ -789,8 +891,9 @@ fn detail_code_target(editor: CodeEditor&, motion: CodeMotion, options: CodeEdit
         PageUp => detail_code_vertical(editor, caret, -page, options),
         PageDown => detail_code_vertical(editor, caret, page, options),
         LineStart => {
-            // Smart Home: the first non-blank character, then the line start.
-            let indent = detail_code_indent_end(content);
+            // Smart Home: the first non-blank character, then the line start. A ZWJ or combining mark after the
+            // indent joins the last space, so the indent ends before that cluster.
+            let indent = code_clamp(editor, CodePosition { caret.line, detail_code_indent_end(content) }).column;
             CodePosition { caret.line, if caret.column == indent { 0 } else { indent } }
         },
         LineEnd => CodePosition { caret.line, content.len },
@@ -814,7 +917,7 @@ fn code_move(editor: CodeEditor&, motion: CodeMotion, extend: bool = false,
         return;
     }
     let before = editor.caret.line;
-    let target = detail_code_target(editor, motion, options);
+    let target = code_clamp(editor, detail_code_target(editor, motion, options));
     if motion == CodeMotion.PageUp || motion == CodeMotion.PageDown {
         let top, _row = detail_code_max_top(editor, max(1, editor.view.height as i64));
         editor.scroll_line = clamp(editor.scroll_line + target.line - before, 0, top);
@@ -895,7 +998,10 @@ fn detail_code_edit(editor: CodeEditor&, from: CodePosition, to: CodePosition, r
     var merged = false;
     if editor.merge && count > 0 && editor.history[count - 1].kind == kind && kind != CodeEditKind.Other {
         let last = editor.history[count - 1];
-        if kind == CodeEditKind.Typing && a == b && a == last.caret_after && find(raw, "\n") < 0 {
+        // Typing joins the record only right after the text it inserted: the caret may have moved past a
+        // following combining mark that the typed character joined.
+        let typed_end = detail_code_end(last.at, editor.history_text[last.text + last.removed..last.text + last.removed + last.inserted]);
+        if kind == CodeEditKind.Typing && a == b && a == typed_end && find(raw, "\n") < 0 {
             detail_code_add_bytes(editor.history_text, editor.history_size, raw);
             editor.history[count - 1].inserted += raw.len;
             merged = true;
@@ -917,7 +1023,7 @@ fn detail_code_edit(editor: CodeEditor&, from: CodePosition, to: CodePosition, r
     }
     if !merged {
         var removed: u8[>..] = [];
-        code_range_text(editor, a, b, removed);
+        detail_code_raw_range(editor, a, b, removed);
         let text = editor.history_size;
         detail_code_add_bytes(editor.history_text, editor.history_size, removed);
         detail_code_add_bytes(editor.history_text, editor.history_size, raw);
@@ -955,8 +1061,9 @@ fn code_undo(editor: CodeEditor&) -> bool {
         editor.history_at -= 1;
     }
     editor.state = if editor.history_at > 0 { editor.history[editor.history_at - 1].state } else { editor.base_state };
-    editor.anchor = code_clamp(editor, restore.anchor_before);
-    editor.caret = code_clamp(editor, restore.caret_before);
+    editor.anchor = restore.anchor_before;
+    editor.caret = restore.caret_before;
+    detail_code_settle(editor);
     editor.preferred_x = -1;
     editor.follow = true;
     editor.merge = false;
@@ -978,8 +1085,9 @@ fn code_redo(editor: CodeEditor&) -> bool {
         editor.history_at += 1;
     }
     editor.state = editor.history[editor.history_at - 1].state;
-    editor.anchor = code_clamp(editor, restore.anchor_after);
-    editor.caret = code_clamp(editor, restore.caret_after);
+    editor.anchor = restore.anchor_after;
+    editor.caret = restore.caret_after;
+    detail_code_settle(editor);
     editor.preferred_x = -1;
     editor.follow = true;
     editor.merge = false;
@@ -1000,16 +1108,15 @@ fn code_mark_saved(editor: CodeEditor&) {
 // ---------------------------------------------------------------------------------------------------------
 // Editing
 
-// Text typed or pasted, cleaned for insertion: LF, CRLF and lone CR become the document's line break,
-// tabs stay, and other control characters are dropped.
+// Text typed or pasted, cleaned for insertion in the internal form: LF, CRLF and a lone CR each become one
+// line break of the document's kind, tabs stay, and other control characters (C0, DEL and C1) are dropped.
 fn detail_code_clean(editor: const CodeEditor&, text: const u8[:], out: u8[>..]&) {
     out.clear();
     var at = 0;
     while at < text.len {
         let byte = text[at];
         if byte == '\r' || byte == '\n' {
-            if editor.crlf { out.push('\r'); }
-            out.push('\n');
+            detail_code_push_break(out, editor.crlf);
             at += if byte == '\r' && at + 1 < text.len && text[at + 1] == '\n' { 2 } else { 1 };
             continue;
         }
@@ -1028,12 +1135,15 @@ fn detail_code_writable(editor: CodeEditor&, added: i64, removed: i64, options: 
     return editor.size - removed + added <= options.max_bytes;
 }
 
+// Whether replacing lines `first`..`last` with `text` (internal form) keeps the document within the limit.
+fn detail_code_lines_fit(editor: CodeEditor&, first: i64, last: i64, text: const u8[:], options: CodeEditorOptions) -> bool {
+    let removed = detail_code_range_size(editor, CodePosition { first, 0 }, CodePosition { last, code_line(editor, last).len });
+    return detail_code_writable(editor, detail_code_raw_size(text), removed, options);
+}
+
 fn detail_code_selection_size(editor: const CodeEditor&) -> i64 {
     let a, b = code_selection(editor);
-    if a.line == b.line { return b.column - a.column; }
-    var size = 0;
-    for line in a.line..b.line + 1 { size += code_line(editor, line).len + code_line_ending(editor, line).len; }
-    return size;
+    return detail_code_range_size(editor, a, b);
 }
 
 fn detail_code_insert(editor: CodeEditor&, text: const u8[:], kind: CodeEditKind, options: CodeEditorOptions) -> bool {
@@ -1041,16 +1151,17 @@ fn detail_code_insert(editor: CodeEditor&, text: const u8[:], kind: CodeEditKind
     var clean: u8[>..] = [];
     detail_code_clean(editor, text, clean);
     let selected = code_has_selection(editor);
-    if clean.len == 0 && !selected { return false; }
-    if !detail_code_writable(editor, clean.len, detail_code_selection_size(editor), options) { return false; }
+    // Nothing to insert is not an edit, even with a selection (a DEL or C1 key must not delete it).
+    if clean.len == 0 { return false; }
+    if !detail_code_writable(editor, detail_code_raw_size(clean), detail_code_selection_size(editor), options) { return false; }
     if selected || kind == CodeEditKind.Other || !editor.merge || editor.history_at == 0
         || editor.history[editor.history_at - 1].kind != kind { detail_code_begin(editor); }
     let a, b = code_selection(editor);
     if selected { detail_code_edit(editor, a, b, "", CodeEditKind.Other, options); }
-    var end = a;
-    if clean.len > 0 { end = detail_code_edit(editor, a, a, clean, kind, options); }
+    let end = detail_code_edit(editor, a, a, clean, kind, options);
     editor.anchor = end;
     editor.caret = end;
+    detail_code_settle(editor);
     editor.preferred_x = -1;
     editor.follow = true;
     editor.merge = kind == CodeEditKind.Typing;
@@ -1058,9 +1169,9 @@ fn detail_code_insert(editor: CodeEditor&, text: const u8[:], kind: CodeEditKind
     return true;
 }
 
-// Insert text at the caret, replacing the selection, as one undo step. Line breaks become the document's
-// own; control characters other than tab are dropped. False in read-only mode, when nothing would change,
-// or when the document would grow past `options.max_bytes`.
+// Insert text at the caret, replacing the selection, as one undo step. Line breaks (LF, CRLF or a lone CR)
+// become the document's own; control characters other than tab are dropped. False, changing nothing, in
+// read-only mode, when nothing is left to insert, or when the document would grow past `options.max_bytes`.
 fn code_insert(editor: CodeEditor&, text: const u8[:], options: CodeEditorOptions = CodeEditorOptions { .. }) -> bool {
     return detail_code_insert(editor, text, CodeEditKind.Other, options);
 }
@@ -1081,11 +1192,12 @@ fn code_delete(editor: CodeEditor&, motion: CodeMotion, options: CodeEditorOptio
         let a, b = code_selection(editor);
         detail_code_begin(editor);
         detail_code_edit(editor, a, b, "", CodeEditKind.Other, options);
-        detail_code_set(editor, a, false);
+        detail_code_set(editor, detail_code_snap(editor, a), false);
         editor.preferred_x = -1;
+        detail_code_after(editor);
         return true;
     }
-    var target = detail_code_target(editor, motion, options);
+    var target = code_clamp(editor, detail_code_target(editor, motion, options));
     let caret = editor.caret;
     // Backspace over spaces before the caret back to a tab stop when soft tabs are on.
     if motion == CodeMotion.Left && options.soft_tabs && caret.column > 0 {
@@ -1108,6 +1220,7 @@ fn code_delete(editor: CodeEditor&, motion: CodeMotion, options: CodeEditorOptio
     detail_code_edit(editor, a, b, "", kind, options);
     editor.anchor = a;
     editor.caret = a;
+    detail_code_settle(editor);
     editor.preferred_x = -1;
     editor.follow = true;
     editor.merge = kind != CodeEditKind.Other;
@@ -1134,19 +1247,20 @@ fn code_replace_all(editor: CodeEditor&, text: const u8[:], options: CodeEditorO
     let caret = editor.caret;
     let last = code_line_count(editor) - 1;
     detail_code_begin(editor);
-    // Keep the given bytes, including their line endings. The text may be a view of the editor's storage.
-    var copy: u8[>..] = [];
-    copy.append(text);
-    detail_code_edit(editor, CodePosition { .. }, CodePosition { last, code_line(editor, last).len }, copy,
+    // Keep the given bytes and line endings as `code_load` reads them. The text may be a view of the
+    // editor's storage, so it is encoded into a copy first.
+    var raw: u8[>..] = [];
+    detail_code_encode(text, raw);
+    detail_code_edit(editor, CodePosition { .. }, CodePosition { last, code_line(editor, last).len }, raw,
                      CodeEditKind.Other, options);
-    detail_code_set(editor, code_clamp(editor, caret), false);
+    detail_code_set(editor, detail_code_snap(editor, caret), false);
     editor.preferred_x = -1;
     editor.merge = false;
     detail_code_after(editor);
     return true;
 }
 
-// Replace lines `first`..`last` (inclusive) with the lines in `out`, as one undo step, keeping their endings.
+// Replace lines `first`..`last` (inclusive) with `text` in the internal form, as one undo step.
 fn detail_code_rewrite(editor: CodeEditor&, first: i64, last: i64, text: const u8[:], options: CodeEditorOptions) {
     detail_code_begin(editor);
     detail_code_edit(editor, CodePosition { first, 0 }, CodePosition { last, code_line(editor, last).len }, text,
@@ -1180,15 +1294,16 @@ fn code_indent(editor: CodeEditor&, options: CodeEditorOptions = CodeEditorOptio
         let content = code_line(editor, line);
         if content.len > 0 { text.append(unit); }
         text.append(content);
-        if line < last { text.append(code_line_ending(editor, line)); }
+        if line < last { detail_code_push_break(text, detail_code_record(editor, line).crlf); }
     }
-    if !detail_code_writable(editor, text.len, 0, options) { return false; }
+    if !detail_code_lines_fit(editor, first, last, text, options) { return false; }
     let anchor = editor.anchor;
     let caret = editor.caret;
     detail_code_rewrite(editor, first, last, text, options);
     let shift = unit.len;
-    editor.anchor = code_clamp(editor, CodePosition { anchor.line, if anchor.column > 0 || anchor.line == caret.line { anchor.column + shift } else { 0 } });
-    editor.caret = code_clamp(editor, CodePosition { caret.line, if caret.column > 0 || anchor.line == caret.line { caret.column + shift } else { 0 } });
+    editor.anchor = CodePosition { anchor.line, if anchor.column > 0 || anchor.line == caret.line { anchor.column + shift } else { 0 } };
+    editor.caret = CodePosition { caret.line, if caret.column > 0 || anchor.line == caret.line { caret.column + shift } else { 0 } };
+    detail_code_settle(editor);
     editor.follow = true;
     detail_code_after(editor);
     return true;
@@ -1213,12 +1328,13 @@ fn code_dedent(editor: CodeEditor&, options: CodeEditorOptions = CodeEditorOptio
         if anchor.line == line { anchor.column = max(0, anchor.column - cut); }
         if caret.line == line { caret.column = max(0, caret.column - cut); }
         text.append(content[cut..]);
-        if line < last { text.append(code_line_ending(editor, line)); }
+        if line < last { detail_code_push_break(text, detail_code_record(editor, line).crlf); }
     }
     if !changed { return false; }
     detail_code_rewrite(editor, first, last, text, options);
-    editor.anchor = code_clamp(editor, anchor);
-    editor.caret = code_clamp(editor, caret);
+    editor.anchor = anchor;
+    editor.caret = caret;
+    detail_code_settle(editor);
     editor.follow = true;
     detail_code_after(editor);
     return true;
@@ -1266,12 +1382,13 @@ fn code_toggle_comment(editor: CodeEditor&, prefix: const u8[:], options: CodeEd
         }
         if anchor.line == line && anchor.column >= at { anchor.column = max(at, anchor.column + shift); }
         if caret.line == line && caret.column >= at { caret.column = max(at, caret.column + shift); }
-        if line < last { text.append(code_line_ending(editor, line)); }
+        if line < last { detail_code_push_break(text, detail_code_record(editor, line).crlf); }
     }
-    if !detail_code_writable(editor, text.len, 0, options) { return false; }
+    if !detail_code_lines_fit(editor, first, last, text, options) { return false; }
     detail_code_rewrite(editor, first, last, text, options);
-    editor.anchor = code_clamp(editor, anchor);
-    editor.caret = code_clamp(editor, caret);
+    editor.anchor = anchor;
+    editor.caret = caret;
+    detail_code_settle(editor);
     editor.follow = true;
     detail_code_after(editor);
     return true;
@@ -1546,6 +1663,12 @@ fn detail_code_configure(editor: CodeEditor&, area: Rect, options: CodeEditorOpt
     editor.gutter = layout.gutter;
     editor.bar = layout.bar;
     if options.wrap { editor.scroll_x = 0; }
+    // Edits can shorten the top line below the row the view starts at: keep the top inside the text.
+    editor.scroll_line = clamp(editor.scroll_line, 0, code_line_count(editor) - 1);
+    if editor.scroll_row > 0 {
+        var starts: i64[>..] = [];
+        editor.scroll_row = min(editor.scroll_row, detail_code_row_count(editor, editor.scroll_line, editor.view.width, starts) - 1);
+    }
     return layout;
 }
 
@@ -1694,6 +1817,39 @@ fn detail_code_row_column(editor: const CodeEditor&, line: i64, start: i64, end:
     return column;
 }
 
+// Lay out the rows of the view again for the current text, as the next draw will show them, when the text
+// or the scroll position changed since the last draw: input that arrives before a redraw must not use rows
+// of the old text.
+fn detail_code_refresh_rows(editor: CodeEditor&) {
+    if editor.rows_for == editor.revision && editor.rows_line == editor.scroll_line && editor.rows_row == editor.scroll_row {
+        return;
+    }
+    editor.rows_for = editor.revision;
+    editor.rows_line = editor.scroll_line;
+    editor.rows_row = editor.scroll_row;
+    editor.row_count = 0;
+    let height = editor.view.height as i64;
+    if height <= 0 { return; }
+    let count = code_line_count(editor);
+    let width = editor.view.width as i64;
+    let tab = editor.tab_width as i64;
+    var starts: i64[>..] = [];
+    var line = clamp(editor.scroll_line, 0, count - 1);
+    var row = if line == editor.scroll_line { editor.scroll_row } else { 0 };
+    while editor.row_count < height && line < count {
+        let content = code_line(editor, line);
+        if editor.wrap { detail_code_rows(content, width, tab, starts); } else { starts.clear(); starts.push(0); }
+        row = min(row, starts.len - 1);
+        while row < starts.len && editor.row_count < height {
+            let end = if row + 1 < starts.len { starts[row + 1] } else { content.len };
+            detail_code_add(editor.rows, editor.row_count, CodeRow { line, starts[row], end });
+            row += 1;
+        }
+        row = 0;
+        line += 1;
+    }
+}
+
 // The text position under a screen cell, from the rows of the last draw. Above or below the view it is
 // the row just outside it, so a drag past an edge scrolls.
 fn detail_code_hit(editor: const CodeEditor&, x: i32, y: i32) -> CodePosition {
@@ -1751,6 +1907,7 @@ fn detail_code_bar_scroll(editor: CodeEditor&, y: i32) {
 }
 
 fn detail_code_mouse(editor: CodeEditor&, mouse: loon_terminal::Mouse, options: CodeEditorOptions, now: i64) -> CodeAction {
+    detail_code_refresh_rows(editor);
     let inside = (contains(editor.view, mouse.x, mouse.y) || contains(editor.gutter, mouse.x, mouse.y));
     let on_bar = contains(editor.bar, mouse.x, mouse.y);
     match mouse.action {
@@ -1773,7 +1930,7 @@ fn detail_code_mouse(editor: CodeEditor&, mouse: loon_terminal::Mouse, options: 
                 return CodeAction.Handled;
             }
             if mouse.button != loon_terminal::MouseButton.Left || !inside { return CodeAction.Ignored; }
-            let position = detail_code_hit(editor, mouse.x, mouse.y);
+            let position = detail_code_snap(editor, detail_code_hit(editor, mouse.x, mouse.y));
             let again = editor.clicks > 0 && now - editor.click_ns <= options.double_click_ms * 1000000
                         && mouse.x == editor.click_x && mouse.y == editor.click_y;
             editor.clicks = if again { editor.clicks % 3 + 1 } else { 1 };
@@ -1804,7 +1961,7 @@ fn detail_code_mouse(editor: CodeEditor&, mouse: loon_terminal::Mouse, options: 
             if !editor.dragging || (mouse.button != loon_terminal::MouseButton.Left && mouse.button != loon_terminal::MouseButton.None) {
                 return CodeAction.Ignored;
             }
-            let position = detail_code_hit(editor, mouse.x, mouse.y);
+            let position = detail_code_snap(editor, detail_code_hit(editor, mouse.x, mouse.y));
             if position == editor.caret { return CodeAction.Ignored; }
             editor.preferred_x = -1;
             detail_code_set(editor, position, true);
@@ -2091,6 +2248,8 @@ fn code_draw(frame: Frame&, area: Rect, editor: CodeEditor&, options: CodeEditor
                         }
                     } else if byte == '\t' {
                         for i in cells { detail_code_put(frame, clip, screen_x + i, screen_y, " ", 1, style); }
+                    } else if byte < 32 || byte == 127 {
+                        detail_code_put(frame, clip, screen_x, screen_y, "�", 1, style);
                     } else if cells == 1 && byte >= 32 && byte < 127 {
                         detail_code_put(frame, clip, screen_x, screen_y, content[at..next], 1, style);
                     } else {
@@ -2118,6 +2277,9 @@ fn code_draw(frame: Frame&, area: Rect, editor: CodeEditor&, options: CodeEditor
         row = 0;
         line += 1;
     }
+    editor.rows_for = editor.revision;
+    editor.rows_line = editor.scroll_line;
+    editor.rows_row = editor.scroll_row;
     if options.scrollbar && layout.bar.width > 0 {
         let viewport = max(1, layout.text.height as i64);
         scrollbar(frame, layout.bar, ScrollbarState { min(count, 4294967295) as u32, min(editor.scroll_line, 4294967295) as u32,

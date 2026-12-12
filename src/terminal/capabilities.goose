@@ -25,8 +25,9 @@ struct TerminalCapabilities {
     // tmux, screen, or another multiplexer sits between the application and the real terminal.
     multiplexer: bool = false,
     // The terminal accepts clipboard writes (OSC 52): a terminal known to, or one whose device attributes
-    // report it (52). Multiplexers pass them on only when configured to, so they count as false; set it
-    // yourself when you know better.
+    // report it (52). Multiplexers pass them on only when configured to, so they count as false. To decide
+    // yourself, set it on the value `detect_capabilities` or `probe_capabilities` returns; a true in the
+    // `fallback` given to `probe_capabilities` is kept.
     clipboard: bool = false,
 }
 
@@ -241,13 +242,13 @@ fn probe_capabilities<Session>(session: Session&, decoder: EventDecoder&, timeou
     if replies.attributes { caps.attributes = replies.numbers; }
     if replies.kitty { caps.keyboard = KeyboardProtocol.Kitty; caps.kitty_flags = replies.kitty_flags; }
     else if replies.attributes { caps.keyboard = KeyboardProtocol.Legacy; }
-    caps.clipboard = detail_clipboard(caps);
+    caps.clipboard = fallback.clipboard || detail_clipboard(caps);
     return caps;
 }
 
 // Put `text` on the system clipboard through the terminal (OSC 52), when `capabilities.clipboard` says
 // the terminal accepts it and the text fits in `MAX_CLIPBOARD_BYTES`. False otherwise, and when the write
-// fails; the application can then keep the text itself (for example `CodeEditor.clipboard`). Terminals
+// fails; the application can then keep the text itself (for example `loon::code_clipboard`). Terminals
 // may still ask the user or ignore the request, and nothing reports that back.
 fn copy_to_clipboard<Session>(session: Session&, capabilities: TerminalCapabilities, text: const u8[:]) -> bool {
     if !session.active || !capabilities.clipboard { return false; }

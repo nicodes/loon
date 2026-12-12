@@ -682,7 +682,411 @@ fn clipboard_output() {
     assert(probed.probed && probed.clipboard);
 }
 
+// The caret never stays inside a grapheme cluster, and undo restores exactly what an edit removed, when an
+// edit joins a character with a following combining mark, ZWJ, variation selector or skin-tone modifier.
+fn cluster_edits() {
+    var editor = loon::CodeEditor { .. };
+    // Backspace a tab before a combining mark: "e" and the mark join, and the caret goes after them.
+    assert(loon::code_load(editor, "e\t\xcc\x81z"));
+    loon::code_set_caret(editor, at(0, 2));
+    assert(loon::code_delete(editor, loon::CodeMotion.Left));
+    assert(text_of(editor) == "e\xcc\x81z" && loon::code_caret(editor) == at(0, 3));
+    assert(loon::code_delete(editor, loon::CodeMotion.Right));
+    assert(text_of(editor) == "e\xcc\x81");
+    while loon::code_undo(editor) {}
+    assert(text_of(editor) == "e\t\xcc\x81z");
+    while loon::code_redo(editor) {}
+    assert(text_of(editor) == "e\xcc\x81");
+    // Inserting before a standalone mark puts the caret after the cluster it forms.
+    assert(loon::code_load(editor, "\xcc\x81!"));
+    assert(loon::code_insert(editor, "\xf0\x9f\x87\xb3\xf0\x9f\x87\xb1"));
+    assert(loon::code_caret(editor) == at(0, 10));
+    assert(loon::code_delete(editor, loon::CodeMotion.WordLeft));
+    assert(text_of(editor) == "!");
+    assert(loon::code_undo(editor) && text_of(editor) == "\xf0\x9f\x87\xb3\xf0\x9f\x87\xb1\xcc\x81!");
+    assert(loon::code_undo(editor) && text_of(editor) == "\xcc\x81!");
+    // Joining a line whose next line starts with a mark, ZWJ, FE0F or a skin-tone modifier attaches it to
+    // the last character of the line above; the caret goes after the joined cluster.
+    for next in ["\xcc\x81x", "\xe2\x80\x8dx", "\xef\xb8\x8fx", "\xf0\x9f\x8f\xbdx"] {
+        var source: u8[>..] = [];
+        source.append("ab\n");
+        source.append(next);
+        assert(loon::code_load(editor, source));
+        loon::code_set_caret(editor, at(0, 2));
+        assert(loon::code_delete(editor, loon::CodeMotion.Right));
+        let caret = loon::code_caret(editor);
+        assert(caret == loon::code_clamp(editor, caret) && caret.column == 2 + next.len - 1);
+        type_text(editor, "y");
+        assert(loon::code_undo(editor) && loon::code_undo(editor) && text_of(editor) == source);
+    }
+}
+
+// A lone CR is a character of its line: it is never merged with a following break into CRLF, and undo
+// restores the exact line structure.
+fn lone_cr() {
+    var editor = loon::CodeEditor { .. };
+    assert(loon::code_load(editor, "x\na\r"));
+    assert(loon::code_line_count(editor) == 2 && loon::code_line(editor, 1) == "a\r");
+    loon::code_set_caret(editor, at(1, 2));
+    assert(loon::code_newline(editor));
+    assert(loon::code_line(editor, 1) == "a\r" && loon::code_line_ending(editor, 1) == "\n");
+    loon::code_select(editor, at(1, 0), at(2, 0));
+    assert(loon::code_delete(editor, loon::CodeMotion.Left));
+    assert(loon::code_undo(editor) && loon::code_line(editor, 1) == "a\r" && loon::code_line_ending(editor, 1) == "\n");
+    assert(loon::code_undo(editor) && text_of(editor) == "x\na\r" && loon::code_line_count(editor) == 2);
+    // CR-only and CR CR LF files keep every byte through edits and undo.
+    for source in ["a\rb\rc", "a\r\r\nb\r\r\n", "\r\r\r\n\r"] {
+        assert(loon::code_load(editor, source));
+        loon::code_select_all(editor);
+        assert(loon::code_cut(editor));
+        assert(loon::code_paste(editor, "q"));
+        assert(loon::code_undo(editor) && loon::code_undo(editor) && text_of(editor) == source);
+        assert(loon::code_redo(editor) && loon::code_redo(editor) && text_of(editor) == "q");
+        assert(loon::code_replace_all(editor, source) && text_of(editor) == source);
+    }
+    // A lone CR draws as one replacement glyph.
+    assert(loon::code_load(editor, "a\rb"));
+    var frame = loon::Frame { .. };
+    assert(loon::begin(frame, 8, 1));
+    loon::code_draw(frame, frame.area, editor, loon::CodeEditorOptions { line_numbers: false, scrollbar: false, .. });
+    frame_lines(frame, ["a\xef\xbf\xbdb     "]);
+}
+
+// Compaction of a file of short lines fits in the arena it reuses.
+fn compaction() {
+    var source: u8[>..] = [];
+    for i in 1000000 { source.append("ab\n"); }
+    var editor = loon::CodeEditor { .. };
+    assert(loon::code_load(editor, source));
+    loon::code_select(editor, at(0, 0), at(600000, 0));
+    assert(loon::code_delete(editor, loon::CodeMotion.Left));
+    assert(loon::code_line_count(editor) == 400001 && editor.size == 1200000);
+    // Undoing the delete re-inserts its lines without slack for typing: the arena stays near the text size.
+    let before = editor.bytes.len;
+    assert(loon::code_undo(editor));
+    assert(text_of(editor) == source);
+    assert(editor.bytes.len - before <= 2 * 1800000);
+}
+
+// Input that arrives after the text changed but before the next draw uses rows of the current text.
+fn stale_rows() {
+    var editor = loon::CodeEditor { .. };
+    var frame = loon::Frame { .. };
+    let wrap = loon::CodeEditorOptions { wrap: true, .. };
+    var long: u8[>..] = [];
+    for i in 40 { long.append("word "); }
+    assert(loon::code_load(editor, long));
+    assert(loon::begin(frame, 40, 8));
+    loon::code_draw(frame, frame.area, editor, wrap);
+    assert(editor.row_count > 3);
+    assert(loon::code_replace_all(editor, "short"));
+    loon::code_handle(editor, mouse(10, 3, loon_terminal::MouseAction.Press), "", wrap, 1);
+    assert(loon::code_caret(editor) == at(0, 5));
+    // Without wrap, a click on a row the shorter text no longer has lands at its end.
+    assert(loon::code_load(editor, "1\n2\n3\n4\n5\n6\n7"));
+    loon::code_draw(frame, frame.area, editor);
+    assert(loon::code_replace_all(editor, "x"));
+    loon::code_handle(editor, mouse(6, 4, loon_terminal::MouseAction.Press), "", loon::CodeEditorOptions { .. }, 2);
+    assert(loon::code_caret(editor) == at(0, 1));
+    type_text(editor, "y");
+    assert(text_of(editor) == "xy");
+    // A view that started deep inside a wrapped line starts inside the text again once the line shrinks.
+    assert(loon::code_load(editor, long));
+    let narrow = loon::Rect { 0, 0, 12, 4 };
+    loon::code_set_caret(editor, at(0, long.len));
+    loon::code_draw(frame, narrow, editor, wrap);
+    assert(editor.scroll_row > 2);
+    assert(loon::code_replace_all(editor, "abc\nd"));
+    let first, end = loon::code_visible_lines(editor, narrow, wrap);
+    loon::code_draw(frame, narrow, editor, wrap);
+    assert(first == 0 && end == 2 && editor.rows[0].line == 0);
+    // Scrolling by the wheel and then clicking before a draw hits the scrolled rows.
+    assert(loon::code_load(editor, "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11"));
+    loon::code_draw(frame, frame.area, editor);
+    loon::code_handle(editor, mouse(6, 2, loon_terminal::MouseAction.Scroll, loon_terminal::MouseButton.WheelDown), "",
+                      loon::CodeEditorOptions { .. }, 3);
+    loon::code_handle(editor, mouse(6, 0, loon_terminal::MouseAction.Press), "", loon::CodeEditorOptions { .. }, 4);
+    assert(loon::code_caret(editor).line == 3);
+}
+
+// The size limit counts exactly what an edit removes and adds.
+fn exact_limits() {
+    var editor = loon::CodeEditor { .. };
+    let limit = loon::CodeEditorOptions { max_bytes: 20, .. };
+    assert(loon::code_load(editor, "aaaaaaaaa\nbbbbbbbbb", limit));
+    loon::code_select(editor, at(0, 9), at(1, 0));
+    assert(!loon::code_insert(editor, "0123456789012345678", limit));
+    assert(!loon::code_insert(editor, "012", limit));
+    assert(loon::code_insert(editor, "01", limit) && editor.size == 20 && text_of(editor) == "aaaaaaaaa01bbbbbbbbb");
+    // An indent that fits is allowed; one that does not is refused.
+    let twelve = loon::CodeEditorOptions { max_bytes: 12, tab_width: 2, .. };
+    assert(loon::code_load(editor, "ab\ncd", twelve));
+    loon::code_select_all(editor);
+    assert(loon::code_indent(editor, twelve) && text_of(editor) == "  ab\n  cd");
+    assert(!loon::code_indent(editor, twelve) && text_of(editor) == "  ab\n  cd");
+    assert(loon::code_toggle_comment(editor, "#", twelve) == false);
+}
+
+// A key that leaves nothing to insert does not delete the selection.
+fn empty_inserts() {
+    var editor = loon::CodeEditor { .. };
+    assert(loon::code_load(editor, "keep"));
+    loon::code_select_all(editor);
+    assert(loon::code_handle(editor, typed(127)) == loon::CodeAction.Ignored);
+    assert(loon::code_handle(editor, typed(0x85)) == loon::CodeAction.Ignored);
+    assert(!loon::code_insert(editor, "\x07\x1b"));
+    assert(text_of(editor) == "keep" && loon::code_has_selection(editor));
+}
+
+// The probe keeps a clipboard capability the caller asserted, and `code_clipboard` holds only the last copy.
+fn clipboard_rules() {
+    var session = loon_test::Session { .. };
+    assert(loon_terminal::open(session));
+    assert(loon_test::send(session, "\x1b[?65;1;9c"));
+    var decoder = loon_terminal::EventDecoder { .. };
+    var fallback = loon_terminal::capabilities_for("", "screen", "", "", "", "/tmp/tmux");
+    fallback.clipboard = true;
+    let probed = loon_terminal::probe_capabilities(session, decoder, 50, fallback);
+    assert(probed.probed && probed.clipboard);
+    var editor = loon::CodeEditor { .. };
+    assert(loon::code_load(editor, "long first line\nb"));
+    assert(loon::code_copy(editor));
+    loon::code_set_caret(editor, at(1, 0));
+    assert(loon::code_copy(editor));
+    assert(loon::code_clipboard(editor) == "b\n");
+    var written = loon_test::Session { .. };
+    assert(loon_terminal::open(written));
+    assert(loon_terminal::copy_to_clipboard(written, probed, loon::code_clipboard(editor)));
+    assert(written.writes == "\x1b]52;c;Ygo=\x1b\\");
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Differential fuzz: random edits checked against a plain byte model of the document after every step, with
+// undo-all and redo-all checks. Inputs include lone CRs, standalone combining marks, ZWJ sequences, control
+// characters and tiny history limits. `goose run tests/code_editor.goose -- fuzz SEEDS OPS` runs it larger.
+
+const FUZZ_PIECES: (const u8[:])[30] = ["a", "b", "x", "_", " ", "  ", "\t", "(", ")", "{", "}", "//", "#", "\xc3\xa9", "e\xcc\x81", "\xcc\x81",
+                                         "\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x91\xa7", "\xe2\x80\x8d", "\xef\xb8\x8f",
+                                         "\xf0\x9f\x8f\xbd", "\xf0\x9f\x87\xb3\xf0\x9f\x87\xb1", "\xe7\x95\x8c", "\n", "\r\n", "\r", "\x07", "\xc2\x85",
+                                         "\xff", "\x7f", "    "];
+
+fn fuzz_text(random: rng&, pieces: i64, out: u8[>..]&) {
+    out.clear();
+    for i in pieces { out.append(FUZZ_PIECES[rand_int(random, FUZZ_PIECES.len)]); }
+}
+
+// What an insertion adds to the document: breaks (LF, CRLF or a lone CR) in the document's style, tabs,
+// and no other control characters.
+fn fuzz_clean(text: const u8[:], crlf: bool, out: u8[>..]&) {
+    out.clear();
+    var at = 0;
+    while at < text.len {
+        let byte = text[at];
+        if byte == '\r' || byte == '\n' {
+            out.append(if crlf { "\r\n" } else { "\n" });
+            at += if byte == '\r' && at + 1 < text.len && text[at + 1] == '\n' { 2 } else { 1 };
+        } else if byte == 0xC2 && at + 1 < text.len && text[at + 1] >= 0x80 && text[at + 1] < 0xA0 {
+            at += 2;
+        } else {
+            if byte == '\t' || (byte >= 32 && byte != 127) { out.push(byte); }
+            at += 1;
+        }
+    }
+}
+
+// The byte offset of a position in the document's text.
+fn fuzz_offset(editor: const loon::CodeEditor&, position: loon::CodePosition) -> i64 {
+    var before: u8[>..] = [];
+    loon::code_range_text(editor, at(0, 0), position, before);
+    return before.len;
+}
+
+fn fuzz_position(editor: const loon::CodeEditor&, random: rng&) -> loon::CodePosition {
+    let line = rand_int(random, loon::code_line_count(editor) + 1) - 1;
+    return at(line, rand_int(random, loon::code_line(editor, line).len + 3) - 1);
+}
+
+// Every invariant that holds between steps.
+fn fuzz_check(editor: const loon::CodeEditor&, model: const u8[:]) {
+    let text = text_of(editor);
+    if text != model { print("text:  ", text.len, "\nmodel: ", model.len); }
+    assert(text == model && editor.size == model.len);
+    for position in [loon::code_caret(editor), editor.anchor] {
+        // On a grapheme boundary inside the document.
+        assert(position == loon::code_clamp(editor, position));
+    }
+}
+
+struct FuzzCounts { steps: i64 = 0, undos: i64 = 0, redos: i64 = 0, refused: i64 = 0 }
+
+fn fuzz_recorded(states: const u8[:], ends: const i64[:], text: const u8[:]) -> bool {
+    for end, index in ends {
+        let start = if index == 0 { 0 } else { ends[index - 1] };
+        if states[start..end] == text { return true; }
+    }
+    return false;
+}
+
+fn fuzz_run(seed: i64, ops: i64, counts: FuzzCounts&) {
+    var random = rng { (seed as u64) * 7919 + 17 };
+    var editor = loon::CodeEditor { .. };
+    var source: u8[>..] = [];
+    fuzz_text(random, rand_int(random, 60), source);
+    assert(loon::code_load(editor, source));
+    var model: u8[>..] = [];
+    model.append(source);
+    var options = loon::CodeEditorOptions { .. };
+    // Tiny history limits in some runs, so that trimming happens all the time.
+    if rand_int(random, 3) == 0 { options.undo_steps = 1 + rand_int(random, 4); options.undo_bytes = rand_int(random, 64); }
+    if rand_int(random, 4) == 0 { options.max_bytes = 64 + rand_int(random, 200); }
+    // Every text the history may return to, oldest first.
+    var states: u8[>..]  = [];
+    var ends:   i64[>..] = [];
+    states.append(model);
+    ends.push(states.len);
+    var piece:    u8[>..] = [];
+    var expected: u8[>..] = [];
+    var frame = loon::Frame { .. };
+    for step in ops {
+        options.wrap = rand_int(random, 2) == 0;
+        options.soft_tabs = rand_int(random, 3) != 0;
+        options.tab_width = (1 + rand_int(random, 8)) as i32;
+        let revision = editor.revision;
+        let choice = rand_int(random, 100);
+        let a, b = loon::code_selection(editor);
+        if choice < 25 {
+            // Insert, type or paste, checked byte for byte.
+            fuzz_text(random, 1 + rand_int(random, 4), piece);
+            fuzz_clean(piece, editor.crlf, expected);
+            let from = fuzz_offset(editor, a);
+            let to = fuzz_offset(editor, b);
+            let done = match rand_int(random, 3) {
+                0 => loon::code_insert(editor, piece, options),
+                1 => loon::code_type(editor, piece, options),
+                _ => loon::code_handle(editor, loon_terminal::Event.Paste, piece, options) == loon::CodeAction.Edited,
+            };
+            if done {
+                var next: u8[>..] = [];
+                next.append(model[..from]);
+                next.append(expected);
+                next.append(model[to..]);
+                model.clear();
+                model.append(next);
+                assert(model.len <= options.max_bytes);
+            } else {
+                counts.refused += 1;
+                assert(expected.len == 0 || model.len - (to - from) + expected.len > options.max_bytes);
+            }
+        } else if choice < 30 && a != b {
+            // Delete the selection, checked byte for byte.
+            let from = fuzz_offset(editor, a);
+            let to = fuzz_offset(editor, b);
+            assert(loon::code_delete(editor, loon::CodeMotion.Left, options));
+            var next: u8[>..] = [];
+            next.append(model[..from]);
+            next.append(model[to..]);
+            model.clear();
+            model.append(next);
+        } else if choice < 40 {
+            let motions = [loon::CodeMotion.Left, loon::CodeMotion.Right, loon::CodeMotion.WordLeft, loon::CodeMotion.WordRight,
+                           loon::CodeMotion.Up, loon::CodeMotion.Down, loon::CodeMotion.LineStart, loon::CodeMotion.LineEnd];
+            loon::code_delete(editor, motions[rand_int(random, motions.len)], options);
+        } else if choice < 50 {
+            if rand_int(random, 2) == 0 { loon::code_set_caret(editor, fuzz_position(editor, random), rand_int(random, 3) == 0); }
+            else { loon::code_select(editor, fuzz_position(editor, random), fuzz_position(editor, random)); }
+        } else if choice < 58 {
+            let motions = [loon::CodeMotion.Left, loon::CodeMotion.Right, loon::CodeMotion.WordLeft, loon::CodeMotion.WordRight,
+                           loon::CodeMotion.Up, loon::CodeMotion.Down, loon::CodeMotion.LineStart, loon::CodeMotion.LineEnd,
+                           loon::CodeMotion.PageUp, loon::CodeMotion.PageDown, loon::CodeMotion.DocumentStart, loon::CodeMotion.DocumentEnd];
+            loon::code_move(editor, motions[rand_int(random, motions.len)], rand_int(random, 2) == 0, options);
+        } else if choice < 62 { loon::code_newline(editor, options); }
+        else if choice < 66 { loon::code_indent(editor, options); }
+        else if choice < 69 { loon::code_dedent(editor, options); }
+        else if choice < 72 { loon::code_toggle_comment(editor, if rand_int(random, 2) == 0 { "//" } else { "#" }, options); }
+        else if choice < 75 { loon::code_cut(editor, options); }
+        else if choice < 78 {
+            loon::code_copy(editor);
+            loon::code_paste(editor, loon::code_clipboard(editor), options);
+        } else if choice < 80 {
+            fuzz_text(random, rand_int(random, 30), piece);
+            if loon::code_replace_all(editor, piece, options) {
+                model.clear();
+                model.append(piece);
+            }
+        } else if choice < 88 {
+            if loon::code_undo(editor) { counts.undos += 1; }
+        } else if choice < 93 {
+            if loon::code_redo(editor) { counts.redos += 1; }
+        } else if choice < 97 {
+            // Draw, then send input that may arrive before the next draw.
+            assert(loon::begin(frame, (1 + rand_int(random, 30)) as i32, (1 + rand_int(random, 8)) as i32));
+            loon::code_draw(frame, frame.area, editor, options);
+            if rand_int(random, 2) == 0 { loon::code_delete(editor, loon::CodeMotion.Left, options); }
+            let x = (rand_int(random, 34) - 2) as i32;
+            let y = (rand_int(random, 11) - 2) as i32;
+            loon::code_handle(editor, mouse(x, y, loon_terminal::MouseAction.Press), "", options, step * 1000000000);
+            loon::code_handle(editor, mouse(x + 1, y + 1, loon_terminal::MouseAction.Move), "", options, step * 1000000000);
+        } else {
+            let keys = [typed(127), typed(0x85), typed('z'), key(loon_terminal::KeyCode.Tab),
+                        key(loon_terminal::KeyCode.Backspace), key(loon_terminal::KeyCode.Enter)];
+            loon::code_handle(editor, keys[rand_int(random, keys.len)], "", options);
+        }
+        // Operations without a byte model take the editor's text: undo and redo must land on a recorded text,
+        // the others are covered by the invariants and by undo-all and redo-all at the end.
+        let checked = choice < 25 || (choice < 30 && a != b) || (choice >= 78 && choice < 80);
+        if !checked {
+            model.clear();
+            model.append(text_of(editor));
+        }
+        if choice >= 80 && choice < 93 { assert(fuzz_recorded(states, ends, model)); }
+        fuzz_check(editor, model);
+        if editor.revision != revision && (choice < 80 || choice >= 93) {
+            states.append(model);
+            ends.push(states.len);
+        }
+        counts.steps += 1;
+    }
+    // Redo what the last undos left, which must be a recorded text, then undo everything: each step lands on
+    // an earlier text, and the last one on the oldest the history kept.
+    while loon::code_redo(editor) {}
+    model.clear();
+    model.append(text_of(editor));
+    assert(fuzz_recorded(states, ends, model));
+    var latest = ends.len;
+    while loon::code_undo(editor) {
+        let text = text_of(editor);
+        var found = -1;
+        var index = latest - 1;
+        while index >= 0 {
+            let start = if index == 0 { 0 } else { ends[index - 1] };
+            if states[start..ends[index]] == text { found = index; break; }
+            index -= 1;
+        }
+        assert(found >= 0);
+        latest = found + 1;
+        fuzz_check(editor, text);
+    }
+    // With the default limits nothing was trimmed: back to the loaded text.
+    if options.undo_steps == 1000 && ops < 1000 { assert(text_of(editor) == source); }
+    while loon::code_redo(editor) {}
+    assert(text_of(editor) == model);
+}
+
+fn fuzz(seeds: i64, ops: i64) {
+    var counts = FuzzCounts { .. };
+    for seed in seeds { fuzz_run(seed, ops, counts); }
+    if seeds * ops > 100000 {
+        print("fuzz: ", seeds, " seeds, ", counts.steps, " steps, ", counts.undos, " undos, ", counts.redos, " redos, ",
+              counts.refused, " refused inserts");
+    }
+}
+
 fn main() {
+    let values = args();
+    if values.len == 4 && values[1] == "fuzz" {
+        fuzz(parse_int(values[2]), parse_int(values[3]));
+        return;
+    }
     round_trips();
     graphemes();
     motion();
@@ -698,5 +1102,13 @@ fn main() {
     long_lines();
     large_buffer();
     clipboard_output();
+    cluster_edits();
+    lone_cr();
+    compaction();
+    stale_rows();
+    exact_limits();
+    empty_inserts();
+    clipboard_rules();
+    fuzz(40, 1000);
     print("code editor tests passed");
 }
