@@ -355,7 +355,7 @@ fn paint_gradient(frame: loon::Frame&, phase: i64) {
     for y in frame.area.height {
         for x in frame.area.width {
             let t = (x * 9 + y * 5 + phase * 37) % 1536;
-            loon::text(frame, frame.area, x as i32, y as i32, EIGHTHS[(x + y + phase) % 8], loon::Style { fg: heat(t), bg: ground, .. });
+            loon::text(frame, frame.area, x, y, EIGHTHS[(x + y + phase) % 8], loon::Style { fg: heat(t), bg: ground, .. });
         }
     }
 }
