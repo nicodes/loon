@@ -1,4 +1,4 @@
-import loon from "nicodes/loon@v0.5.0";
+import loon from "nicodes/loon@v0.6.0";
 import os;
 
 const FISH = """

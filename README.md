@@ -1,4 +1,4 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: f26980d2c8f55ac2e55f0b2889afdf0943e648b631eb4150428de322c6e47043 -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 95571157f3c35c8f808bb67da3c17914c139b8a158b1fd3e0369800fe4afc3eb -->
 
 # Loon
 
@@ -8,10 +8,10 @@ The documentation site has a quickstart, guides for each area of the library wit
 
 ## Run the examples
 
-Install [Goose v2026.4](https://github.com/aardappel/goose/releases/tag/v2026.4), then run an example from the [Loon v0.5.0](https://github.com/nicodes/loon/releases/tag/v0.5.0) checkout.
+Install [Goose v2026.4](https://github.com/aardappel/goose/releases/tag/v2026.4), then run an example from the [Loon v0.6.0](https://github.com/nicodes/loon/releases/tag/v0.6.0) checkout.
 
 ```sh
-git clone --branch v0.5.0 https://github.com/nicodes/loon.git
+git clone --branch v0.6.0 https://github.com/nicodes/loon.git
 cd loon
 mise trust
 mise install --locked
@@ -43,7 +43,7 @@ Drawing and headless rendering need only `import loon`. Opening a live terminal 
 Declare the tagged package in your Goose entry file. Use a relative directory such as `../loon` to develop against a local checkout.
 
 ```goose
-import loon from "nicodes/loon@v0.5.0";
+import loon from "nicodes/loon@v0.6.0";
 import os;
 
 fn main() {
@@ -89,7 +89,7 @@ goose run tools/gen_platform.goose -- . loon loon.terminal
 
 ```goose
 import platform.loon;
-import loon from "nicodes/loon@v0.5.0";
+import loon from "nicodes/loon@v0.6.0";
 import loon.terminal;
 ```
 
