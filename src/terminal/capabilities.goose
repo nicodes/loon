@@ -24,6 +24,10 @@ struct TerminalCapabilities {
     attributes: i64[..32] = [],
     // tmux, screen, or another multiplexer sits between the application and the real terminal.
     multiplexer: bool = false,
+    // The terminal accepts clipboard writes (OSC 52): a terminal known to, or one whose device attributes
+    // report it (52). Multiplexers pass them on only when configured to, so they count as false; set it
+    // yourself when you know better.
+    clipboard: bool = false,
 }
 
 fn detail_lower(text: const u8[:]) -> u8[>..] {
@@ -50,6 +54,20 @@ fn detail_kitty_keyboard(name: const u8[:]) -> bool {
 
 fn detail_multiplexer(name: const u8[:]) -> bool { return name == "tmux" || name == "screen"; }
 
+// Terminals that accept OSC 52 clipboard writes in their default configuration.
+fn detail_clipboard_terminal(name: const u8[:]) -> bool {
+    for known in ["kitty", "wezterm", "ghostty", "foot", "alacritty", "iterm2", "rio", "windows-terminal", "contour"] {
+        if name == known { return true; }
+    }
+    return false;
+}
+
+fn detail_clipboard(caps: const TerminalCapabilities&) -> bool {
+    if caps.multiplexer { return false; }
+    for attribute in caps.attributes { if attribute == 52 { return true; } }
+    return detail_clipboard_terminal(caps.name);
+}
+
 // Guess from environment variables (TERM_PROGRAM, TERM, WT_SESSION, VTE_VERSION, KITTY_WINDOW_ID, TMUX).
 // This is what `probe_capabilities` falls back to when the terminal does not answer in time.
 fn capabilities_for(term_program: const u8[:], term: const u8[:], windows_session: const u8[:],
@@ -71,6 +89,7 @@ fn capabilities_for(term_program: const u8[:], term: const u8[:], windows_sessio
     else if detail_has(kind, "xterm") { detail_put(caps.name, "xterm"); }
     else if program.len > 0 { detail_put(caps.name, program); }
     caps.keyboard = if detail_kitty_keyboard(caps.name) { KeyboardProtocol.Kitty } else { KeyboardProtocol.Legacy };
+    caps.clipboard = detail_clipboard(caps);
     return caps;
 }
 
@@ -222,5 +241,17 @@ fn probe_capabilities<Session>(session: Session&, decoder: EventDecoder&, timeou
     if replies.attributes { caps.attributes = replies.numbers; }
     if replies.kitty { caps.keyboard = KeyboardProtocol.Kitty; caps.kitty_flags = replies.kitty_flags; }
     else if replies.attributes { caps.keyboard = KeyboardProtocol.Legacy; }
+    caps.clipboard = detail_clipboard(caps);
     return caps;
+}
+
+// Put `text` on the system clipboard through the terminal (OSC 52), when `capabilities.clipboard` says
+// the terminal accepts it and the text fits in `MAX_CLIPBOARD_BYTES`. False otherwise, and when the write
+// fails; the application can then keep the text itself (for example `CodeEditor.clipboard`). Terminals
+// may still ask the user or ignore the request, and nothing reports that back.
+fn copy_to_clipboard<Session>(session: Session&, capabilities: TerminalCapabilities, text: const u8[:]) -> bool {
+    if !session.active || !capabilities.clipboard { return false; }
+    var bytes: u8[>..] = [];
+    if !loon::ansi_clipboard(bytes, text) { return false; }
+    return session.detail_write(bytes);
 }
