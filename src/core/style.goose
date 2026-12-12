@@ -2,6 +2,24 @@ namespace loon;
 
 import std;
 
+// Standard RGB of palette entries: the 16 system colors at their VGA values (terminals theme them), the
+// 6x6x6 color cube and the grey ramp at the xterm values.
+const ANSI16: u32[16] = [0x000000, 0x800000, 0x008000, 0x808000, 0x000080, 0x800080, 0x008080, 0xc0c0c0,
+                        0x808080, 0xff0000, 0x00ff00, 0xffff00, 0x0000ff, 0xff00ff, 0x00ffff, 0xffffff];
+
+fn detail_ansi_rgb(index: i32) -> u32 {
+    if index < 16 { return ANSI16[index]; }
+    if index >= 232 {
+        let level = (8 + 10 * (index - 232)) as u32;
+        return (level << 16) | (level << 8) | level;
+    }
+    let i = index - 16;
+    return ((CUBE_LEVELS[i / 36] as u32) << 16) | ((CUBE_LEVELS[(i / 6) % 6] as u32) << 8) | (CUBE_LEVELS[i % 6] as u32);
+}
+
+// The channel levels of the 6x6x6 colour cube (palette entries 16 to 231).
+const CUBE_LEVELS: i32[6] = [0, 95, 135, 175, 215, 255];
+
 enum Color {
     Default,
     Indexed { index: u8 },

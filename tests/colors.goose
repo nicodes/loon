@@ -302,12 +302,32 @@ fn gradients() {
     check_gradient(heat[..], 8);
 }
 
+// `color_for_profile` gives painters the colour each profile is sent.
+fn indexed(index: u8) -> loon::Color { return loon::Color.Indexed { index }; }
+
+fn for_profile() {
+    let accent = loon::rgb(0xbd93f9);
+    assert(loon::color_for_profile(accent, loon::ColorProfile.TrueColor) == accent);
+    assert(loon::color_for_profile(accent, loon::ColorProfile.Ansi256) == indexed(141));
+    assert(loon::color_for_profile(accent, loon::ColorProfile.Ansi16) == indexed(12));
+    assert(loon::color_for_profile(accent, loon::ColorProfile.Monochrome) == loon::Color.Default);
+    let dark = loon::rgb(0x1c1917);
+    assert(loon::color_for_profile(dark, loon::ColorProfile.Ansi16) == indexed(8));
+    assert(loon::color_for_profile(dark, loon::ColorProfile.Ansi16, true) == indexed(0));
+    let palette = indexed(196);
+    assert(loon::color_for_profile(palette, loon::ColorProfile.TrueColor) == palette);
+    assert(loon::color_for_profile(palette, loon::ColorProfile.Ansi256) == palette);
+    assert(loon::color_for_profile(palette, loon::ColorProfile.Ansi16) == indexed(9));
+    assert(loon::color_for_profile(loon::Color.Default, loon::ColorProfile.Ansi256) == loon::Color.Default);
+}
+
 fn main() {
     expected_mappings();
     symmetric();
     pairs();
     surfaces();
     gradients();
+    for_profile();
     nearest_256();
     print("Colour conversion checks passed");
 }

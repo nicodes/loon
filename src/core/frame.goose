@@ -100,6 +100,26 @@ fn detail_put(frame: Frame&, index: i64, glyph: const u8[:], width: i32, style: 
     frame.cells[index] = Cell { style, width, offset as i32, glyph.len as i32 };
 }
 
+// Write one cell: the first grapheme cluster of `glyph` at column `x`, row `y`, with `style`. Returns
+// whether it was written. Only the frame clips: a cell outside it writes nothing, and so does a wide
+// glyph whose second column is outside it, as with `text`. Writing over either half of a wide glyph
+// blanks its other half. An empty `glyph` writes a blank cell; invalid UTF-8, a control character or a
+// lone combining mark writes U+FFFD; bytes after the first cluster are ignored. Costs one cluster scan,
+// none for a printable ASCII byte, against `text`'s clip and per-cluster loop.
+fn put_cell(frame: Frame&, x: i32, y: i32, glyph: const u8[:], style: Style = Style { .. }) -> bool {
+    if !contains(frame.area, x, y) { return false; }
+    let index = detail_index(frame.area, x, y);
+    if glyph.len == 0 {
+        if frame.cells[index].width != 1 { detail_erase(frame, index); }
+        frame.cells[index] = Cell { style: style, .. };
+        return true;
+    }
+    let cluster = detail_grapheme(glyph, 0);
+    if cluster.width == 2 && (x as i64) + 1 >= detail_right(frame.area) { return false; }
+    detail_put(frame, index, if cluster.replace { "�" } else { glyph[..cluster.end] }, cluster.width, style);
+    return true;
+}
+
 fn fill(frame: Frame&, area: Rect, style: Style) {
     let clip = intersect(frame.area, area);
     let blank = Cell { style: style, .. };
