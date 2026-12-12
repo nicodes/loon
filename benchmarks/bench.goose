@@ -262,6 +262,22 @@ fn bench_surface() {
     report("surface.fill_rect", 400, 0) { loon::surface_fill_rect(surface, loon::Rect { 0, 0, 300, 200 }, loon::Pixel { 10, 20, 30, 255 }); }
 }
 
+// One cell at a time, as a painter that places glyphs itself does: every cell of a 120 by 40 frame,
+// written with `put_cell` and with one-cell `text` calls. Loon only.
+fn bench_cells() {
+    let glyphs = ["#", "▆", "界", "·"];
+    var frame = loon::Frame { .. };
+    let style = loon::Style { fg: loon::rgb(0x88c0d0), .. };
+    report("cells.put_cell.120x40", 200, 0) {
+        assert(loon::begin(frame, 120, 40));
+        for y in 40 as i32 { for x in 120 as i32 { loon::put_cell(frame, x, y, glyphs[(x + y) % 4], style); } }
+    }
+    report("cells.text.120x40", 200, 0) {
+        assert(loon::begin(frame, 120, 40));
+        for y in 40 as i32 { for x in 120 as i32 { loon::text(frame, frame.area, x, y, glyphs[(x + y) % 4], style); } }
+    }
+}
+
 // Code editor: a 100k-line, 6.7 MB source file. Loon-only rows: Ratatui has no editor widget to compare with.
 fn code_source(lines: i64) -> u8[>..] {
     var s: u8[>..] = [];
@@ -330,6 +346,103 @@ fn bench_code_editor() {
     }
 }
 
+// Gradient-heavy frames, as charts with colour scales draw them: every cell a block glyph whose foreground comes
+// from a seven-stop heat scale over a fixed ground. Consecutive frames shift the scale, so every cell changes.
+let HEAT: u32[7] = [0x1b1030, 0x45125a, 0x86195d, 0xc62a4a, 0xee5f2c, 0xf8a21c, 0xfde68a];
+let EIGHTHS = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
+
+fn heat_channel(a: u32, b: u32, shift: i32, f: i64) -> i64 {
+    let from = ((a >> shift) & 255) as i64;
+    let to = ((b >> shift) & 255) as i64;
+    return from + (to - from) * f / 256;
+}
+
+fn heat(t: i64) -> loon::Color {
+    let i = min(t / 256, 5);
+    let f = t - i * 256;
+    let r = heat_channel(HEAT[i], HEAT[i + 1], 16, f);
+    let g = heat_channel(HEAT[i], HEAT[i + 1], 8, f);
+    let b = heat_channel(HEAT[i], HEAT[i + 1], 0, f);
+    return loon::Color.Rgb { r as u8, g as u8, b as u8 };
+}
+
+fn paint_gradient(frame: loon::Frame&, phase: i64) {
+    let ground = loon::rgb(0x0b0b0c);
+    for y in frame.area.height {
+        for x in frame.area.width {
+            let t = (x * 9 + y * 5 + phase * 37) % 1536;
+            loon::text(frame, frame.area, x, y, EIGHTHS[(x + y + phase) % 8], loon::Style { fg: heat(t), bg: ground, .. });
+        }
+    }
+}
+
+// The encoder's worst case: every cell turns attributes off and changes both colours, so each change
+// weighs a delta against a reset. Loon only.
+fn bench_churn() {
+    let width:  i32 = 240;
+    let height: i32 = 70;
+    var a = loon::Frame { .. };
+    var b = loon::Frame { .. };
+    assert(loon::begin(a, width, height) && loon::begin(b, width, height));
+    for y in height as i32 {
+        for x in width as i32 {
+            let n = x + y;
+            let fg = loon::rgb(((n * 37) % 256 * 65536 + (n * 11) % 256 * 256 + 80) as u32);
+            let bg = loon::rgb((((n * 53) % 256) * 256 + 20) as u32);
+            let style = if n % 2 == 0 { loon::Style { fg: fg, bg: bg, bold: true, italic: true, underline: true, .. } }
+                        else { loon::Style { fg: bg, bg: fg, reverse: true, dim: true, .. } };
+            loon::text(b, b.area, x, y, "x", style);
+        }
+    }
+    let area = loon::Rect { 0, 0, width, height };
+    var out: u8[>..] = [];
+    assert(loon::encode_frame(a, b, area, loon::ViewportMode.Fullscreen, out));
+    report("churn240x70.encode", 200, out.len) {
+        assert(loon::encode_frame(a, b, area, loon::ViewportMode.Fullscreen, out));
+    }
+}
+
+fn bench_gradient(width: i32, height: i32, tag: const u8[:]) {
+    var a = loon::Frame { .. };
+    var b = loon::Frame { .. };
+    assert(loon::begin(a, width, height) && loon::begin(b, width, height));
+    paint_gradient(a, 0);
+    paint_gradient(b, 1);
+    let area = loon::Rect { 0, 0, width, height };
+    var out: u8[>..] = [];
+    report(label(tag, ".render"), 200000 / (width * height) + 1, 0) {
+        assert(loon::begin(b, width, height));
+        paint_gradient(b, 1);
+    }
+    assert(loon::encode_frame(a, b, area, loon::ViewportMode.Fullscreen, out));
+    let bytes = out.len;
+    var display = loon::Frame { .. };
+    var state = loon::Presentation { .. };
+    let options = loon::TerminalOptions { size: loon::TerminalSize { width, height }, .. };
+    assert(loon::stage_frame(state, display, a, options, out));
+    loon::commit_frame(state, display, a, options);
+    var flip = false;
+    report(label(tag, ".present"), 100000 / (width * height) + 1, bytes) {
+        if flip { assert(loon::stage_frame(state, display, a, options, out)); loon::commit_frame(state, display, a, options); }
+        else { assert(loon::stage_frame(state, display, b, options, out)); loon::commit_frame(state, display, b, options); }
+        flip = !flip;
+    }
+    // The encoder alone in each colour profile, every cell changed.
+    let profiles = [loon::ColorProfile.TrueColor, loon::ColorProfile.Ansi256, loon::ColorProfile.Ansi16];
+    let names = [".encode.truecolor", ".encode.ansi256", ".encode.ansi16"];
+    for i in 3 {
+        let profile = profiles[i];
+        assert(loon::encode_frame(a, b, area, loon::ViewportMode.Fullscreen, out, false, profile));
+        report(label(tag, names[i]), 100000 / (width * height) + 1, out.len) {
+            assert(loon::encode_frame(a, b, area, loon::ViewportMode.Fullscreen, out, false, profile));
+        }
+    }
+    assert(loon::encode_frame(a, a, area, loon::ViewportMode.Fullscreen, out, true));
+    report(label(tag, ".full_encode"), 100000 / (width * height) + 1, out.len) {
+        assert(loon::encode_frame(a, a, area, loon::ViewportMode.Fullscreen, out, true));
+    }
+}
+
 fn main() {
     let argv = args();
     if argv.len > 1 { filter.append(argv[1]); }
@@ -340,5 +453,9 @@ fn main() {
     bench_widgets(120, 40, "120x40");
     bench_widgets(300, 100, "300x100");
     bench_surface();
+    bench_cells();
     bench_code_editor();
+    bench_gradient(80, 24, "gradient80x24");
+    bench_gradient(160, 45, "gradient160x45");
+    bench_churn();
 }

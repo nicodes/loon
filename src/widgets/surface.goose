@@ -31,10 +31,13 @@ fn pixel_rgba(hex: u32, alpha: u8) -> Pixel {
     return Pixel { ((hex >> 16) & 255) as u8, ((hex >> 8) & 255) as u8, (hex & 255) as u8, alpha };
 }
 
-// Opaque pixel for a truecolor value. Default and palette-indexed colors have no known RGB and are transparent.
+// Opaque pixel for a color. A palette entry becomes its standard RGB (the xterm values; the 16 system
+// colors at the values `Ansi16` conversion assumes), so it is drawn and converted like any RGB pixel but
+// does not follow a terminal theme that redefines it. `Default` has no color and is transparent.
 fn pixel_of(color: Color) -> Pixel {
     return match color {
         Rgb value => Pixel { value.red, value.green, value.blue, 255 },
+        Indexed value => pixel(detail_ansi_rgb(value.index)),
         _ => Pixel { .. },
     };
 }
@@ -276,7 +279,7 @@ fn detail_split(cells: const Pixel[:], count: i32, mask: u32) -> u32 {
 }
 
 fn detail_surface_cell(frame: Frame&, x: i32, y: i32, surface: const Surface&, px: i32, py: i32,
-                       mode: SurfaceMode, encoded: u8[>..]&) {
+                       mode: SurfaceMode, blocks: bool, encoded: u8[>..]&) {
     let pw, ph = surface_cell_size(mode);
     let count = pw * ph;
     var cells:  Pixel[8] = [Pixel { .. }; 8];
@@ -299,7 +302,7 @@ fn detail_surface_cell(frame: Frame&, x: i32, y: i32, surface: const Surface&, p
         // Two opaque pixels: the general split reduces to "same color, or top over bottom".
         if detail_distance(cells[0], cells[1]) == 0 {
             let color = pixel_color(cells[0]);
-            detail_put(frame, index, " ", 1, Style { fg: color, bg: color, .. });
+            detail_put(frame, index, if blocks { "█" } else { " " }, 1, Style { fg: color, bg: color, .. });
         } else {
             detail_put(frame, index, "▀", 1, Style { fg: pixel_color(cells[0]), bg: pixel_color(cells[1]), .. });
         }
@@ -313,7 +316,9 @@ fn detail_surface_cell(frame: Frame&, x: i32, y: i32, surface: const Surface&, p
     if opaque == full && mode != SurfaceMode.Braille {
         ink = detail_split(cells, count, full);
         if ink == 0 {
+            // One color: a space with that background, or with `blocks` a full block in both colors.
             bg = fg;
+            if blocks { ink = full; }
         } else {
             fg = detail_average(cells, count, ink);
             bg = detail_average(cells, count, full & ~ink);
@@ -321,7 +326,7 @@ fn detail_surface_cell(frame: Frame&, x: i32, y: i32, surface: const Surface&, p
     }
     let style = Style { fg: fg, bg: bg, .. };
     match mode {
-        FullBlock => { detail_put(frame, index, " ", 1, style); },
+        FullBlock => { detail_put(frame, index, if ink == 0 { " " } else { "█" }, 1, style); },
         HalfBlock => { detail_put(frame, index, [" ", "▀", "▄", "█"][ink], 1, style); },
         Quadrant => { detail_put(frame, index, QUADRANT_GLYPHS[ink], 1, style); },
         Sextant => {
@@ -353,7 +358,13 @@ fn detail_surface_cell(frame: Frame&, x: i32, y: i32, surface: const Surface&, p
 // Draw the surface with its top-left pixel at the area's top-left cell. Pixels beyond the area or
 // the frame are clipped, cells with no opaque pixel keep what the frame already shows, and cells
 // that are partly transparent keep the frame's background behind the opaque pixels.
-fn render_surface(frame: Frame&, area: Rect, surface: const Surface&, mode: SurfaceMode) {
+//
+// A cell whose pixels are all one color is a space with that background. With `blocks` it is a full
+// block with foreground and background both that color instead, which stays visible where only the
+// foreground shows: in monochrome, or where a terminal overrides background colors. Use it for
+// surfaces whose opaque pixels are ink, such as large digits on a transparent surface; a surface with
+// an opaque background would then be all blocks.
+fn render_surface(frame: Frame&, area: Rect, surface: const Surface&, mode: SurfaceMode, blocks: bool = false) {
     let pw, ph = surface_cell_size(mode);
     let cells_wide = (surface.width + pw - 1) / pw;
     let cells_high = (surface.height + ph - 1) / ph;
@@ -365,7 +376,7 @@ fn render_surface(frame: Frame&, area: Rect, surface: const Surface&, mode: Surf
         for col in clip.width {
             let x = clip.x + col;
             detail_surface_cell(frame, x, y, surface, ((x as i64) - area.x) as i32 * pw,
-                                ((y as i64) - area.y) as i32 * ph, mode, encoded);
+                                ((y as i64) - area.y) as i32 * ph, mode, blocks, encoded);
         }
     }
 }

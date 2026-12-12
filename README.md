@@ -1,4 +1,4 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: f26980d2c8f55ac2e55f0b2889afdf0943e648b631eb4150428de322c6e47043 -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 2bdac96719d7dad4c11ea10a76c1fa0f1af63379e6961b59277ec204eb63fb24 -->
 
 # Loon
 
@@ -8,10 +8,10 @@ The documentation site has a quickstart, guides for each area of the library wit
 
 ## Run the examples
 
-Install [Goose v2026.4](https://github.com/aardappel/goose/releases/tag/v2026.4), then run an example from the [Loon v0.5.0](https://github.com/nicodes/loon/releases/tag/v0.5.0) checkout.
+Install [Goose v2026.4](https://github.com/aardappel/goose/releases/tag/v2026.4), then run an example from the [Loon v0.6.0](https://github.com/nicodes/loon/releases/tag/v0.6.0) checkout.
 
 ```sh
-git clone --branch v0.5.0 https://github.com/nicodes/loon.git
+git clone --branch v0.6.0 https://github.com/nicodes/loon.git
 cd loon
 mise trust
 mise install --locked
@@ -43,7 +43,7 @@ Drawing and headless rendering need only `import loon`. Opening a live terminal 
 Declare the tagged package in your Goose entry file. Use a relative directory such as `../loon` to develop against a local checkout.
 
 ```goose
-import loon from "nicodes/loon@v0.5.0";
+import loon from "nicodes/loon@v0.6.0";
 import os;
 
 fn main() {
@@ -58,7 +58,7 @@ fn main() {
 }
 ```
 
-`begin` starts a blank frame and returns `false` for negative dimensions, dimensions above 4096 cells, or more than 1,048,576 total cells. A rejected size preserves the frame. Rectangles use zero-based column and row coordinates. `split` divides an area into fixed and weighted tracks. `border`, `panel`, `fill`, and `text` clip to the frame. Write through the drawing functions to keep wide cells intact.
+`begin` starts a blank frame and returns `false` for negative dimensions, dimensions above 4096 cells, or more than 1,048,576 total cells. A rejected size preserves the frame. Rectangles use zero-based column and row coordinates. `split` divides an area into fixed and weighted tracks. `border`, `panel`, `fill`, `text`, and `put_cell` clip to the frame. Write through the drawing functions to keep wide cells intact.
 
 ## Draw a screen
 
@@ -70,10 +70,10 @@ fn main() {
 | Organize content | `list`, `table`, `tabs`, `calendar`, and `scrollbar`. Keep selection and scroll state in application code. |
 | Show data | `gauge`, `line_gauge`, `sparkline`, `bar_chart`, and `chart`. Gauges accept gradient stops. Charts support line, scatter, bar, and area datasets with axes, ticks, and configurable legend limits. |
 | Draw shapes and maps | `Canvas` supports dots, blocks, bars, half blocks, and braille. Add points, lines, rectangles, circles, coastline maps, and labels. Use `canvas_layer` to render and clear a layer before drawing the next one. |
-| Draw pixels | `Surface` holds an RGBA pixel per position. Use `surface_fit` or `surface_size_for` to size it for a cell area, draw with `surface_draw`, `surface_line`, `surface_fill_rect`, and `draw_image`, then call `render_surface` with `FullBlock` (1x1 pixel per cell, exact color), `HalfBlock` (1x2), `Quadrant` (2x2), `Sextant` (2x3), `Octant` (2x4 with the Unicode 16 block octants, two colors per cell like Quadrant and Sextant, so the terminal font must include them), or `Braille` (2x4, one color per cell). Transparent pixels keep the frame's background, and colors degrade through `ColorProfile` like any other style. `image_parse` builds a palette-indexed `Image` from rows of text where `.` is transparent. |
+| Draw pixels | `Surface` holds an RGBA pixel per position. Use `surface_fit` or `surface_size_for` to size it for a cell area, draw with `surface_draw`, `surface_line`, `surface_fill_rect`, and `draw_image`, then call `render_surface` with `FullBlock` (1x1 pixel per cell, exact color), `HalfBlock` (1x2), `Quadrant` (2x2), `Sextant` (2x3), `Octant` (2x4 with the Unicode 16 block octants, two colors per cell like Quadrant and Sextant, so the terminal font must include them), or `Braille` (2x4, one color per cell). Transparent pixels keep the frame's background, and colors degrade through `ColorProfile` like any other style. `pixel_of` gives palette colors their standard RGB. Pass `blocks` to `render_surface` to draw one-color cells as full blocks that stay visible in monochrome. `image_parse` builds a palette-indexed `Image` from rows of text where `.` is transparent. |
 | Track held keys | `KeyTracker` turns key events into held keys and per-frame pressed and released edges. It uses real release events when `InputModes.extended_keys` is enabled and the terminal reports them. Arrows and similar keys then report releases, but plain text keys do not on kitty terminals. Enable `InputModes.all_keys` (kitty flags 1, 2, 8, and 16) to get press, repeat, and release for letters, digits, and space too; plain text then arrives as CSI u sequences with the produced character in `Key.scalar`. On Windows, `all_keys` is equivalent to `extended_keys` because key-up records are always available. Without releases, the tracker infers releases from repeat timing: each press or auto-repeat latches the key, a tap holds it for `HeldTimeouts.initial_ns`, and repeats extend it by `repeat_ns` until silence. `key_events` counts the press and repeat events of a frame for applications that step once per event. `tracker_real_releases` reports whether real releases have been seen. |
 
-`text` draws one row. It clips whole grapheme clusters, treats East Asian ambiguous characters as one cell, and replaces controls and malformed UTF-8. `text_width` uses the same width rules. Unicode segmentation data is pinned to 17.0.0. Emoji widths can vary across terminal emulators.
+`put_cell` writes one cell, cheaper than a one-cell `text` call: the first grapheme cluster of its glyph, nothing when a wide glyph's second column is outside the frame. `text` draws one row. It clips whole grapheme clusters, treats East Asian ambiguous characters as one cell, and replaces controls and malformed UTF-8. `text_width` uses the same width rules. Unicode segmentation data is pinned to 17.0.0. Emoji widths can vary across terminal emulators.
 
 The included coastlines use [Natural Earth public domain data](https://www.naturalearthdata.com/about/terms-of-use/).
 
@@ -89,7 +89,7 @@ goose run tools/gen_platform.goose -- . loon loon.terminal
 
 ```goose
 import platform.loon;
-import loon from "nicodes/loon@v0.5.0";
+import loon from "nicodes/loon@v0.6.0";
 import loon.terminal;
 ```
 
@@ -129,7 +129,7 @@ Another library can own the process's signals, such as the Aukio async runtime, 
 
 ## Handle events and edit text
 
-Create an `EventDecoder` and pass it with a byte array to `loon_terminal::read_event`. Keep the decoder across calls so it can assemble split UTF-8 and terminal sequences across timeouts. Escape waits briefly for a possible sequence. A key event contains a key code, modifiers, and an action when the terminal supplies it. Paste events write their text into the byte array. Enable mouse, focus, bracketed paste, or extended key reporting through `TerminalOptions.input` as supported by the terminal. Pair `detect_color_profile()` with `TerminalOptions.profile` to select colors using the environment.
+Create an `EventDecoder` and pass it with a byte array to `loon_terminal::read_event`. Keep the decoder across calls so it can assemble split UTF-8 and terminal sequences across timeouts. Escape waits briefly for a possible sequence. A key event contains a key code, modifiers, and an action when the terminal supplies it. Paste events write their text into the byte array. Enable mouse, focus, bracketed paste, or extended key reporting through `TerminalOptions.input` as supported by the terminal. Pair `detect_color_profile()` with `TerminalOptions.profile` to select colors using the environment. A painter that adapts to the terminal reads `session.options.profile` and checks colors with `color_for_profile` and `colors_for_profile`.
 
 `loon_terminal::run_loop` draws a model, dispatches events to an update callback, and redraws when requested. Use `post` to queue a message and `set_timer` to schedule one-shot or repeating ticks. `Editor` and `editor_handle` support single-line and multiline editing, masking, and whole-grapheme deletion. `CodeEditor` edits source files of any size with selection, grouped undo, find, soft wrap, a line-number gutter with marks, caller-supplied highlighting spans and an OSC 52 clipboard through `copy_to_clipboard`. Compose interactive screens with `fuzzy_filter`, `tree`, `file_picker`, `scroll_view`, `paginator`, `key_help`, `spinner`, and `clock_display`.
 

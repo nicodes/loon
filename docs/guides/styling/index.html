@@ -55,9 +55,18 @@
     </section>
     <section id="profiles">
       <h2>Color profiles</h2>
-      <p>Styles are written in truecolor and degrade when they are encoded. A <code>ColorProfile</code> says what the terminal can show: <code>Monochrome</code> (attributes only), <code>Ansi16</code>, <code>Ansi256</code> or <code>TrueColor</code>. <code>ansi_snapshot</code> and the live session encoder both accept one. Colors that are already palette indexes stay as indexes.</p>
-      <p>This program writes one frame with <code>Indexed</code> and <code>Rgb</code> colors, then prints it as plain text and as escape sequences for each profile. <code>\e</code> marks the escape character in the output.</p>
-      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>styling.goose</strong><button type="button" class="copy" data-copy aria-label="Copy styling.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@v0.5.0&quot;</span>;
+      <p>Styles are written in truecolor and degrade when they are encoded. A <code>ColorProfile</code> says what the terminal can show: <code>Monochrome</code> (attributes only), <code>Ansi16</code>, <code>Ansi256</code> or <code>TrueColor</code>. <code>ansi_snapshot</code> and the live session encoder both accept one. Colors that are already palette indexes stay as indexes, except that an index above 15 becomes one of the 16 system colors under <code>Ansi16</code>.</p>
+      <ul>
+        <li><strong>256 colors.</strong> An RGB color becomes the nearest entry of the 6×6×6 color cube (16 to 231) or the grey ramp (232 to 255). The 16 system colors are never chosen, because every terminal theme sets its own. Nearness is a weighted distance that counts lightness as well as hue, so a gradient that brightens stays in order. The entry is computed from the cube levels around the color, not searched for.</li>
+        <li><strong>16 colors.</strong> The system colors have no fixed RGB, so a color is placed by what holds in every theme. A color light enough (lightness 35 or more) or saturated enough to read as a hue takes red, yellow, green, cyan, blue or magenta, bright when its strongest channel is high; pastels keep their hue. Every other color, including dark tinted panels, becomes black, dark grey, light grey or white by lightness. A color converts the same as a foreground and as a background.</li>
+        <li><strong>Monochrome.</strong> Colors are dropped and attributes kept.</li>
+        <li><strong>Pairs.</strong> When a cell's foreground and background land on the same entry but differ clearly in RGB (a contrast ratio of 1.5 or more), one moves to the nearest entry on its side in lightness, so text stays readable: in 16 colors one step along black, dark grey, light grey, white, or from a normal hue to black or its bright form. The foreground moves unless it is one of the 16 system colors, which are written as given. Closer colors stay equal, so a near-uniform texture stays one color.</li>
+      </ul>
+      <p>The encoder writes only what changes between consecutive cells: a new foreground, a new background, or one attribute turned on or off. Where a reset and the whole style is shorter, or an attribute has no portable off code (underline color), it writes that instead. Each frame starts with a reset, so anything else written to the terminal between frames, such as a title or a clipboard sequence, never leaves a wrong style behind. No sequence carries more than 16 parameters, the most the Linux console keeps; the rare longer style is written as two sequences.</p>
+      <p>Underline color (<code>58</code>) is not portable. Terminals that do not know it, such as xterm, the Windows console and the Linux console, read its parameters as other attributes, so a style with <code>underline_color</code> can show as blinking or dim text there. Loon writes it only in 256 colors and true color, and has no capability check for it yet.</p>
+      <p>A live session detects its profile when it opens, and keeps it in <code>session.options.profile</code>; a <code>loon_test::Session</code> uses the profile in its options, and headless code chooses one. Painters that adapt to the terminal, for example to pick a glyph shape that stays readable without color, take the profile as an argument. <code>color_for_profile(color, profile)</code> returns what one color is sent as: the same color in true color, a palette index in 256 or 16 colors (the same for a foreground and a background), <code>Default</code> in monochrome. <code>colors_for_profile(fg, bg, profile)</code> returns what a cell's foreground and background are sent as, with the pair step above; it matches the encoder byte for byte.</p>
+      <p>This program writes one frame with <code>Indexed</code> and <code>Rgb</code> colors, then prints it as plain text and, for each profile, what the accent color is sent as and the escape sequences. <code>\e</code> marks the escape character in the output.</p>
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>styling.goose</strong><button type="button" class="copy" data-copy aria-label="Copy styling.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@v0.6.0&quot;</span>;
 <span class="syntax-keyword">import</span> os;
 
 <span class="syntax-keyword">fn</span> main() {
@@ -91,7 +100,7 @@
         loon::ansi_snapshot(frame, ansi, profile);
         <span class="syntax-keyword">var</span> shown: u8[&gt;..] = [];
         for byte in ansi { <span class="syntax-keyword">if</span> byte == <span class="syntax-number">27</span> { shown.append(<span class="syntax-string">&quot;\\e&quot;</span>); } <span class="syntax-keyword">else</span> { shown.push(byte); } }
-        print(<span class="syntax-string">&quot;\n&quot;</span>, profile, <span class="syntax-string">&quot;:&quot;</span>);
+        print(<span class="syntax-string">&quot;\n&quot;</span>, profile, <span class="syntax-string">&quot;: accent sent as &quot;</span>, loon::color_for_profile(loon::rgb(<span class="syntax-number">0x4dd0e1</span>), profile));
         write_stdout(shown);
     }
 }</code></pre></div>
@@ -100,29 +109,28 @@ Disk 92%
 parsed  teal-500              
                               
 
-ColorProfile.Monochrome:
-\e[0m\e[0;1mAccent\e[0m                        \e[0m
-Disk \e[0;1m92%\e[0m                      \e[0m
-\e[0mparsed\e[0m  \e[0mteal-500\e[0m              \e[0m
-                              \e[0m
+ColorProfile.Monochrome: accent sent as Color.Default
+\e[0m\e[1mAccent\e[0m                        
+Disk \e[1m92%\e[0m                      
+parsed  teal-500              
+                              
 
-ColorProfile.Ansi16:
-\e[0m\e[0;1;96mAccent\e[0m                        \e[0m
-Disk \e[0;1;93m92%\e[0m                      \e[0m
-\e[0;93mparsed\e[0m  \e[0;36mteal-500\e[0m              \e[0m
-                              \e[0m
+ColorProfile.Ansi16: accent sent as Indexed { 14 }
+\e[0m\e[1;96mAccent\e[0m                        
+Disk \e[1;93m92%\e[0m                      
+\e[93mparsed\e[0m  \e[36mteal-500\e[0m              
+                              
 
-ColorProfile.Ansi256:
-\e[0m\e[0;1;38;5;80mAccent\e[0m                        \e[0m
-Disk \e[0;1;38;5;214m92%\e[0m                      \e[0m
-\e[0;38;5;208mparsed\e[0m  \e[0;38;5;37mteal-500\e[0m              \e[0m
-                              \e[0m
+ColorProfile.Ansi256: accent sent as Indexed { 80 }
+\e[0m\e[1;38;5;80mAccent\e[0m                        
+Disk \e[1;38;5;214m92%\e[0m                      
+\e[38;5;208mparsed\e[0m  \e[38;5;37mteal-500\e[0m              
+                              
 
-ColorProfile.TrueColor:
-\e[0m\e[0;1;38;2;77;208;225mAccent\e[0m                        \e[0m
-Disk \e[0;1;38;2;255;179;0m92%\e[0m                      \e[0m
-\e[0;38;2;255;136;0mparsed\e[0m  \e[0;38;2;20;184;166mteal-500\e[0m              \e[0m
-                              \e[0m</pre></figure>
+ColorProfile.TrueColor: accent sent as Rgb { 77, 208, 225 }
+\e[0m\e[1;38;2;77;208;225mAccent\e[0m                        
+Disk \e[1;38;2;255;179;0m92%\e[0m                      
+\e[38;2;255;136;0mparsed\e[0m  \e[38;2;20;184;166mteal-500\e[0m</pre></figure>
       <div class="table-wrap"><table><thead><tr><th scope="col">Environment</th><th scope="col">Detected profile</th></tr></thead><tbody><tr><td><code>NO_COLOR</code> set, or <code>TERM=dumb</code></td><td><code>Monochrome</code></td></tr><tr><td><code>COLORTERM</code> is <code>truecolor</code> or <code>24bit</code>, or <code>TERM</code> contains <code>-direct</code></td><td><code>TrueColor</code></td></tr><tr><td><code>TERM</code> contains <code>256color</code></td><td><code>Ansi256</code></td></tr><tr><td>Any other <code>TERM</code></td><td><code>Ansi16</code></td></tr><tr><td>None of these variables set</td><td>The fallback: <code>Ansi16</code> on Linux and macOS, <code>TrueColor</code> on Windows (the Windows backend's default)</td></tr></tbody></table></div>
       <p><code>detect_color_profile(fallback)</code> reads the environment and <code>color_profile_for(term, colorterm, no_color)</code> is the same logic as a pure function you can test. <code>loon_terminal::options()</code> already detects the profile, so assign <code>options.profile</code> only to override it.</p>
 

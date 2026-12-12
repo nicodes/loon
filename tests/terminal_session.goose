@@ -328,6 +328,30 @@ fn tracker() {
     assert(legacy.release_keys && legacy.release_text);
 }
 
+// A painter learns the colour profile from its session, the same in a test session as in a live one, and
+// checks its colours with `color_for_profile`.
+fn painted_profile() {
+    let accent = loon::rgb(0xbd93f9);
+    let shown: loon::Color[4] = [loon::Color.Default, loon::Color.Indexed { 12 }, loon::Color.Indexed { 141 }, accent];
+    var n = 0;
+    for profile in [loon::ColorProfile.Monochrome, loon::ColorProfile.Ansi16, loon::ColorProfile.Ansi256, loon::ColorProfile.TrueColor] {
+        let opened = loon::TerminalOptions { size: loon::TerminalSize { 8, 2 }, profile: profile, .. };
+        assert(loon_terminal::run<loon_test::Session>(opened) { session =>
+            var display = loon::Frame { .. };
+            var frame = loon::Frame { .. };
+            let seen = session.options.profile;
+            assert(loon_terminal::draw(session, display, frame) { view =>
+                let color = loon::color_for_profile(accent, seen);
+                loon::text(view, view.area, 0, 0, if color == loon::Color.Default { "*" } else { "o" }, loon::Style { fg: accent, .. });
+            });
+            assert(loon::color_for_profile(accent, seen) == shown[n]);
+            assert(loon::glyph_at(display, 0, 0) == (if n == 0 { "*" } else { "o" }));
+            true
+        });
+        n += 1;
+    }
+}
+
 fn main() {
     interrupts();
     nested_trap();
@@ -338,5 +362,6 @@ fn main() {
     input_modes();
     processes();
     tracker();
+    painted_profile();
     print("Terminal session checks passed");
 }

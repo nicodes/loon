@@ -274,6 +274,72 @@ fn bench_widgets(b: &Bench, width: u16, height: u16, tag: &str) {
     });
 }
 
+// Same as bench_gradient in bench.goose: block glyphs with heat-scale foregrounds over a fixed ground.
+const HEAT: [u32; 7] = [0x1b1030, 0x45125a, 0x86195d, 0xc62a4a, 0xee5f2c, 0xf8a21c, 0xfde68a];
+const EIGHTHS: [&str; 8] = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
+
+fn heat(t: i64) -> Color {
+    let i = (t / 256).min(5) as usize;
+    let f = t - i as i64 * 256;
+    let channel = |shift: u32| {
+        let from = ((HEAT[i] >> shift) & 255) as i64;
+        let to = ((HEAT[i + 1] >> shift) & 255) as i64;
+        (from + (to - from) * f / 256) as u8
+    };
+    Color::Rgb(channel(16), channel(8), channel(0))
+}
+
+fn paint_gradient(buf: &mut Buffer, phase: i64) {
+    let ground = Color::Rgb(0x0b, 0x0b, 0x0c);
+    for y in 0..buf.area.height as i64 {
+        for x in 0..buf.area.width as i64 {
+            let t = (x * 9 + y * 5 + phase * 37) % 1536;
+            let glyph = EIGHTHS[((x + y + phase) % 8) as usize];
+            buf.set_string(x as u16, y as u16, glyph, Style::default().fg(heat(t)).bg(ground));
+        }
+    }
+}
+
+fn bench_gradient(b: &Bench, width: u16, height: u16, tag: &str) {
+    let area = Rect::new(0, 0, width, height);
+    let cells = width as u64 * height as u64;
+    let mut a = Buffer::empty(area);
+    let mut bb = Buffer::empty(area);
+    paint_gradient(&mut a, 0);
+    b.report(&format!("{tag}.render"), 200000 / cells + 1, 0, || {
+        bb.reset();
+        paint_gradient(&mut bb, 1);
+        black_box(&bb);
+    });
+    let sink = Sink::default();
+    let backend = CrosstermBackend::new(sink.clone());
+    let mut terminal = Terminal::with_options(backend, TerminalOptions { viewport: Viewport::Fixed(area) }).unwrap();
+    terminal.draw(|f| f.render_widget(Copy(&a), area)).unwrap();
+    let mut flip = false;
+    let mut step = || {
+        sink.0.borrow_mut().clear();
+        let src = if flip { &a } else { &bb };
+        terminal.draw(|f| f.render_widget(Copy(src), area)).unwrap();
+        flip = !flip;
+    };
+    step();
+    step();
+    let counted = sink.0.borrow().len();
+    b.report(&format!("{tag}.present"), 100000 / cells + 1, counted, || step());
+    let sink = Sink::default();
+    let backend = CrosstermBackend::new(sink.clone());
+    let mut terminal = Terminal::with_options(backend, TerminalOptions { viewport: Viewport::Fixed(area) }).unwrap();
+    terminal.draw(|f| f.render_widget(Copy(&a), area)).unwrap();
+    let bytes = sink.0.borrow().len();
+    b.report(&format!("{tag}.full_encode"), 100000 / cells + 1, bytes, || {
+        let sink = Sink::default();
+        let backend = CrosstermBackend::new(sink.clone());
+        let mut terminal = Terminal::with_options(backend, TerminalOptions { viewport: Viewport::Fixed(area) }).unwrap();
+        terminal.draw(|f| f.render_widget(Copy(&a), area)).unwrap();
+        black_box(sink.0.borrow().len());
+    });
+}
+
 fn main() {
     let filter = std::env::args().nth(1).unwrap_or_default();
     let b = Bench { filter };
@@ -283,4 +349,6 @@ fn main() {
     bench_paragraph(&b);
     bench_widgets(&b, 120, 40, "120x40");
     bench_widgets(&b, 300, 100, "300x100");
+    bench_gradient(&b, 80, 24, "gradient80x24");
+    bench_gradient(&b, 160, 45, "gradient160x45");
 }
