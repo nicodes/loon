@@ -10,7 +10,7 @@ struct TerminalSize { width: i32, height: i32 }
 enum ViewportMode { Fullscreen, Fixed, Inline }
 // What a terminal can show: attributes only, the 16 themed system colours, the 256-colour palette, or
 // 24-bit colour. A session's is `session.options.profile`, detected when it opens; pass it to painters
-// that adapt, and check colours with `color_for_profile`.
+// that adapt, and check colours with `color_for_profile` and `colors_for_profile`.
 enum ColorProfile { Monochrome, Ansi16, Ansi256, TrueColor }
 enum Input { Data, Timeout, Resized, Closed, Error }
 enum MouseMode { Off, Buttons, Drag, Motion }
@@ -435,15 +435,26 @@ fn detail_sgr_color(color: Color, param: i32, profile: ColorProfile) -> i32 {
     }
 }
 
-// The colour a terminal with `profile` is sent for `color`: unchanged in true colour, the nearest palette
-// entry in 256 or 16 colours, and `Default` in monochrome. `background` selects the 16-colour rule for
-// backgrounds, which keeps dark colours black. Lets a painter check what its colours become, for
-// example whether two of them stay distinct, without a session.
-fn color_for_profile(color: Color, profile: ColorProfile, background: bool = false) -> Color {
-    let value = detail_sgr_color(color, if background { 48 } else { 38 }, profile);
+fn detail_sgr_value_color(value: i32) -> Color {
     if value < 0 { return Color.Default; }
-    if value >= SGR_RGB { return color; }
+    if value >= SGR_RGB { return Color.Rgb { ((value >> 16) & 255) as u8, ((value >> 8) & 255) as u8, (value & 255) as u8 }; }
     return Color.Indexed { value as u8 };
+}
+
+// The colour a terminal with `profile` is sent for `color` on its own: unchanged in true colour, the nearest
+// palette entry in 256 or 16 colours (the same for a foreground and a background), and `Default` in
+// monochrome. Lets a painter check what its colours become without a session.
+fn color_for_profile(color: Color, profile: ColorProfile) -> Color {
+    return detail_sgr_value_color(detail_sgr_color(color, 38, profile));
+}
+
+// The foreground and background a terminal with `profile` is sent for a cell with `fg` on `bg`: each as
+// `color_for_profile`, except that two colours that land on one palette entry but differ clearly are
+// pulled apart, as the encoder does (see the styling guide). Byte for byte what a frame writes.
+fn colors_for_profile(fg: Color, bg: Color, profile: ColorProfile) -> Color, Color {
+    let style = Style { fg: fg, bg: bg, .. };
+    let sgr = detail_sgr_of(style, profile);
+    return detail_sgr_value_color(sgr.fg), detail_sgr_value_color(sgr.bg);
 }
 
 fn detail_sgr_of(style: const Style&, profile: ColorProfile) -> detail_sgr {

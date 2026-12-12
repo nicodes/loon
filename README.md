@@ -1,4 +1,4 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: b5973c8070733e5406112fb6d4f4cc727f6f58357148c32b7951bb1e5701d6a4 -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 2bdac96719d7dad4c11ea10a76c1fa0f1af63379e6961b59277ec204eb63fb24 -->
 
 # Loon
 
@@ -129,7 +129,7 @@ Another library can own the process's signals, such as the Aukio async runtime, 
 
 ## Handle events and edit text
 
-Create an `EventDecoder` and pass it with a byte array to `loon_terminal::read_event`. Keep the decoder across calls so it can assemble split UTF-8 and terminal sequences across timeouts. Escape waits briefly for a possible sequence. A key event contains a key code, modifiers, and an action when the terminal supplies it. Paste events write their text into the byte array. Enable mouse, focus, bracketed paste, or extended key reporting through `TerminalOptions.input` as supported by the terminal. Pair `detect_color_profile()` with `TerminalOptions.profile` to select colors using the environment. A painter that adapts to the terminal reads `session.options.profile` and checks colors with `color_for_profile`.
+Create an `EventDecoder` and pass it with a byte array to `loon_terminal::read_event`. Keep the decoder across calls so it can assemble split UTF-8 and terminal sequences across timeouts. Escape waits briefly for a possible sequence. A key event contains a key code, modifiers, and an action when the terminal supplies it. Paste events write their text into the byte array. Enable mouse, focus, bracketed paste, or extended key reporting through `TerminalOptions.input` as supported by the terminal. Pair `detect_color_profile()` with `TerminalOptions.profile` to select colors using the environment. A painter that adapts to the terminal reads `session.options.profile` and checks colors with `color_for_profile` and `colors_for_profile`.
 
 `loon_terminal::run_loop` draws a model, dispatches events to an update callback, and redraws when requested. Use `post` to queue a message and `set_timer` to schedule one-shot or repeating ticks. `Editor` and `editor_handle` support single-line and multiline editing, masking, and whole-grapheme deletion. `CodeEditor` edits source files of any size with selection, grouped undo, find, soft wrap, a line-number gutter with marks, caller-supplied highlighting spans and an OSC 52 clipboard through `copy_to_clipboard`. Compose interactive screens with `fuzzy_filter`, `tree`, `file_picker`, `scroll_view`, `paginator`, `key_help`, `spinner`, and `clock_display`.
 
