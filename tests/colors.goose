@@ -302,12 +302,57 @@ fn gradients() {
     check_gradient(heat[..], 8);
 }
 
+// `color_for_profile` gives painters the colour each profile is sent.
+fn indexed(index: u8) -> loon::Color { return loon::Color.Indexed { index }; }
+
+fn for_profile() {
+    let accent = loon::rgb(0xbd93f9);
+    assert(loon::color_for_profile(accent, loon::ColorProfile.TrueColor) == accent);
+    assert(loon::color_for_profile(accent, loon::ColorProfile.Ansi256) == indexed(141));
+    assert(loon::color_for_profile(accent, loon::ColorProfile.Ansi16) == indexed(12));
+    assert(loon::color_for_profile(accent, loon::ColorProfile.Monochrome) == loon::Color.Default);
+    let dark = loon::rgb(0x1c1917);
+    assert(loon::color_for_profile(dark, loon::ColorProfile.Ansi16) == indexed(0));
+    let palette = indexed(196);
+    assert(loon::color_for_profile(palette, loon::ColorProfile.TrueColor) == palette);
+    assert(loon::color_for_profile(palette, loon::ColorProfile.Ansi256) == palette);
+    assert(loon::color_for_profile(palette, loon::ColorProfile.Ansi16) == indexed(9));
+    assert(loon::color_for_profile(loon::Color.Default, loon::ColorProfile.Ansi256) == loon::Color.Default);
+
+    // A pair is what the encoder writes: Solarized cyan text stays visible on its dark ground, and a
+    // near-uniform pair stays one colour.
+    let fg, bg = loon::colors_for_profile(loon::rgb(0x2aa198), loon::rgb(0x002b36), loon::ColorProfile.Ansi16);
+    assert(fg == indexed(6) && bg == indexed(0));
+    let grey, ground = loon::colors_for_profile(loon::rgb(0xb48ead), loon::rgb(0x3b4252), loon::ColorProfile.Ansi16);
+    assert(grey == indexed(7) && ground == indexed(8));
+    let same, other = loon::colors_for_profile(loon::rgb(0x262626), loon::rgb(0x222222), loon::ColorProfile.Ansi16);
+    assert(same == indexed(0) && other == indexed(0));
+    let rgb_fg, rgb_bg = loon::colors_for_profile(accent, dark, loon::ColorProfile.TrueColor);
+    assert(rgb_fg == accent && rgb_bg == dark);
+    // Byte for byte the encoder's choice, over pairs of random colours in every profile.
+    var seed: u64 = 12;
+    for profile in [loon::ColorProfile.Monochrome, loon::ColorProfile.Ansi16, loon::ColorProfile.Ansi256, loon::ColorProfile.TrueColor] {
+        for n in 3000 {
+            seed = seed * 6364136223846793005 + 1442695040888963407;
+            let a = loon::rgb(((seed >> 16) & 0xffffff) as u32);
+            let b = loon::rgb(((seed >> 40) & 0xffffff) as u32);
+            let style = loon::Style { fg: a, bg: b, .. };
+            let sgr = loon::detail_sgr_of(style, profile);
+            let f, g = loon::colors_for_profile(a, b, profile);
+            assert(f == loon::detail_sgr_value_color(sgr.fg) && g == loon::detail_sgr_value_color(sgr.bg));
+            let alone = loon::Style { fg: a, .. };
+            assert(loon::color_for_profile(a, profile) == loon::detail_sgr_value_color(loon::detail_sgr_of(alone, profile).fg));
+        }
+    }
+}
+
 fn main() {
     expected_mappings();
     symmetric();
     pairs();
     surfaces();
     gradients();
+    for_profile();
     nearest_256();
     print("Colour conversion checks passed");
 }

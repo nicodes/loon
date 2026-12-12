@@ -262,6 +262,22 @@ fn bench_surface() {
     report("surface.fill_rect", 400, 0) { loon::surface_fill_rect(surface, loon::Rect { 0, 0, 300, 200 }, loon::Pixel { 10, 20, 30, 255 }); }
 }
 
+// One cell at a time, as a painter that places glyphs itself does: every cell of a 120 by 40 frame,
+// written with `put_cell` and with one-cell `text` calls. Loon only.
+fn bench_cells() {
+    let glyphs = ["#", "▆", "界", "·"];
+    var frame = loon::Frame { .. };
+    let style = loon::Style { fg: loon::rgb(0x88c0d0), .. };
+    report("cells.put_cell.120x40", 200, 0) {
+        assert(loon::begin(frame, 120, 40));
+        for y in 40 as i32 { for x in 120 as i32 { loon::put_cell(frame, x, y, glyphs[(x + y) % 4], style); } }
+    }
+    report("cells.text.120x40", 200, 0) {
+        assert(loon::begin(frame, 120, 40));
+        for y in 40 as i32 { for x in 120 as i32 { loon::text(frame, frame.area, x, y, glyphs[(x + y) % 4], style); } }
+    }
+}
+
 // Code editor: a 100k-line, 6.7 MB source file. Loon-only rows: Ratatui has no editor widget to compare with.
 fn code_source(lines: i64) -> u8[>..] {
     var s: u8[>..] = [];
@@ -437,6 +453,7 @@ fn main() {
     bench_widgets(120, 40, "120x40");
     bench_widgets(300, 100, "300x100");
     bench_surface();
+    bench_cells();
     bench_code_editor();
     bench_gradient(80, 24, "gradient80x24");
     bench_gradient(160, 45, "gradient160x45");

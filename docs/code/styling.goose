@@ -32,7 +32,7 @@ fn main() {
         loon::ansi_snapshot(frame, ansi, profile);
         var shown: u8[>..] = [];
         for byte in ansi { if byte == 27 { shown.append("\\e"); } else { shown.push(byte); } }
-        print("\n", profile, ":");
+        print("\n", profile, ": accent sent as ", loon::color_for_profile(loon::rgb(0x4dd0e1), profile));
         write_stdout(shown);
     }
 }

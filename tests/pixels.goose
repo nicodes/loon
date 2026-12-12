@@ -89,6 +89,11 @@ fn drawing() {
     let fresh, _ = loon::surface_get(surface, 1, 0);
     assert(fresh == loon::pixel_rgba(0x00ff00, 100));
     assert(loon::pixel_of(loon::rgb(0x123456)) == loon::pixel(0x123456));
+    // Palette entries draw at their standard RGB; the default color has none and stays transparent.
+    assert(loon::pixel_of(loon::Color.Indexed { 196 }) == loon::pixel(0xff0000));
+    assert(loon::pixel_of(loon::Color.Indexed { 30 }) == loon::pixel(0x008787));
+    assert(loon::pixel_of(loon::Color.Indexed { 244 }) == loon::pixel(0x808080));
+    assert(loon::pixel_of(loon::Color.Indexed { 5 }) == loon::pixel(0x800080));
     assert(loon::pixel_of(loon::Color.Default) == loon::Pixel { .. });
     assert(loon::pixel_color(loon::pixel(0x123456)) == loon::rgb(0x123456));
 }
@@ -96,6 +101,65 @@ fn drawing() {
 fn colors(frame: const loon::Frame&, x: i32, y: i32) -> loon::Color, loon::Color {
     let cell, _ = loon::cell_at(frame, x, y);
     return cell.style.fg, cell.style.bg;
+}
+
+// `blocks` draws one-color cells as full blocks with both colors set; other cells are unchanged.
+fn surface_blocks() {
+    var frame = loon::Frame { .. };
+    var surface = loon::Surface { .. };
+    let paper = loon::rgb(0x202020);
+    let red = loon::rgb(0xff0000);
+    // Full block.
+    assert(loon::begin(frame, 3, 1, loon::Style { bg: paper, .. }));
+    assert(loon::surface_begin(surface, 2, 1));
+    loon::surface_set(surface, 0, 0, RED);
+    loon::render_surface(frame, frame.area, surface, loon::SurfaceMode.FullBlock);
+    var fg, bg = colors(frame, 0, 0);
+    assert(loon::glyph_at(frame, 0, 0) == " " && fg == red && bg == red);
+    loon::render_surface(frame, frame.area, surface, loon::SurfaceMode.FullBlock, true);
+    fg, bg = colors(frame, 0, 0);
+    assert(loon::glyph_at(frame, 0, 0) == "█" && fg == red && bg == red);
+    // A transparent cell keeps the frame either way.
+    fg, bg = colors(frame, 1, 0);
+    assert(loon::glyph_at(frame, 1, 0) == " " && bg == paper);
+
+    // Half block: equal halves become a block, two colors and transparent halves do not change.
+    assert(loon::begin(frame, 3, 1, loon::Style { bg: paper, .. }));
+    assert(loon::surface_begin(surface, 3, 2));
+    loon::surface_set(surface, 0, 0, RED);
+    loon::surface_set(surface, 0, 1, RED);
+    loon::surface_set(surface, 1, 0, RED);
+    loon::surface_set(surface, 1, 1, BLUE);
+    loon::surface_set(surface, 2, 0, RED);
+    loon::render_surface(frame, frame.area, surface, loon::SurfaceMode.HalfBlock, true);
+    fg, bg = colors(frame, 0, 0);
+    assert(loon::glyph_at(frame, 0, 0) == "█" && fg == red && bg == red);
+    fg, bg = colors(frame, 1, 0);
+    assert(loon::glyph_at(frame, 1, 0) == "▀" && fg == red && bg == loon::rgb(0x0000ff));
+    fg, bg = colors(frame, 2, 0);
+    assert(loon::glyph_at(frame, 2, 0) == "▀" && fg == red && bg == paper);
+
+    // Quadrant, sextant and octant cells of one color.
+    for mode in [loon::SurfaceMode.Quadrant, loon::SurfaceMode.Sextant, loon::SurfaceMode.Octant] {
+        let width, height = loon::surface_size_for(frame.area, mode);
+        assert(loon::surface_begin(surface, width, height));
+        loon::surface_clear(surface, RED);
+        loon::render_surface(frame, frame.area, surface, mode, true);
+        fg, bg = colors(frame, 0, 0);
+        assert(loon::glyph_at(frame, 0, 0) == "█" && fg == red && bg == red);
+        loon::render_surface(frame, frame.area, surface, mode);
+        assert(loon::glyph_at(frame, 0, 0) == " ");
+    }
+
+    // In monochrome the block still shows; the space with a background does not.
+    var bytes: u8[>..] = [];
+    assert(loon::begin(frame, 2, 1));
+    assert(loon::surface_begin(surface, 1, 1));
+    loon::surface_set(surface, 0, 0, RED);
+    loon::render_surface(frame, loon::Rect { 0, 0, 1, 1 }, surface, loon::SurfaceMode.FullBlock);
+    loon::render_surface(frame, loon::Rect { 1, 0, 1, 1 }, surface, loon::SurfaceMode.FullBlock, true);
+    loon::ansi_snapshot(frame, bytes, loon::ColorProfile.Monochrome);
+    assert(bytes[..] == "\x1b[0m █\n");
 }
 
 fn render_modes() {
@@ -583,6 +647,7 @@ fn main() {
     surface_basics();
     drawing();
     render_modes();
+    surface_blocks();
     full_block_and_octant();
     clipping_and_diff();
     images();

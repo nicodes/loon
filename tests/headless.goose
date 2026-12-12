@@ -123,10 +123,56 @@ fn test_widgets() {
     assert(output == "┌\n└\n");
 }
 
+// One cell at a time: clipping to the frame, wide glyphs, blanks and replacement.
+fn test_put_cell() {
+    var frame = loon::Frame { .. };
+    var output: u8[>..] = [];
+    let bold = loon::Style { bold: true, .. };
+    assert(loon::begin(frame, 4, 2));
+    assert(loon::put_cell(frame, 0, 0, "a", bold));
+    assert(loon::put_cell(frame, 1, 0, "界"));
+    assert(loon::glyph_at(frame, 1, 0) == "界" && loon::glyph_at(frame, 2, 0) == "");
+    // A wide glyph needs both columns.
+    assert(!loon::put_cell(frame, 3, 0, "界"));
+    assert(loon::glyph_at(frame, 3, 0) == " ");
+    // Outside the frame nothing is written.
+    assert(!loon::put_cell(frame, -1, 0, "x") && !loon::put_cell(frame, 4, 0, "x") && !loon::put_cell(frame, 0, 2, "x"));
+    // Overwriting the second half of a wide glyph blanks its first half.
+    assert(loon::put_cell(frame, 2, 0, "b"));
+    assert(loon::glyph_at(frame, 1, 0) == " " && loon::glyph_at(frame, 2, 0) == "b");
+    // Only the first cluster is used; a combining sequence stays one cell.
+    assert(loon::put_cell(frame, 0, 1, "e\xcc\x81xyz"));
+    assert(loon::glyph_at(frame, 0, 1) == "e\xcc\x81");
+    // Invalid bytes and lone marks become U+FFFD; an empty glyph is a blank cell with the style.
+    assert(loon::put_cell(frame, 1, 1, "\xff"));
+    assert(loon::put_cell(frame, 2, 1, "\xcc\x81"));
+    assert(loon::put_cell(frame, 3, 1, "", bold));
+    loon::snapshot(frame, output);
+    assert(output == "a b \ne\xcc\x81\xef\xbf\xbd\xef\xbf\xbd \n");
+    let cell, _ = loon::cell_at(frame, 3, 1);
+    assert(cell.style == bold && cell.length == 0);
+
+    // The same cells as one-cell `text` calls.
+    var by_text = loon::Frame { .. };
+    var by_cell = loon::Frame { .. };
+    assert(loon::begin(by_text, 6, 1) && loon::begin(by_cell, 6, 1));
+    let glyphs = ["x", "界", "─", "🙂", "e\xcc\x81"];
+    var column: i32 = 0;
+    for glyph in glyphs {
+        loon::text(by_text, by_text.area, column, 0, glyph, bold);
+        loon::put_cell(by_cell, column, 0, glyph, bold);
+        column += 1;
+    }
+    var changed: loon::Point[>..] = [];
+    loon::diff(by_text, by_cell, changed);
+    assert(changed.len == 0);
+}
+
 fn main() {
     test_layout();
     test_text();
     test_damage();
     test_widgets();
+    test_put_cell();
     print("Headless renderer checks passed");
 }
