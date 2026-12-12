@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Edit source files of any size: selection, undo, clipboard, find, highlighting hooks and gutter marks">
+  <meta name="theme-color" content="#101419">
+  <meta property="og:title" content="Code editor · Loon">
+  <meta property="og:description" content="Edit source files of any size: selection, undo, clipboard, find, highlighting hooks and gutter marks">
+  <meta property="og:image" content="https://nicodes.github.io/loon/assets/dashboard.webp">
+  <title>Code editor · Loon</title>
+  <link rel="canonical" href="https://nicodes.github.io/loon/guides/editor/">
+  <link rel="icon" type="image/png" href="../../assets/favicon.png">
+  <link rel="stylesheet" href="../../assets/site.css">
+  <script defer src="../../assets/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="../../" aria-label="Loon home"><span class="brand-icon" aria-hidden="true">›_</span>Loon</a>
+      <nav class="navigation" aria-label="Main navigation"><a href="../../start/">Quickstart</a><a href="../../guides/" aria-current="page">Guides</a><a href="../../api/">API</a><a href="../../docs/">Docs</a><a href="../../benchmarks/">Benchmarks</a><a href="../../contribute/">Contribute</a><a href="https://github.com/nicodes/loon">GitHub</a></nav>
+    </div>
+  </header>
+  <main id="main">
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      <details open><summary>Guides</summary><div class="on-page-subsections" role="group" aria-label="Guides"><a href="../../guides/">Overview</a><a href="../../guides/layout/">Layout and widgets</a><a href="../../guides/editor/" aria-current="page">Code editor</a><a href="../../guides/styling/">Styling and color profiles</a><a href="../../guides/pixels/">Pixels and images</a><a href="../../guides/input/">Input, keys and mouse</a><a href="../../guides/sessions/">Sessions and viewports</a><a href="../../guides/interrupts/">Interrupts</a><a href="../../guides/processes/">Child processes</a><a href="../../guides/capabilities/">Capabilities</a><a href="../../guides/testing/">Headless testing</a></div></details>
+<details open>
+        <summary>On this page</summary>
+        <div class="on-page-subsections" role="group" aria-label="Page topics">
+          <a href="#start">A first editor</a>
+          <a href="#keys">Keys and mouse</a>
+          <a href="#styling">Highlighting and marks</a>
+          <a href="#queries">Queries and edits from code</a>
+          <a href="#undo">Undo and saving</a>
+          <a href="#clipboard">Clipboard</a>
+          <a href="#large">Large files</a>
+          <a href="#example">Live example</a>
+        </div>
+      </details>
+    </nav>
+  </aside>
+  <article class="article rich">
+    <h1 class="visually-hidden">Code editor</h1>
+    <section id="start">
+      <h2>A first editor</h2>
+      <p><code>CodeEditor</code> is a multi-line editor for source files: it keeps a 100,000-line file responsive, measures text by grapheme clusters, and knows nothing about any language. Load text with <code>code_load</code>, feed events to <code>code_handle</code> and draw with <code>code_draw</code>. <code>CodeEditorOptions</code> holds the settings, so pass the same value to all three.</p>
+      <p>This headless program types, undoes, comments a line out, pastes, and draws the result with a tiny highlighter and a gutter mark. Its output below is real.</p>
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>code-editor.goose</strong><button type="button" class="copy" data-copy aria-label="Copy code-editor.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@v0.5.0&quot;</span>;
+<span class="syntax-keyword">import</span> os;
+
+// Bold every `<span class="syntax-keyword">let</span>` and dim `#` comments: a highlighter only sees the lines on screen.
+<span class="syntax-keyword">fn</span> highlight(editor: <span class="syntax-keyword">const</span> loon::CodeEditor&amp;, first: i64, end: i64, spans: loon::CodeSpan[&gt;..]&amp;) {
+    for line in first..end {
+        <span class="syntax-keyword">let</span> content = loon::code_line(editor, line);
+        <span class="syntax-keyword">let</span> at = find(content, <span class="syntax-string">&quot;let &quot;</span>);
+        <span class="syntax-keyword">if</span> at &gt;= <span class="syntax-number">0</span> { spans.push(loon::CodeSpan { line, at, at + <span class="syntax-number">3</span>, loon::StylePatch { bold: loon::Toggle.On, .. } }); }
+        <span class="syntax-keyword">let</span> hash = find(content, <span class="syntax-string">&quot;#&quot;</span>);
+        <span class="syntax-keyword">if</span> hash &gt;= <span class="syntax-number">0</span> { spans.push(loon::CodeSpan { line, hash, content.len, loon::StylePatch { dim: loon::Toggle.On, .. } }); }
+    }
+}
+
+<span class="syntax-keyword">fn</span> main() {
+    <span class="syntax-keyword">var</span> editor = loon::CodeEditor { .. };
+    <span class="syntax-keyword">let</span> options = loon::CodeEditorOptions { comment_prefix: <span class="syntax-string">&quot;#&quot;</span>, marks: true, scrollbar: false, .. };
+    <span class="syntax-keyword">assert</span>(loon::code_load(editor, <span class="syntax-string">&quot;let a = 1\r\nlet b = [a, 2]\r\n\r\nlet c = \&quot;日本\&quot;\r\n&quot;</span>));
+    <span class="syntax-keyword">var</span> decoder = loon_terminal::EventDecoder { .. };
+    <span class="syntax-keyword">var</span> payload: u8[&gt;..] = [];
+    <span class="syntax-keyword">let</span> terminal = loon::TerminalOptions { size: loon::TerminalSize { <span class="syntax-number">30</span>, <span class="syntax-number">6</span> }, input: loon::InputModes { paste: true, .. }, .. };
+    <span class="syntax-keyword">assert</span>(loon_terminal::run&lt;loon_test::Session&gt;(terminal) { session =&gt;
+        // End of line <span class="syntax-number">1</span>, type <span class="syntax-string">&quot; + 1&quot;</span>, Ctrl+Z undoes the whole run, then Ctrl+/ comments the line out,
+        // Down and End go to the closing bracket, and a paste adds a line.
+        <span class="syntax-keyword">assert</span>(loon_test::send(session, <span class="syntax-string">&quot;\x1b[F + 1\x1a\x1f\x1b[B\x1b[F\x1b[D\x1b[200~\n# pasted\x1b[201~&quot;</span>));
+        loop {
+            <span class="syntax-keyword">let</span> event = loon_terminal::read_event(session, decoder, payload, <span class="syntax-number">0</span>);
+            <span class="syntax-keyword">if</span> event == loon_terminal::Event.Idle { break; }
+            loon::code_handle(editor, event, payload, options);
+        }
+        true
+    });
+    <span class="syntax-keyword">var</span> frame = loon::Frame { .. };
+    <span class="syntax-keyword">assert</span>(loon::begin(frame, <span class="syntax-number">30</span>, <span class="syntax-number">6</span>));
+    <span class="syntax-keyword">let</span> first, end = loon::code_visible_lines(editor, frame.area, options);
+    <span class="syntax-keyword">var</span> spans: loon::CodeSpan[&gt;..] = [];
+    highlight(editor, first, end, spans);
+    <span class="syntax-keyword">let</span> marks = [loon::CodeMark { line: <span class="syntax-number">4</span>, glyph: <span class="syntax-string">&quot;!&quot;</span>, .. }];
+    loon::code_draw(frame, frame.area, editor, options, spans, marks);
+    <span class="syntax-keyword">var</span> out: u8[&gt;..] = [];
+    loon::snapshot(frame, out);
+    write_stdout(out);
+
+    <span class="syntax-keyword">let</span> caret = loon::code_caret(editor);
+    <span class="syntax-keyword">let</span> block_first, block_end, found = loon::code_block(editor, caret.line);
+    <span class="syntax-keyword">var</span> text: u8[&gt;..] = [];
+    loon::code_lines_text(editor, block_first, block_end, text, true);
+    print(<span class="syntax-string">&quot;caret &quot;</span>, caret.line + <span class="syntax-number">1</span>, <span class="syntax-string">&quot;:&quot;</span>, caret.column + <span class="syntax-number">1</span>, <span class="syntax-string">&quot;, revision &quot;</span>, editor.revision, <span class="syntax-string">&quot;, block &quot;</span>, block_first + <span class="syntax-number">1</span>, <span class="syntax-string">&quot;-&quot;</span>, block_end);
+    print(text);
+    print(<span class="syntax-string">&quot;line endings kept: &quot;</span>, loon::code_line_ending(editor, <span class="syntax-number">0</span>) == <span class="syntax-string">&quot;\r\n&quot;</span>);
+}</code></pre></div>
+      <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run code-editor.goose</code><button type="button" class="copy" data-copy aria-label="Copy command" title="Copy command" hidden></button></figcaption><pre>   1 # let a = 1              
+   2 let b = [a, 2            
+   3 # pasted]                
+   4                          
+!  5 let c = &quot;日本&quot;           
+   6                          
+caret 3:9, revision 8, block 1-3
+# let a = 1
+let b = [a, 2
+# pasted]
+line endings kept: true</pre></figure>
+      <ul>
+        <li>Line endings are kept: a file loaded with CRLF writes CRLF back from <code>code_text</code>, and inserted text takes the file's style. Pass <code>lf: true</code> to <code>code_range_text</code>, <code>code_lines_text</code> or <code>code_selected_text</code> to get plain <code>\n</code> instead.</li>
+        <li>Positions are a <code>CodePosition</code>: a zero-based line and a byte column, always on a grapheme boundary. <code>code_display_column</code> turns one into a screen column, counting wide characters and tabs.</li>
+        <li><code>tab_width</code> sets the tab stops (default 4). With <code>soft_tabs</code> (the default) Tab inserts spaces and Backspace removes back to the previous stop.</li>
+        <li><code>wrap: true</code> wraps long lines at word boundaries. Without it the view scrolls horizontally to follow the caret.</li>
+        <li><code>read_only</code> on the editor keeps every motion, selection and copy, and refuses edits.</li>
+      </ul>
+
+    </section>
+    <section id="keys">
+      <h2>Keys and mouse</h2>
+      <p><code>code_handle(editor, event, payload, options)</code> returns a <code>CodeAction</code>: <code>Ignored</code> for events it does not use, <code>Handled</code> for motion and scrolling, <code>Edited</code> when the text changed and <code>Copied</code> after a copy or cut. Enable <code>paste</code> and mouse reporting in the session's <code>InputModes</code> to receive pastes and clicks.</p>
+      <div class="table-wrap"><table><thead><tr><th scope="col">Input</th><th scope="col">Effect</th></tr></thead><tbody>
+        <tr><td>Arrows, Home, End, Page Up, Page Down</td><td>Move by grapheme, line and page. Home goes to the first non-blank character, then to column 0. Ctrl or Alt with Left and Right moves by word; Ctrl+Home and Ctrl+End go to the start and end of the document. Shift extends the selection.</td></tr>
+        <tr><td>Typing, Enter, Tab, Shift+Tab</td><td>Insert text; Enter keeps the line's indentation (<code>auto_indent</code>). Tab indents a selection of several lines, Shift+Tab dedents.</td></tr>
+        <tr><td>Backspace, Delete</td><td>Delete a grapheme, or a word with Ctrl or Alt.</td></tr>
+        <tr><td>Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z</td><td>Undo and redo.</td></tr>
+        <tr><td>Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+A</td><td>Copy (the whole line when nothing is selected), cut, paste and select all. Ctrl+Insert, Shift+Delete and Shift+Insert work too.</td></tr>
+        <tr><td>Ctrl+/</td><td>Comment or uncomment the selected lines with <code>comment_prefix</code>.</td></tr>
+        <tr><td>Mouse</td><td>Click places the caret, Shift+click and drag select, a double click selects a word and a triple click a line. The wheel scrolls; the scrollbar can be clicked and dragged.</td></tr>
+      </tbody></table></div>
+      <p>Ctrl+C reaches the editor only when interruptions are reported rather than quitting: set <code>interrupts: loon::InterruptMode.Report</code> in the <code>TerminalOptions</code> (see <a href="../../guides/interrupts/">interrupts</a>) and pass an interruption on as a Ctrl+C key, as the live example does.</p>
+
+    </section>
+    <section id="styling">
+      <h2>Highlighting, marks and decorations</h2>
+      <p>The editor has no grammar. Your application colors text by passing <code>CodeSpan</code> values to <code>code_draw</code>: a line, a byte range and a <code>StylePatch</code>. Build them only for the lines <code>code_visible_lines(editor, area, options)</code> returns, so a large file costs no more to highlight than a small one. Spans sorted by line are found by binary search.</p>
+      <ul>
+        <li><code>CodeMark</code> puts a one-cell glyph in the gutter and can color the line, for breakpoints, errors or bookmarks. Turn the mark column on with <code>marks: true</code>; <code>line_numbers</code> controls the numbers.</li>
+        <li><code>code_decorate(editor, from, to, style, id, duration_ms)</code> adds a range decoration that follows edits, such as a flash over a block that ran or a diagnostic. With a duration it expires by itself; <code>code_expire_decorations(editor, now)</code> removes the expired ones and returns the next deadline to wake for. <code>code_clear_decorations(editor, id)</code> removes them by id.</li>
+        <li>Styles are layered in this order: the base style, the current line, mark rows, spans, decorations, search matches, the matching bracket and the selection. Each is a patch, so a span's color survives under the selection's background.</li>
+        <li><code>search</code> in the options highlights every visible match; <code>brackets</code> highlights the bracket next to the caret and its partner.</li>
+      </ul>
+
+    </section>
+    <section id="queries">
+      <h2>Queries and edits from code</h2>
+      <div class="table-wrap"><table><thead><tr><th scope="col">Task</th><th scope="col">API</th></tr></thead><tbody>
+        <tr><td>Read text</td><td><code>code_line_count</code>, <code>code_line</code>, <code>code_text</code>, <code>code_range_text</code>, <code>code_lines_text</code>, <code>code_selected_text</code>, <code>code_word_at</code></td></tr>
+        <tr><td>Caret and selection</td><td><code>code_caret</code>, <code>code_selection</code>, <code>code_has_selection</code>, <code>code_set_caret</code>, <code>code_select</code>, <code>code_select_all</code>, <code>code_move</code> with a <code>CodeMotion</code></td></tr>
+        <tr><td>Blocks</td><td><code>code_block(editor, line)</code> returns the run of non-blank lines around a line, for running or formatting the block under the caret.</td></tr>
+        <tr><td>Changes</td><td><code>revision</code> on the editor counts every change. <code>code_modified</code> compares with the last <code>code_mark_saved</code>.</td></tr>
+        <tr><td>Edits</td><td><code>code_insert</code>, <code>code_type</code>, <code>code_newline</code>, <code>code_delete</code>, <code>code_paste</code>, <code>code_cut</code>, <code>code_replace_all</code> (one undo step, keeps the caret's line), <code>code_indent</code>, <code>code_dedent</code>, <code>code_toggle_comment</code></td></tr>
+        <tr><td>Find</td><td><code>code_find(editor, query, forward, incremental, case_sensitive)</code> selects the next match and wraps around; <code>incremental</code> searches again from the current match, for a find box that searches as you type. <code>code_matching_bracket</code> finds the partner of the bracket at the caret.</td></tr>
+        <tr><td>Scrolling</td><td><code>code_scroll</code>, <code>code_scroll_to</code>. The view follows the caret again after the next caret move.</td></tr>
+      </tbody></table></div>
+      <p>The editor never shrinks its arrays, so a slice you hold, such as a line from <code>code_line</code> or <code>code_clipboard</code>, can be passed back to any editor function, and stays valid until the next edit changes that text.</p>
+
+    </section>
+    <section id="undo">
+      <h2>Undo and saving</h2>
+      <p>Undo steps are groups of edits. A run of typing, of Backspace or of Delete is one step; a line break, a paste, a cut or any edit from code starts a new one, and so does moving the caret. Composite edits such as indenting a selection or toggling comments undo at once. History is bounded by <code>undo_steps</code> (default 1000) and <code>undo_bytes</code> (default 16 MiB); the oldest steps go first.</p>
+      <p>After writing a file, call <code>code_mark_saved</code>. <code>code_modified</code> is then <code>false</code> until the text differs, and is <code>false</code> again if you undo back to the saved state.</p>
+
+    </section>
+    <section id="clipboard">
+      <h2>Clipboard</h2>
+      <p>Copy and cut fill the editor's own clipboard, which Ctrl+V pastes and <code>code_clipboard(editor)</code> returns. To reach the system clipboard, send that text to the terminal when <code>code_handle</code> returns <code>Copied</code>:</p>
+      <pre><code>let capabilities = loon_terminal::probe_capabilities(session, decoder);
+// ...
+if loon::code_handle(editor, event, payload, options) == loon::CodeAction.Copied {
+    loon_terminal::copy_to_clipboard(session, capabilities, loon::code_clipboard(editor));
+}</code></pre>
+      <p><code>copy_to_clipboard</code> writes an OSC 52 sequence when <code>capabilities.clipboard</code> says the terminal accepts one, and returns <code>false</code> otherwise or when the text is longer than <code>MAX_CLIPBOARD_BYTES</code> (about 74 KB, which encodes to 100 KB). It does not write through a multiplexer. <code>ansi_clipboard(out, text)</code> builds the sequence without a session. Pastes from the terminal arrive as bracketed paste events, which <code>code_handle</code> inserts.</p>
+
+    </section>
+    <section id="large">
+      <h2>Large files</h2>
+      <p>Lines are records in a gap buffer over one byte arena, so an edit rewrites one line and moves no other text, and a frame touches only the visible lines. <code>max_bytes</code> (default 64 MiB) caps the text. On the benchmark machine a 100,000-line, 6.7 MB file loads in about 0.7 ms, a typed character in its middle costs about 0.2 µs with its undo record, and a 120 by 40 frame paints in about 55 µs. The <code>editor.</code> rows of the benchmark harness measure these; <code>python3 benchmarks/run.py --loon-only --filter editor.</code> reruns them (see <a href="../../benchmarks/">Benchmarks</a> for the method and machine). Ratatui has no editor widget, so these rows have no reference.</p>
+
+    </section>
+    <section id="example">
+      <h2>Live example</h2>
+      <p>The repository's editor example opens a file, or a built-in sample, with highlighting, a TODO mark in the gutter, find (Ctrl+F), running the block under the caret (Ctrl+E flashes it), saving (Ctrl+S) and the system clipboard.</p>
+      <div class="listing"><div class="listing-bar"><strong><span class="terminal-icon" aria-hidden="true"></span>Terminal</strong><button type="button" class="copy" data-copy aria-label="Copy commands" title="Copy commands" hidden></button></div><pre tabindex="0"><code>mise run example:editor -- path/to/file.txt</code></pre></div>
+
+    </section>
+
+    <div class="next-page"><a class="button primary" href="../../guides/styling/">Next: styling</a><a href="../../api/#api-code_editor">Browse the code editor API</a></div>
+  </article>
+</div>
+
+  </main>
+</body>
+</html>
