@@ -16,6 +16,7 @@ PAGES = {
     "start": ("Quickstart", "Quickstart", "Install Goose, import Loon and draw your first frame"),
     "guides": ("Guides", "Guides", "Task-oriented guides to every area of Loon"),
     "guides/layout": ("Guides", "Layout and widgets", "Arrange regions and draw panels, tables, lists, charts and editors"),
+    "guides/editor": ("Guides", "Code editor", "Edit source files of any size: selection, undo, clipboard, find, highlighting hooks and gutter marks"),
     "guides/styling": ("Guides", "Styling and color profiles", "Styles, patches, palettes and how colors degrade on limited terminals"),
     "guides/pixels": ("Guides", "Pixels and images", "Draw RGBA pixels and images with block, sextant, octant and braille cells"),
     "guides/input": ("Guides", "Input, keys and mouse", "Decode events, track held keys and enable mouse, paste and kitty keyboard modes"),
@@ -38,7 +39,7 @@ ASSETS = (
     "octicons-LICENSE.txt",
 )
 SNIPPETS = (
-    "hello.goose", "layout.goose", "arrange.goose", "widgets.goose", "charts.goose", "styling.goose", "pixels.goose", "editor.goose",
+    "hello.goose", "layout.goose", "arrange.goose", "widgets.goose", "charts.goose", "styling.goose", "pixels.goose", "editor.goose", "code-editor.goose",
     "events.goose", "keys.goose", "held.goose", "counter.goose", "viewports.goose", "interrupts.goose",
     "process.goose", "shellout.goose", "trap.goose", "capabilities.goose", "headless.goose", "compare.goose",
 )

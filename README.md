@@ -8,10 +8,10 @@ The documentation site has a quickstart, guides for each area of the library wit
 
 ## Run the examples
 
-Install [Goose v2026.4](https://github.com/aardappel/goose/releases/tag/v2026.4), then run an example from the [Loon v0.4.0](https://github.com/nicodes/loon/releases/tag/v0.4.0) checkout.
+Install [Goose v2026.4](https://github.com/aardappel/goose/releases/tag/v2026.4), then run an example from the [Loon v0.5.0](https://github.com/nicodes/loon/releases/tag/v0.5.0) checkout.
 
 ```sh
-git clone --branch v0.4.0 https://github.com/nicodes/loon.git
+git clone --branch v0.5.0 https://github.com/nicodes/loon.git
 cd loon
 mise trust
 mise install --locked
@@ -27,6 +27,7 @@ goose run tools/examples/preview.goose -- dashboard
 | [Incident search](examples/incident_search.goose) | `mise run example:search` | Type or paste a title, ID, or owner. Tab switches status, Ctrl+U clears the query, and Enter opens the selected incident. Escape goes back or quits. |
 | [Widget tour](examples/widget_tour.goose) | `mise run example:widgets` | Tab switches among the tree, release calendar, and probe map. Use the arrow keys to browse each panel. The footer shows the available controls. `q` quits. |
 | [Pixel surface](examples/pixels.goose) | `mise run example:pixels` | Arrow keys or WASD move the image while held. Tab cycles full-block, half-block, quadrant, sextant, octant, and braille pixels. The status line shows held keys and whether the terminal reports key releases. `q` quits. |
+| [Code editor](examples/code_editor.goose) | `mise run example:editor -- FILE` | Edit a file, or a built-in sample without one. Ctrl+F finds, Ctrl+E flashes the block under the caret, Ctrl+Z and Ctrl+Y undo and redo, Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste (through the terminal's clipboard where it allows), Ctrl+/ toggles comments, Ctrl+S saves, and Ctrl+Q quits. |
 | [File picker](examples/picker/main.goose) | `mise run example:picker` | Use Up and Down to browse files. Enter chooses a name, `r` reloads, and `q` quits. |
 
 The dashboard, incident search, widget tour, and pixel surface also print previews with `goose run tools/examples/preview.goose -- dashboard`, `search`, `widgets`, or `pixels`. Add `--ansi` for colors. The widget tour previews the tree by default. Run `goose run tools/examples/preview.goose -- widgets calendar` or `widgets map` to preview either of its other panels. The pixel surface previews sextants by default. Run `goose run tools/examples/preview.goose -- pixels full`, `half`, `quadrant`, `sextant`, `octant`, or `braille` to preview another mode.
@@ -42,7 +43,7 @@ Drawing and headless rendering need only `import loon`. Opening a live terminal 
 Declare the tagged package in your Goose entry file. Use a relative directory such as `../loon` to develop against a local checkout.
 
 ```goose
-import loon from "nicodes/loon@v0.4.0";
+import loon from "nicodes/loon@v0.5.0";
 import os;
 
 fn main() {
@@ -88,7 +89,7 @@ goose run tools/gen_platform.goose -- . loon loon.terminal
 
 ```goose
 import platform.loon;
-import loon from "nicodes/loon@v0.4.0";
+import loon from "nicodes/loon@v0.5.0";
 import loon.terminal;
 ```
 
@@ -130,7 +131,7 @@ Another library can own the process's signals, such as the Aukio async runtime, 
 
 Create an `EventDecoder` and pass it with a byte array to `loon_terminal::read_event`. Keep the decoder across calls so it can assemble split UTF-8 and terminal sequences across timeouts. Escape waits briefly for a possible sequence. A key event contains a key code, modifiers, and an action when the terminal supplies it. Paste events write their text into the byte array. Enable mouse, focus, bracketed paste, or extended key reporting through `TerminalOptions.input` as supported by the terminal. Pair `detect_color_profile()` with `TerminalOptions.profile` to select colors using the environment.
 
-`loon_terminal::run_loop` draws a model, dispatches events to an update callback, and redraws when requested. Use `post` to queue a message and `set_timer` to schedule one-shot or repeating ticks. `Editor` and `editor_handle` support single-line and multiline editing, masking, and whole-grapheme deletion. Compose interactive screens with `fuzzy_filter`, `tree`, `file_picker`, `scroll_view`, `paginator`, `key_help`, `spinner`, and `clock_display`.
+`loon_terminal::run_loop` draws a model, dispatches events to an update callback, and redraws when requested. Use `post` to queue a message and `set_timer` to schedule one-shot or repeating ticks. `Editor` and `editor_handle` support single-line and multiline editing, masking, and whole-grapheme deletion. `CodeEditor` edits source files of any size with selection, grouped undo, find, soft wrap, a line-number gutter with marks, caller-supplied highlighting spans and an OSC 52 clipboard through `copy_to_clipboard`. Compose interactive screens with `fuzzy_filter`, `tree`, `file_picker`, `scroll_view`, `paginator`, `key_help`, `spinner`, and `clock_display`.
 
 Use `run_effects<Result>` when an update starts work that will finish later. Supply a nonblocking poll function that returns `EffectCompletion<Result>`, and handle its result through `AppEvent<Result>`. The file picker example uses a Goose worker to list the current directory while the terminal stays responsive. Build apps that use Goose workers with `goose build`.
 

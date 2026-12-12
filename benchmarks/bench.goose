@@ -262,6 +262,74 @@ fn bench_surface() {
     report("surface.fill_rect", 400, 0) { loon::surface_fill_rect(surface, loon::Rect { 0, 0, 300, 200 }, loon::Pixel { 10, 20, 30, 255 }); }
 }
 
+// Code editor: a 100k-line, 6.7 MB source file. Loon-only rows: Ratatui has no editor widget to compare with.
+fn code_source(lines: i64) -> u8[>..] {
+    var s: u8[>..] = [];
+    for i in lines {
+        s.append(if i % 10 == 9 { "" } else { "    let value_" });
+        if i % 10 != 9 {
+            format_int(s, i, 10, 0, '0');
+            s.append(" = compute(alpha, beta) + 42; // trailing comment text");
+        }
+        s.append("\n");
+    }
+    return s;
+}
+
+fn bench_code_editor() {
+    let source = code_source(100000);
+    var editor = loon::CodeEditor { .. };
+    report("editor.load.100k", 5, source.len) { assert(loon::code_load(editor, source)); }
+    assert(loon::code_load(editor, source));
+    // Type one character in the middle, then delete it: two edits with undo records.
+    let options = loon::CodeEditorOptions { .. };
+    loon::code_set_caret(editor, loon::CodePosition { 50000, 20 });
+    report("editor.type_delete.middle", 2000, 0) {
+        loon::code_type(editor, "x", options);
+        loon::code_delete(editor, loon::CodeMotion.Left, options);
+    }
+    // A line break in the middle moves the line records once, then the gap stays put.
+    report("editor.newline_join.middle", 2000, 0) {
+        loon::code_newline(editor, options);
+        loon::code_delete(editor, loon::CodeMotion.Left, options);
+    }
+    var frame = loon::Frame { .. };
+    let area = loon::Rect { 0, 0, 120, 40 };
+    var spans: loon::CodeSpan[>..] = [];
+    let keyword = loon::StylePatch { bold: loon::Toggle.On, .. };
+    let comment = loon::StylePatch { dim: loon::Toggle.On, .. };
+    for wrap in [false, true] {
+        let view = loon::CodeEditorOptions { wrap: wrap, .. };
+        loon::code_scroll_to(editor, 50000);
+        report(if wrap { "editor.paint.120x40.wrap" } else { "editor.paint.120x40" }, 400, 0) {
+            assert(loon::begin(frame, 120, 40));
+            // Spans for the visible lines only, as a highlighter would build them.
+            spans.clear();
+            let first, end = loon::code_visible_lines(editor, area, view);
+            for line in first..end {
+                let content = loon::code_line(editor, line);
+                if content.len > 8 { spans.push(loon::CodeSpan { line, 4, 7, keyword }); }
+                let at = find(content, "//");
+                if at >= 0 { spans.push(loon::CodeSpan { line, at, content.len, comment }); }
+            }
+            loon::code_draw(frame, area, editor, view, spans, loon::NO_CODE_MARKS[..], 0);
+        }
+    }
+    // Scroll a page at a time through the file and paint each view.
+    var top = 0;
+    report("editor.scroll_paint.120x40", 400, 0) {
+        top = (top + 40) % 99960;
+        loon::code_scroll_to(editor, top);
+        assert(loon::begin(frame, 120, 40));
+        loon::code_draw(frame, area, editor, options, loon::NO_CODE_SPANS[..], loon::NO_CODE_MARKS[..], 0);
+    }
+    var text: u8[>..] = [];
+    report("editor.text.100k", 5, source.len) {
+        text.clear();
+        loon::code_text(editor, text);
+    }
+}
+
 fn main() {
     let argv = args();
     if argv.len > 1 { filter.append(argv[1]); }
@@ -272,4 +340,5 @@ fn main() {
     bench_widgets(120, 40, "120x40");
     bench_widgets(300, 100, "300x100");
     bench_surface();
+    bench_code_editor();
 }

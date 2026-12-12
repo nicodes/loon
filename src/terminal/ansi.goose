@@ -292,6 +292,43 @@ fn ansi_hyperlink(out: u8[>..]&, url: const u8[:], label: const u8[:], style: St
     return true;
 }
 
+// The most text one clipboard write carries. Terminals limit the length of the sequence they accept (about
+// 100 000 bytes in several); this much text encodes to 99 992 base64 characters.
+const MAX_CLIPBOARD_BYTES = 74994;
+
+const BASE64_DIGITS: const u8[:] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+fn detail_base64(out: u8[>..]&, data: const u8[:]) {
+    var at = 0;
+    while at + 3 <= data.len {
+        let value = ((data[at] as u32) << 16) | ((data[at + 1] as u32) << 8) | data[at + 2];
+        out.push(BASE64_DIGITS[(value >> 18) & 63]);
+        out.push(BASE64_DIGITS[(value >> 12) & 63]);
+        out.push(BASE64_DIGITS[(value >> 6) & 63]);
+        out.push(BASE64_DIGITS[value & 63]);
+        at += 3;
+    }
+    let left = data.len - at;
+    if left == 0 { return; }
+    let value = ((data[at] as u32) << 16) | (if left == 2 { (data[at + 1] as u32) << 8 } else { 0 });
+    out.push(BASE64_DIGITS[(value >> 18) & 63]);
+    out.push(BASE64_DIGITS[(value >> 12) & 63]);
+    out.push(if left == 2 { BASE64_DIGITS[(value >> 6) & 63] } else { '=' });
+    out.push('=');
+}
+
+// Write the OSC 52 sequence that puts `text` on the system clipboard, replacing `out`. False, with `out`
+// empty, when the text is longer than `limit` bytes. Whether a terminal accepts it is reported by
+// `TerminalCapabilities.clipboard`; `loon_terminal::copy_to_clipboard` checks that and writes it.
+fn ansi_clipboard(out: u8[>..]&, text: const u8[:], limit: i64 = MAX_CLIPBOARD_BYTES) -> bool {
+    out.clear();
+    if text.len > limit { return false; }
+    out.append("\x1b]52;c;");
+    detail_base64(out, text);
+    out.append("\x1b\\");
+    return true;
+}
+
 fn detail_render_row(frame: const Frame&, row: i32, profile: ColorProfile, out: u8[>..]&) {
     var style = Style { .. };
     for col in frame.area.width {

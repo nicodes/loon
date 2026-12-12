@@ -26,7 +26,7 @@
 <div class="docs-layout wrap">
   <aside class="on-page">
     <nav aria-label="On this page">
-      <details open><summary>Guides</summary><div class="on-page-subsections" role="group" aria-label="Guides"><a href="../guides/" aria-current="page">Overview</a><a href="../guides/layout/">Layout and widgets</a><a href="../guides/styling/">Styling and color profiles</a><a href="../guides/pixels/">Pixels and images</a><a href="../guides/input/">Input, keys and mouse</a><a href="../guides/sessions/">Sessions and viewports</a><a href="../guides/interrupts/">Interrupts</a><a href="../guides/processes/">Child processes</a><a href="../guides/capabilities/">Capabilities</a><a href="../guides/testing/">Headless testing</a></div></details>
+      <details open><summary>Guides</summary><div class="on-page-subsections" role="group" aria-label="Guides"><a href="../guides/" aria-current="page">Overview</a><a href="../guides/layout/">Layout and widgets</a><a href="../guides/editor/">Code editor</a><a href="../guides/styling/">Styling and color profiles</a><a href="../guides/pixels/">Pixels and images</a><a href="../guides/input/">Input, keys and mouse</a><a href="../guides/sessions/">Sessions and viewports</a><a href="../guides/interrupts/">Interrupts</a><a href="../guides/processes/">Child processes</a><a href="../guides/capabilities/">Capabilities</a><a href="../guides/testing/">Headless testing</a></div></details>
 <details open>
         <summary>On this page</summary>
         <div class="on-page-subsections" role="group" aria-label="Page topics">
@@ -43,13 +43,14 @@
       <p>Each guide covers one area of Loon with examples that were run against the current source. Examples that print a frame show their real output. Start with the <a href="../start/">Quickstart</a> if you have not imported Loon yet.</p>
       <div class="guide-cards">
         <a href="../guides/layout/"><strong>Layout and widgets</strong><span>Arrange regions, draw panels, tables, lists, tabs, calendars, gauges, charts, canvases and editors.</span></a>
+        <a href="../guides/editor/"><strong>Code editor</strong><span>A source editor for large files: selection, undo, clipboard, find, highlighting hooks and gutter marks.</span></a>
         <a href="../guides/styling/"><strong>Styling and color profiles</strong><span>Styles, patches, spans, palettes, and how colors degrade on limited terminals.</span></a>
         <a href="../guides/pixels/"><strong>Pixels and images</strong><span>A pixel Surface and palette Images drawn with block, sextant, octant and braille cells.</span></a>
         <a href="../guides/input/"><strong>Input, keys and mouse</strong><span>Decode events, enable mouse, paste and kitty keys, and track held keys.</span></a>
         <a href="../guides/sessions/"><strong>Sessions and viewports</strong><span>Terminal sessions, the event loop, timers, effects and inline viewports.</span></a>
         <a href="../guides/interrupts/"><strong>Interrupts</strong><span>One clean-shutdown path for Ctrl+C, SIGINT, SIGTERM and SIGHUP.</span></a>
         <a href="../guides/processes/"><strong>Child processes</strong><span>Run an editor or shell from inside a session and resume.</span></a>
-        <a href="../guides/capabilities/"><strong>Capabilities</strong><span>Probe the terminal for key-release support, its name and multiplexers.</span></a>
+        <a href="../guides/capabilities/"><strong>Capabilities</strong><span>Probe the terminal for key-release support, clipboard writes, its name and multiplexers.</span></a>
         <a href="../guides/testing/"><strong>Headless testing</strong><span>Test with an in-memory session, frame assertions and scrollback.</span></a>
       </div>
       <p>Looking for a function or type? The <a href="../api/">API reference</a> lists every public item with its signature. Programs for the live examples are in the <a href="../docs/#examples">Docs</a>.</p>
@@ -62,7 +63,7 @@
         <li>Drawing functions take the <code>Frame</code> first and clip to the frame and to the rectangle they are given.</li>
         <li>Widgets are functions. State such as selection and scroll offset lives in plain structs (<code>ListState</code>, <code>TableState</code>, <code>ScrollView</code>) that your application owns.</li>
         <li>Options structs have defaults, so you write only the fields you change: <code>loon::Table { marker: "&gt; ", .. }</code>.</li>
-        <li>Examples import <code>nicodes/loon@v0.4.0</code>. See <a href="../start/#install">Quickstart</a> for pinning a revision and for the generated <code>platform/loon.goose</code> that programs opening a live terminal need.</li>
+        <li>Examples import <code>nicodes/loon@v0.5.0</code>. See <a href="../start/#install">Quickstart</a> for pinning a revision and for the generated <code>platform/loon.goose</code> that programs opening a live terminal need.</li>
         <li>Download any example from <code>code/NAME.goose</code> on this site, or find it in the <a href="https://github.com/nicodes/loon/tree/main/docs/code">repository</a>.</li>
       </ul>
     </section>

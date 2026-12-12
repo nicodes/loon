@@ -11,6 +11,7 @@ import .src.core.text;
 import .src.widgets.borders;
 import .src.widgets.calendar;
 import .src.widgets.canvas;
+import .src.widgets.code_editor;
 import .src.widgets.chart;
 import .src.widgets.controls;
 import .src.widgets.editor;
