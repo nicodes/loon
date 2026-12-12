@@ -364,6 +364,7 @@ fn sequences() {
                         // A full repaint outside the alternate screen covers only the viewport.
                         for i in model.cells.len { model.cells[i] = ModelCell { .. }; reference.cells[i] = ModelCell { .. }; }
                     }
+                    assert(most_sgr_params(bytes) <= loon::SGR_MAX_PARAMS);
                     model_apply(model, bytes);
                     model_apply(reference, old);
                     assert(model_shows(model, frame, area, profile));
@@ -378,10 +379,30 @@ fn sequences() {
     print("frame sequences: ", total_new, " bytes against ", total_old, " with a reset at every style");
 }
 
+// The most parameters any one SGR sequence in `bytes` carries.
+fn most_sgr_params(bytes: const u8[:]) -> i32 {
+    var most: i32 = 0;
+    var i:    i64 = 0;
+    while i + 1 < bytes.len {
+        if bytes[i] == 27 && bytes[i + 1] == '[' {
+            var j = i + 2;
+            var count: i32 = 1;
+            while j < bytes.len && ((bytes[j] >= '0' && bytes[j] <= '9') || bytes[j] == ';') {
+                if bytes[j] == ';' { count += 1; }
+                j += 1;
+            }
+            if j < bytes.len && bytes[j] == 'm' { most = max(most, count); }
+            i = j;
+        } else {
+            i += 1;
+        }
+    }
+    return most;
+}
+
 // Every transition between two renditions, applied after the first, leaves the second.
 fn transitions() {
     var r = rng { 7 };
-    var scratch: u8[>..] = [];
     for profile in PROFILES {
         for trial in 4000 {
             let pool: loon::Style[0] = [];
@@ -390,11 +411,12 @@ fn transitions() {
             let from = loon::detail_sgr_of(first, profile);
             let to = loon::detail_sgr_of(second, profile);
             var bytes: u8[>..] = [];
-            loon::detail_sgr_transition(bytes, from, to, scratch);
+            loon::detail_sgr_transition(bytes, from, to);
             var full: u8[>..] = [];
             loon::detail_sgr_full(full, to);
             assert(bytes.len <= full.len);
             assert((bytes.len == 0) == (from == to));
+            assert(most_sgr_params(bytes) <= loon::SGR_MAX_PARAMS && most_sgr_params(full) <= loon::SGR_MAX_PARAMS);
             var model = Model { .. };
             model_begin(model, 1, 1);
             model.sgr = from;
@@ -405,29 +427,28 @@ fn transitions() {
 }
 
 fn edges() {
-    var scratch: u8[>..] = [];
-    var bytes:   u8[>..] = [];
+    var bytes: u8[>..] = [];
     let orange: i32 = loon::SGR_RGB | 0xee5f2c;
     let bold_dim = loon::detail_sgr { attrs: 3, fg: orange, .. };
     let dim = loon::detail_sgr { attrs: 2, fg: orange, .. };
     // 22 clears bold and dim together, so dim is set again.
-    loon::detail_sgr_transition(bytes, bold_dim, dim, scratch);
+    loon::detail_sgr_transition(bytes, bold_dim, dim);
     assert(bytes == "\x1b[22;2m");
     bytes.clear();
     let blinks = loon::detail_sgr { attrs: 48, fg: orange, .. };
-    loon::detail_sgr_transition(bytes, blinks, loon::detail_sgr { attrs: 32, fg: orange, .. }, scratch);
+    loon::detail_sgr_transition(bytes, blinks, loon::detail_sgr { attrs: 32, fg: orange, .. });
     assert(bytes == "\x1b[25;6m");
     bytes.clear();
     // Without a long colour to keep, the reset is shorter.
-    loon::detail_sgr_transition(bytes, loon::detail_sgr { attrs: 3, .. }, loon::detail_sgr { attrs: 2, .. }, scratch);
+    loon::detail_sgr_transition(bytes, loon::detail_sgr { attrs: 3, .. }, loon::detail_sgr { attrs: 2, .. });
     assert(bytes == "\x1b[0;2m");
     bytes.clear();
     // Underline colour has no portable off code: reset instead.
-    loon::detail_sgr_transition(bytes, loon::detail_sgr { attrs: 8, ul: 1, .. }, loon::detail_sgr { attrs: 8, .. }, scratch);
+    loon::detail_sgr_transition(bytes, loon::detail_sgr { attrs: 8, ul: 1, .. }, loon::detail_sgr { attrs: 8, .. });
     assert(bytes == "\x1b[0;4m");
     bytes.clear();
     // A reset is shorter than turning several things off.
-    loon::detail_sgr_transition(bytes, loon::detail_sgr { attrs: 1, fg: 1, bg: 2, .. }, loon::detail_sgr { .. }, scratch);
+    loon::detail_sgr_transition(bytes, loon::detail_sgr { attrs: 1, fg: 1, bg: 2, .. }, loon::detail_sgr { .. });
     assert(bytes == "\x1b[0m");
     bytes.clear();
     // A gradient cell: only the foreground changes.
@@ -435,8 +456,17 @@ fn edges() {
     let second = loon::Style { fg: loon::rgb(0xee5f2c), bg: loon::rgb(0x0b0b0c), .. };
     let a = loon::detail_sgr_of(first, loon::ColorProfile.TrueColor);
     let b = loon::detail_sgr_of(second, loon::ColorProfile.TrueColor);
-    loon::detail_sgr_transition(bytes, a, b, scratch);
+    loon::detail_sgr_transition(bytes, a, b);
     assert(bytes == "\x1b[38;2;238;95;44m");
+    bytes.clear();
+    // Every attribute and three true colours are 25 parameters: split before the colour that would pass 16.
+    let everything = loon::detail_sgr { attrs: 511, fg: loon::SGR_RGB | 0x010203, bg: loon::SGR_RGB | 0x040506, ul: loon::SGR_RGB | 0x070809 };
+    loon::detail_sgr_full(bytes, everything);
+    assert(bytes == "\x1b[0;1;2;3;4;5;6;7;8;9;38;2;1;2;3m\x1b[48;2;4;5;6;58;2;7;8;9m");
+    var model = Model { .. };
+    model_begin(model, 1, 1);
+    model_apply(model, bytes);
+    assert(model.sgr == everything);
 }
 
 // Snapshots and inline log rows start from the default rendition and change it cell by cell.

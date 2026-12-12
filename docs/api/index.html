@@ -2369,73 +2369,73 @@ mode:    ViewportMode = ViewportMode.Fullscreen,</code></pre></details>
             <h4><a href="#loon-color-profile-for"><code>color_profile_for</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn color_profile_for(term: const u8[:], colorterm: const u8[:], no_color: bool = false) -&gt; <a href="#loon-colorprofile">ColorProfile</a></code></pre>
             <p>Choose a color profile from <code>TERM</code>, <code>COLORTERM</code> and <code>NO_COLOR</code> values.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L515">src/terminal/ansi.goose:515</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L765">src/terminal/ansi.goose:765</a></p>
           </article>
           <article class="api-item" id="loon-detect-color-profile" data-api="loon::detect_color_profile">
             <h4><a href="#loon-detect-color-profile"><code>detect_color_profile</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn detect_color_profile(fallback: <a href="#loon-colorprofile">ColorProfile</a> = <a href="#loon-colorprofile">ColorProfile</a>.Ansi16) -&gt; <a href="#loon-colorprofile">ColorProfile</a></code></pre>
             <p>Choose a color profile from the environment, or <code>fallback</code> when it says nothing.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L522">src/terminal/ansi.goose:522</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L772">src/terminal/ansi.goose:772</a></p>
           </article>
           <article class="api-item" id="loon-ansi-text" data-api="loon::ansi_text">
             <h4><a href="#loon-ansi-text"><code>ansi_text</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn ansi_text(out: u8[&gt;..]&amp;, value: const u8[:], style: <a href="#loon-style">Style</a>, profile: <a href="#loon-colorprofile">ColorProfile</a> = <a href="#loon-colorprofile">ColorProfile</a>.TrueColor)</code></pre>
             <p>Append styled text with escape sequences for a color profile.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L545">src/terminal/ansi.goose:545</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L795">src/terminal/ansi.goose:795</a></p>
           </article>
           <article class="api-item" id="loon-ansi-hyperlink" data-api="loon::ansi_hyperlink">
             <h4><a href="#loon-ansi-hyperlink"><code>ansi_hyperlink</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn ansi_hyperlink(out: u8[&gt;..]&amp;, url: const u8[:], label: const u8[:], style: <a href="#loon-style">Style</a> = <a href="#loon-style">Style</a> { .. }, profile: <a href="#loon-colorprofile">ColorProfile</a> = <a href="#loon-colorprofile">ColorProfile</a>.TrueColor) -&gt; bool</code></pre>
             <p>Append an OSC 8 hyperlink around a label. Returns <code>false</code> if the URL contains control characters.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L551">src/terminal/ansi.goose:551</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L801">src/terminal/ansi.goose:801</a></p>
           </article>
           <article class="api-item" id="loon-max-clipboard-bytes" data-api="loon::MAX_CLIPBOARD_BYTES">
             <h4><a href="#loon-max-clipboard-bytes"><code>MAX_CLIPBOARD_BYTES</code></a><span class="api-kind">const</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>const MAX_CLIPBOARD_BYTES = 74994</code></pre>
             <p>The most text one clipboard write carries. Terminals limit the length of the sequence they accept (about 100 000 bytes in several); this much text encodes to 99 992 base64 characters.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L571">src/terminal/ansi.goose:571</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L821">src/terminal/ansi.goose:821</a></p>
           </article>
           <article class="api-item" id="loon-ansi-clipboard" data-api="loon::ansi_clipboard">
             <h4><a href="#loon-ansi-clipboard"><code>ansi_clipboard</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn ansi_clipboard(out: u8[&gt;..]&amp;, text: const u8[:], limit: i64 = MAX_CLIPBOARD_BYTES) -&gt; bool</code></pre>
             <p>Write the OSC 52 sequence that puts <code>text</code> on the system clipboard, replacing <code>out</code>. False, with <code>out</code> empty, when the text is longer than <code>limit</code> bytes. Whether a terminal accepts it is reported by <code>TerminalCapabilities.clipboard</code>; <code>loon_terminal::copy_to_clipboard</code> checks that and writes it.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L597">src/terminal/ansi.goose:597</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L847">src/terminal/ansi.goose:847</a></p>
           </article>
           <article class="api-item" id="loon-ansi-snapshot" data-api="loon::ansi_snapshot">
             <h4><a href="#loon-ansi-snapshot"><code>ansi_snapshot</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn ansi_snapshot(frame: const <a href="#loon-frame">Frame</a>&amp;, out: u8[&gt;..]&amp;, profile: <a href="#loon-colorprofile">ColorProfile</a> = <a href="#loon-colorprofile">ColorProfile</a>.TrueColor)</code></pre>
             <p>Append a frame as text with style escape sequences for a color profile.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L626">src/terminal/ansi.goose:626</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L877">src/terminal/ansi.goose:877</a></p>
           </article>
           <article class="api-item" id="loon-encode-frame" data-api="loon::encode_frame">
             <h4><a href="#loon-encode-frame"><code>encode_frame</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn encode_frame(before: const <a href="#loon-frame">Frame</a>&amp;, after: const <a href="#loon-frame">Frame</a>&amp;, area: <a href="#loon-rect">Rect</a>, mode: <a href="#loon-viewportmode">ViewportMode</a>, out: u8[&gt;..]&amp;, force: bool = false, profile: <a href="#loon-colorprofile">ColorProfile</a> = <a href="#loon-colorprofile">ColorProfile</a>.TrueColor) -&gt; bool</code></pre>
             <p>A frame is staged independently of the write. Commit the memory display only once the caller has successfully sent the entire output buffer.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L638">src/terminal/ansi.goose:638</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L888">src/terminal/ansi.goose:888</a></p>
           </article>
           <article class="api-item" id="loon-stage-frame" data-api="loon::stage_frame">
             <h4><a href="#loon-stage-frame"><code>stage_frame</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn stage_frame(presentation: const <a href="#loon-presentation">Presentation</a>&amp;, display: const <a href="#loon-frame">Frame</a>&amp;, frame: const <a href="#loon-frame">Frame</a>&amp;, options: <a href="#loon-terminaloptions">TerminalOptions</a>, out: u8[&gt;..]&amp;) -&gt; bool</code></pre>
             <p>Encode the output for presenting a frame in a session without changing the remembered display.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L693">src/terminal/ansi.goose:693</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L943">src/terminal/ansi.goose:943</a></p>
           </article>
           <article class="api-item" id="loon-commit-frame" data-api="loon::commit_frame">
             <h4><a href="#loon-commit-frame"><code>commit_frame</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn commit_frame(presentation: <a href="#loon-presentation">Presentation</a>&amp;, display: <a href="#loon-frame">Frame</a>&amp;, frame: const <a href="#loon-frame">Frame</a>&amp;, options: <a href="#loon-terminaloptions">TerminalOptions</a>)</code></pre>
             <p>Record a staged frame as shown after the whole write succeeded.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L700">src/terminal/ansi.goose:700</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L950">src/terminal/ansi.goose:950</a></p>
           </article>
           <article class="api-item" id="loon-ansi-insert-before" data-api="loon::ansi_insert_before">
             <h4><a href="#loon-ansi-insert-before"><code>ansi_insert_before</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn ansi_insert_before(options: <a href="#loon-terminaloptions">TerminalOptions</a>, log: const <a href="#loon-frame">Frame</a>&amp;, display: const <a href="#loon-frame">Frame</a>&amp;, out: u8[&gt;..]&amp;) -&gt; bool</code></pre>
             <p>Encode printing a log frame above an inline viewport and repainting below it.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L708">src/terminal/ansi.goose:708</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L958">src/terminal/ansi.goose:958</a></p>
           </article>
           <article class="api-item" id="loon-ansi-scroll-region" data-api="loon::ansi_scroll_region">
             <h4><a href="#loon-ansi-scroll-region"><code>ansi_scroll_region</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn ansi_scroll_region(options: <a href="#loon-terminaloptions">TerminalOptions</a>, start: i32, end: i32, rows: i32, out: u8[&gt;..]&amp;) -&gt; bool</code></pre>
             <p>Encode scrolling a range of rows in a fullscreen viewport.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L726">src/terminal/ansi.goose:726</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L975">src/terminal/ansi.goose:975</a></p>
           </article>
           <article class="api-item" id="loon-sizereport" data-api="loon::SizeReport">
             <h4><a href="#loon-sizereport"><code>SizeReport</code></a><span class="api-kind">struct</span><span class="api-ns">loon</span></h4>
@@ -2444,25 +2444,25 @@ mode:    ViewportMode = ViewportMode.Fullscreen,</code></pre></details>
             <details class="api-fields"><summary>Fields (3)</summary><pre tabindex="0"><code>size:  TerminalSize = TerminalSize { 0, 0 },
 start: i64          = 0,
 end:   i64          = 0,</code></pre></details>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L749">src/terminal/ansi.goose:749</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L998">src/terminal/ansi.goose:998</a></p>
           </article>
           <article class="api-item" id="loon-paste-begin" data-api="loon::PASTE_BEGIN">
             <h4><a href="#loon-paste-begin"><code>PASTE_BEGIN</code></a><span class="api-kind">const</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>const PASTE_BEGIN = "\x1b[200~"</code></pre>
             <p>The bracketed paste start sequence.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L755">src/terminal/ansi.goose:755</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L1004">src/terminal/ansi.goose:1004</a></p>
           </article>
           <article class="api-item" id="loon-paste-end" data-api="loon::PASTE_END">
             <h4><a href="#loon-paste-end"><code>PASTE_END</code></a><span class="api-kind">const</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>const PASTE_END = "\x1b[201~"</code></pre>
             <p>The bracketed paste end sequence.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L756">src/terminal/ansi.goose:756</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L1005">src/terminal/ansi.goose:1005</a></p>
           </article>
           <article class="api-item" id="loon-size-report" data-api="loon::size_report">
             <h4><a href="#loon-size-report"><code>size_report</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn size_report(data: const u8[:]) -&gt; <a href="#loon-sizereport">SizeReport</a></code></pre>
             <p>XTerm's text-area-size response is CSI 8 ; rows ; columns t.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L771">src/terminal/ansi.goose:771</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.6.0/src/terminal/ansi.goose#L1020">src/terminal/ansi.goose:1020</a></p>
           </article>
         </section>
         <section id="api-session" class="api-module">

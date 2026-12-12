@@ -360,6 +360,32 @@ fn paint_gradient(frame: loon::Frame&, phase: i64) {
     }
 }
 
+// The encoder's worst case: every cell turns attributes off and changes both colours, so each change
+// weighs a delta against a reset. Loon only.
+fn bench_churn() {
+    let width:  i32 = 240;
+    let height: i32 = 70;
+    var a = loon::Frame { .. };
+    var b = loon::Frame { .. };
+    assert(loon::begin(a, width, height) && loon::begin(b, width, height));
+    for y in height as i32 {
+        for x in width as i32 {
+            let n = x + y;
+            let fg = loon::rgb(((n * 37) % 256 * 65536 + (n * 11) % 256 * 256 + 80) as u32);
+            let bg = loon::rgb((((n * 53) % 256) * 256 + 20) as u32);
+            let style = if n % 2 == 0 { loon::Style { fg: fg, bg: bg, bold: true, italic: true, underline: true, .. } }
+                        else { loon::Style { fg: bg, bg: fg, reverse: true, dim: true, .. } };
+            loon::text(b, b.area, x, y, "x", style);
+        }
+    }
+    let area = loon::Rect { 0, 0, width, height };
+    var out: u8[>..] = [];
+    assert(loon::encode_frame(a, b, area, loon::ViewportMode.Fullscreen, out));
+    report("churn240x70.encode", 200, out.len) {
+        assert(loon::encode_frame(a, b, area, loon::ViewportMode.Fullscreen, out));
+    }
+}
+
 fn bench_gradient(width: i32, height: i32, tag: const u8[:]) {
     var a = loon::Frame { .. };
     var b = loon::Frame { .. };
@@ -414,4 +440,5 @@ fn main() {
     bench_code_editor();
     bench_gradient(80, 24, "gradient80x24");
     bench_gradient(160, 45, "gradient160x45");
+    bench_churn();
 }

@@ -44,49 +44,58 @@ fn nearest_256() {
 }
 
 // Expected conversions for a representative set: primaries, greys, dark interface grounds, pastel and
-// saturated accents, and a dark-to-bright heat scale.
-struct Expected { rgb: u32, index256: i32, foreground16: i32, background16: i32 }
+// saturated accents, and a dark-to-bright heat scale. A colour converts the same as a foreground and as a
+// background.
+struct Expected { rgb: u32, index256: i32, index16: i32 }
 
 const EXPECTED = [
-    Expected { 0x000000, 16, 0, 0 },
-    Expected { 0xffffff, 231, 15, 15 },
-    Expected { 0xff0000, 196, 9, 9 },
-    Expected { 0x00ff00, 46, 10, 10 },
-    Expected { 0x0000ff, 21, 12, 12 },
-    Expected { 0x000080, 18, 4, 4 },
-    Expected { 0x008080, 30, 6, 6 },
-    Expected { 0x808080, 244, 8, 8 },
-    Expected { 0xa8a8a8, 248, 7, 7 },
-    Expected { 0xe7e5e4, 254, 15, 15 },
-    // Near-black grounds stay black; a dark track or rule stays visible as a foreground.
-    Expected { 0x0b0b0c, 232, 0, 0 },
-    Expected { 0x121212, 233, 0, 0 },
-    Expected { 0x1c1917, 234, 8, 0 },
-    Expected { 0x1e1e2e, 235, 8, 0 },
-    Expected { 0x3b4252, 238, 8, 8 },
+    Expected { 0x000000, 16, 0 },
+    Expected { 0xffffff, 231, 15 },
+    Expected { 0xff0000, 196, 9 },
+    Expected { 0x00ff00, 46, 10 },
+    Expected { 0x0000ff, 21, 12 },
+    Expected { 0x000080, 18, 4 },
+    Expected { 0x800000, 88, 1 },
+    Expected { 0x008080, 30, 6 },
+    Expected { 0x808080, 244, 8 },
+    Expected { 0xa8a8a8, 248, 7 },
+    Expected { 0xe7e5e4, 254, 15 },
+    // Dark grounds, tinted or not, are black; a lighter grey ground is dark grey.
+    Expected { 0x0b0b0c, 232, 0 },
+    Expected { 0x1c1917, 234, 0 },
+    Expected { 0x1e1e2e, 235, 0 },
+    Expected { 0x002b36, 235, 0 },
+    Expected { 0x292e42, 236, 0 },
+    Expected { 0x3b4252, 238, 8 },
     // Pastel and saturated accents keep their hue instead of becoming white or grey.
-    Expected { 0xfde68a, 222, 11, 11 },
-    Expected { 0xf1fa8c, 228, 11, 11 },
-    Expected { 0xbd93f9, 141, 12, 12 },
-    Expected { 0xff79c6, 212, 13, 13 },
-    Expected { 0x8be9fd, 117, 14, 14 },
-    Expected { 0x50fa7b, 84, 10, 10 },
-    Expected { 0xd08770, 173, 9, 9 },
-    Expected { 0x400000, 52, 1, 0 },
+    Expected { 0xfde68a, 222, 11 },
+    Expected { 0xf1fa8c, 228, 11 },
+    Expected { 0xbd93f9, 141, 12 },
+    Expected { 0xff79c6, 212, 13 },
+    Expected { 0x8be9fd, 117, 14 },
+    Expected { 0x50fa7b, 84, 10 },
+    Expected { 0xd08770, 173, 9 },
+    Expected { 0x2aa198, 36, 6 },
+    Expected { 0x565f89, 60, 4 },
     // A heat scale: dark violet, purple, magenta, crimson, orange, amber, pale yellow.
-    Expected { 0x1b1030, 234, 4, 0 },
-    Expected { 0x45125a, 53, 5, 5 },
-    Expected { 0x86195d, 89, 5, 5 },
-    Expected { 0xc62a4a, 161, 9, 9 },
-    Expected { 0xee5f2c, 202, 9, 9 },
-    Expected { 0xf8a21c, 214, 11, 11 },
+    Expected { 0x1b1030, 234, 0 },
+    Expected { 0x45125a, 53, 0 },
+    Expected { 0x86195d, 89, 5 },
+    Expected { 0xc62a4a, 161, 9 },
+    Expected { 0xee5f2c, 202, 9 },
+    Expected { 0xf8a21c, 214, 11 },
 ];
+
+fn sgr_pair(fg: loon::Color, bg: loon::Color, profile: loon::ColorProfile) -> i32, i32 {
+    let style = loon::Style { fg: fg, bg: bg, .. };
+    let sgr = loon::detail_sgr_of(style, profile);
+    return sgr.fg, sgr.bg;
+}
 
 fn expected_mappings() {
     for e in EXPECTED {
         assert(loon::detail_ansi256(e.rgb) == e.index256);
-        assert(loon::detail_ansi16(e.rgb, false) == e.foreground16);
-        assert(loon::detail_ansi16(e.rgb, true) == e.background16);
+        assert(loon::detail_ansi16(e.rgb) == e.index16);
     }
     // Through styles: palette colours above 15 reduce like their RGB, the 16 system colours stay.
     let profile = loon::ColorProfile.Ansi16;
@@ -96,6 +105,153 @@ fn expected_mappings() {
     let truecolor = loon::Style { fg: loon::rgb(0xfde68a), bg: loon::rgb(0x0b0b0c), .. };
     let reduced = loon::detail_sgr_of(truecolor, loon::ColorProfile.Ansi256);
     assert(reduced.fg == 222 && reduced.bg == 232);
+}
+
+// In isolation (the other colour the default), a colour converts to the same entry as a foreground and as a
+// background, sampled every 5 levels of each channel in both palettes.
+fn symmetric() {
+    var checked = 0;
+    var c: i64 = 0;
+    for r in 52 {
+        for g in 52 {
+            for b in 52 {
+                let color = loon::Color.Rgb { (r * 5) as u8, (g * 5) as u8, (b * 5) as u8 };
+                for profile in [loon::ColorProfile.Ansi16, loon::ColorProfile.Ansi256] {
+                    let fg, _ = sgr_pair(color, loon::Color.Default, profile);
+                    let _, bg = sgr_pair(loon::Color.Default, color, profile);
+                    assert(fg == bg);
+                }
+                checked++;
+            }
+        }
+    }
+    assert(checked == 140608);
+}
+
+// Contrast ratio of two colours, compared with a ratio given as a fraction: true when at least `num / den`.
+fn contrast_at_least(a: u32, b: u32, num: i64, den: i64) -> bool {
+    let y1 = loon::detail_luminance(red_of(a), green_of(a), blue_of(a)) as i64 + 3277;
+    let y2 = loon::detail_luminance(red_of(b), green_of(b), blue_of(b)) as i64 + 3277;
+    return den * max(y1, y2) >= num * min(y1, y2);
+}
+
+// v0.5.0's 16-colour conversion, for comparison: the nearest of the VGA values by plain RGB distance.
+fn old_ansi16(rgb: u32) -> i32 {
+    var best:     i32 = 0;
+    var distance: i64 = -1;
+    for i in 16 {
+        let entry = loon::detail_ansi_rgb(i as i32);
+        let r = (red_of(rgb) - red_of(entry)) as i64;
+        let g = (green_of(rgb) - green_of(entry)) as i64;
+        let b = (blue_of(rgb) - blue_of(entry)) as i64;
+        let d = r * r + g * g + b * b;
+        if distance < 0 || d < distance { best = i as i32; distance = d; }
+    }
+    return best;
+}
+
+// Text and ground colours of common themes: 448 foreground and background pairs.
+// Unused places hold NONE.
+const NONE: u32 = 0x1000000;
+
+struct Theme { name: const u8[:], grounds: u32[4], texts: u32[13] }
+
+const THEMES = [
+    Theme { "dracula", [0x282a36, 0x44475a, 0x21222c, NONE], [0xf8f8f2, 0x6272a4, 0x8be9fd, 0x50fa7b, 0xffb86c, 0xff79c6, 0xbd93f9, 0xff5555, 0xf1fa8c, NONE, NONE, NONE, NONE] },
+    Theme { "nord", [0x2e3440, 0x3b4252, 0x434c5e, 0x4c566a], [0xd8dee9, 0xe5e9f0, 0xeceff4, 0x8fbcbb, 0x88c0d0, 0x81a1c1, 0x5e81ac, 0xbf616a, 0xd08770, 0xebcb8b, 0xa3be8c, 0xb48ead, 0x616e88] },
+    Theme { "solarized-dark", [0x002b36, 0x073642, NONE, NONE], [0x586e75, 0x657b83, 0x839496, 0x93a1a1, 0xb58900, 0xcb4b16, 0xdc322f, 0xd33682, 0x6c71c4, 0x268bd2, 0x2aa198, 0x859900, NONE] },
+    Theme { "solarized-light", [0xfdf6e3, 0xeee8d5, NONE, NONE], [0x657b83, 0x586e75, 0x93a1a1, 0xb58900, 0xcb4b16, 0xdc322f, 0xd33682, 0x6c71c4, 0x268bd2, 0x2aa198, 0x859900, NONE, NONE] },
+    Theme { "gruvbox-dark", [0x282828, 0x3c3836, 0x504945, 0x1d2021], [0xebdbb2, 0xa89984, 0x928374, 0xfb4934, 0xb8bb26, 0xfabd2f, 0x83a598, 0xd3869b, 0x8ec07c, 0xfe8019, NONE, NONE, NONE] },
+    Theme { "gruvbox-light", [0xfbf1c7, 0xebdbb2, 0xd5c4a1, NONE], [0x3c3836, 0x7c6f64, 0x928374, 0x9d0006, 0x79740e, 0xb57614, 0x076678, 0x8f3f71, 0x427b58, 0xaf3a03, NONE, NONE, NONE] },
+    Theme { "catppuccin-mocha", [0x1e1e2e, 0x181825, 0x313244, 0x45475a], [0xcdd6f4, 0xbac2de, 0x6c7086, 0xf38ba8, 0xa6e3a1, 0xf9e2af, 0x89b4fa, 0xcba6f7, 0x94e2d5, 0xfab387, NONE, NONE, NONE] },
+    Theme { "catppuccin-latte", [0xeff1f5, 0xe6e9ef, 0xccd0da, NONE], [0x4c4f69, 0x6c6f85, 0x9ca0b0, 0xd20f39, 0x40a02b, 0xdf8e1d, 0x1e66f5, 0x8839ef, 0x179299, 0xfe640b, NONE, NONE, NONE] },
+    Theme { "tokyonight", [0x1a1b26, 0x24283b, 0x292e42, 0x414868], [0xc0caf5, 0xa9b1d6, 0x565f89, 0x7aa2f7, 0xbb9af7, 0x9ece6a, 0xe0af68, 0xf7768e, 0x7dcfff, 0xff9e64, NONE, NONE, NONE] },
+    Theme { "onedark", [0x282c34, 0x21252b, 0x2c313a, 0x3e4451], [0xabb2bf, 0x5c6370, 0xe06c75, 0x98c379, 0xe5c07b, 0x61afef, 0xc678dd, 0x56b6c2, 0xd19a66, NONE, NONE, NONE, NONE] },
+    Theme { "github-light", [0xffffff, 0xf6f8fa, 0xeaeef2, NONE], [0x24292f, 0x57606a, 0x6e7781, 0x0969da, 0xcf222e, 0x1a7f37, 0x9a6700, 0x8250df, 0xbc4c00, NONE, NONE, NONE, NONE] },
+    Theme { "github-dark", [0x0d1117, 0x161b22, 0x21262d, NONE], [0xc9d1d9, 0x8b949e, 0x58a6ff, 0xff7b72, 0x3fb950, 0xd29922, 0xbc8cff, 0xf0883e, NONE, NONE, NONE, NONE, NONE] },
+    Theme { "monokai", [0x272822, 0x3e3d32, 0x49483e, NONE], [0xf8f8f2, 0x75715e, 0xf92672, 0xa6e22e, 0xe6db74, 0x66d9ef, 0xae81ff, 0xfd971f, NONE, NONE, NONE, NONE, NONE] },
+    Theme { "loon-example", [0x111217, 0x181b24, 0x222632, 0x30374b], [0x48536d, 0xf2eee6, 0xaeb8cc, 0x70e2ed, 0x88e0b0, 0xffcd88, 0xff9297, 0xd1b7ff, NONE, NONE, NONE, NONE, NONE] },
+];
+
+struct Collapses { pairs: i32 = 0, old: i32 = 0, now: i32 = 0, old_readable: i32 = 0, now_readable: i32 = 0, now256: i32 = 0 }
+
+fn count_pair(counts: Collapses&, text: u32, ground: u32) {
+    counts.pairs++;
+    let readable = contrast_at_least(text, ground, 9, 2);
+    let distinct = contrast_at_least(text, ground, 3, 2);
+    if old_ansi16(text) == old_ansi16(ground) {
+        counts.old++;
+        if readable { counts.old_readable++; }
+    }
+    let fg, bg = sgr_pair(loon::rgb(text), loon::rgb(ground), loon::ColorProfile.Ansi16);
+    if fg == bg {
+        counts.now++;
+        if readable { counts.now_readable++; }
+    }
+    let fg256, bg256 = sgr_pair(loon::rgb(text), loon::rgb(ground), loon::ColorProfile.Ansi256);
+    if fg256 == bg256 && distinct { counts.now256++; }
+}
+
+fn report(name: const u8[:], c: Collapses) {
+    print(name, ": ", c.pairs, " pairs; collapsed in 16 colours, v0.5.0 ", c.old, " (", c.old_readable,
+          " with contrast 4.5 or more), now ", c.now, " (", c.now_readable, "); clearly distinct pairs on one 256 entry: ", c.now256);
+}
+
+// Text and ground pairs that end up as one colour. Fewer than v0.5.0, none readable in RGB, and none in 256
+// colours that differ clearly.
+fn pairs() {
+    var themes = Collapses { .. };
+    for theme in THEMES {
+        for ground in theme.grounds {
+            for text in theme.texts { if ground != NONE && text != NONE { count_pair(themes, text, ground); } }
+        }
+    }
+    report("theme pairs", themes);
+    assert(themes.pairs == 448);
+    // Every ordered pair of distinct Tailwind shades.
+    var shades: u32[>..] = [];
+    for row in loon::TAILWIND_PALETTES { for shade in row.shades { if shade != loon::MISSING_SHADE { shades.push(shade); } } }
+    var tailwind = Collapses { .. };
+    for a in shades.len { for b in shades.len { if a != b { count_pair(tailwind, shades[a], shades[b]); } } }
+    report("Tailwind pairs", tailwind);
+    for c in [themes, tailwind] {
+        assert(c.now < c.old && c.now_readable == 0 && c.now256 == 0);
+    }
+}
+
+// The reviewer's surfaces: dark pixels over a light one, and a near-uniform dark texture, in half blocks.
+fn surfaces() {
+    var surface = loon::Surface { .. };
+    var frame = loon::Frame { .. };
+    // One colour for 0x202020 in both cells: as the background of the first and the foreground of the second.
+    assert(loon::surface_begin(surface, 1, 4));
+    for y in 3 as i32 { loon::surface_set(surface, 0, y, loon::pixel(0x202020)); }
+    loon::surface_set(surface, 0, 3, loon::pixel(0xffffff));
+    assert(loon::begin(frame, 1, 2));
+    loon::render_surface(frame, frame.area, surface, loon::SurfaceMode.HalfBlock);
+    let first, _ = loon::cell_at(frame, 0, 0);
+    let second, _ = loon::cell_at(frame, 0, 1);
+    let top = loon::detail_sgr_of(first.style, loon::ColorProfile.Ansi16);
+    let bottom = loon::detail_sgr_of(second.style, loon::ColorProfile.Ansi16);
+    assert(loon::glyph_at(frame, 0, 1) == "▀" && top.bg == 0 && bottom.fg == 0 && bottom.bg == 15);
+    // A texture alternating two near-equal dark greys stays one colour.
+    assert(loon::surface_begin(surface, 8, 8));
+    for y in 8 as i32 { for x in 8 as i32 { loon::surface_set(surface, x, y, loon::pixel(if (x + y) % 2 == 0 { 0x262626 } else { 0x222222 })); } }
+    assert(loon::begin(frame, 8, 4));
+    loon::render_surface(frame, frame.area, surface, loon::SurfaceMode.HalfBlock);
+    for y in 4 as i32 {
+        for x in 8 as i32 {
+            let cell, _ = loon::cell_at(frame, x, y);
+            let sgr = loon::detail_sgr_of(cell.style, loon::ColorProfile.Ansi16);
+            assert(sgr.fg == 0 && sgr.bg == 0);
+        }
+    }
+    // The reported pairs that vanished are readable again.
+    let cases: u32[10] = [0x2aa198, 0x002b36, 0x565f89, 0x292e42, 0x48536d, 0x30374b, 0xb48ead, 0x3b4252, 0x14b8a6, 0x042f2e];
+    for i in 5 {
+        let fg, bg = sgr_pair(loon::rgb(cases[2 * i]), loon::rgb(cases[2 * i + 1]), loon::ColorProfile.Ansi16);
+        assert(fg != bg);
+    }
 }
 
 // The brightness order of the 16 system colours that holds in every terminal theme: black, then the normal
@@ -114,23 +270,20 @@ fn mix(a: u32, b: u32, step: i32, steps: i32) -> u32 {
     return ((r as u32) << 16) | ((g as u32) << 8) | (blue as u32);
 }
 
-// A dark-to-bright gradient stays in order of brightness after conversion, in both palettes and for both
-// foregrounds and backgrounds. In 256 colours a step may go back by at most `slack` tenths of lightness: a
+// A dark-to-bright gradient stays in order of brightness after conversion, in both palettes. In 256 colours a step may go back by at most `slack` tenths of lightness: a
 // gradient through several hues crosses cube levels on different channels at different points.
 fn check_gradient(stops: const u32[:], slack: i32) {
     var last256 = -1;
-    var last16 = [-1, -1];
+    var last16 = -1;
     for s in stops.len - 1 {
         for step in 33 {
             let color = mix(stops[s], stops[s + 1], step as i32, 32);
             let shown = loon::PALETTE_LIGHTNESS[loon::detail_ansi256(color) - 16] as i32;
             assert(shown + slack >= last256);
             last256 = max(last256, shown);
-            for side in 2 {
-                let t = tier(loon::detail_ansi16(color, side == 1));
-                assert(t >= last16[side]);
-                last16[side] = t;
-            }
+            let t = tier(loon::detail_ansi16(color));
+            assert(t >= last16);
+            last16 = t;
         }
     }
 }
@@ -151,6 +304,9 @@ fn gradients() {
 
 fn main() {
     expected_mappings();
+    symmetric();
+    pairs();
+    surfaces();
     gradients();
     nearest_256();
     print("Colour conversion checks passed");
