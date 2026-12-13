@@ -35,7 +35,11 @@ fn input<Session>(session: Session&, out: u8[>..]&, timeout_ms: i32 = 100) -> lo
 
 // Let a terminal sequence finish even when the caller uses short timer waits.
 fn detail_escape_deadline(decoder: EventDecoder&, now: i64) -> i64 {
-    if decoder.pasting || decoder.consumed == decoder.bytes.len || decoder.bytes[decoder.consumed] != 27 {
+    if decoder.discarding != Discard.None {
+        // The rest of a terminal string or overlong sequence: discarding ends once the input is quiet.
+        if decoder.escape_deadline == 0 { decoder.escape_deadline = now + STRING_TIMEOUT_NS; }
+    } else if decoder.pasting || decoder.consumed == decoder.bytes.len
+              || (decoder.bytes[decoder.consumed] != 27 && detail_string_start(decoder.bytes[decoder.consumed..], false) == 0) {
         decoder.escape_deadline = 0;
     } else if decoder.escape_deadline == 0 {
         decoder.escape_deadline = now + 50000000;

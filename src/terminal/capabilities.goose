@@ -33,6 +33,11 @@ struct TerminalCapabilities {
     // The colour profile: from the environment (`loon::color_profile_from`), raised to TrueColor when
     // `probe_capabilities` saw the terminal keep a 24-bit colour. Apply it with `upgrade_color`.
     color: loon::ColorProfile = loon::ColorProfile.Ansi16,
+    // The profile the environment alone gives (`loon::color_profile_from`), which is what `loon_terminal::options()`
+    // chose. `upgrade_color` treats a session profile that differs from it as the application's own choice.
+    environment_color: loon::ColorProfile = loon::ColorProfile.Ansi16,
+    // Whether `probe_capabilities` asks about 24-bit colour (`loon::color_check_wanted`).
+    color_check: bool = false,
     // The terminal confirmed 24-bit colour: it reported back a 24-bit colour it was given (DECRQSS) or said it has
     // the RGB or Tc capability (XTGETTCAP).
     true_color_reply: bool = false,
@@ -102,6 +107,8 @@ fn capabilities_from(environment: const loon::TerminalEnvironment&) -> TerminalC
                     else if detail_kitty_keyboard(caps.name) { KeyboardProtocol.Kitty } else { KeyboardProtocol.Legacy };
     caps.clipboard = detail_clipboard(caps);
     caps.color = loon::color_profile_from(environment);
+    caps.environment_color = caps.color;
+    caps.color_check = loon::color_check_wanted(environment);
     detail_key_delivery(caps);
     caps.keys_established = environment.console;
     return caps;
@@ -209,7 +216,7 @@ fn parse_replies(bytes: const u8[:], replies: Replies&, rest: u8[>..]&) {
             while cursor < bytes.len && bytes[cursor] != 7 && !(bytes[cursor] == 27 && cursor + 1 < bytes.len && bytes[cursor + 1] == '\\') {
                 cursor++;
             }
-            if cursor < bytes.len && cursor - at < 200 {
+            if cursor < bytes.len && cursor - at < MAX_STRING {
                 if bytes[at + 2] == '1' {
                     let text = bytes[at + 5..cursor];
                     if bytes[at + 3] == '$' && detail_kept_rgb(text) { replies.true_color = true; }
@@ -225,7 +232,7 @@ fn parse_replies(bytes: const u8[:], replies: Replies&, rest: u8[>..]&) {
             while cursor < bytes.len && bytes[cursor] != 7 && !(bytes[cursor] == 27 && cursor + 1 < bytes.len && bytes[cursor + 1] == '\\') {
                 cursor++;
             }
-            if cursor < bytes.len && cursor - at < 200 {
+            if cursor < bytes.len && cursor - at < MAX_STRING {
                 replies.has_version = true;
                 detail_put(replies.version, bytes[at + 4..cursor]);
                 at = if bytes[cursor] == 7 { cursor + 1 } else { cursor + 2 };
@@ -266,12 +273,11 @@ fn probe_capabilities<Session>(session: Session&, decoder: EventDecoder&, timeou
         caps.keyboard = KeyboardProtocol.Console;
         return caps;
     }
-    // The colour check only where the environment leaves 24-bit colour in doubt, and never on the Linux console,
-    // whose parser does not know DCS strings.
+    // The colour check only where the environment leaves 24-bit colour in doubt and TERM is one that parses the
+    // query strings (`fallback.color_check`, from `loon::color_check_wanted`).
     var queries: u8[>..] = [];
     queries.append("\x1b[?u\x1b[?9001$p\x1b[>0q");
-    let colour_doubt = fallback.color == loon::ColorProfile.Ansi256 || fallback.color == loon::ColorProfile.Ansi16;
-    if colour_doubt && fallback.name[..] != "linux" { queries.append("\x1b[38;2;1;2;3m\x1bP$qm\x1b\\\x1b[0m\x1bP+q524742\x1b\\"); }
+    if fallback.color_check { queries.append("\x1b[38;2;1;2;3m\x1bP$qm\x1b\\\x1b[0m\x1bP+q524742\x1b\\"); }
     queries.append("\x1b[c");
     if !session.detail_write(queries) { return caps; }
     let limit = clock_ns() + (clamp(timeout_ms, 1, 5000) as i64) * 1000000;
@@ -299,7 +305,9 @@ fn probe_capabilities<Session>(session: Session&, decoder: EventDecoder&, timeou
     caps.keys_established = true;
     if replies.has_version { detail_name_version(replies.version, caps); }
     if replies.attributes { caps.attributes = replies.numbers; }
-    caps.win32_input = replies.win32_mode > 0 && replies.win32_mode != 4;
+    // DECRQM: 1 set and 2 reset mean the mode can be turned on; 3 permanently set means it is on already; 0 (not
+    // recognised), 4 (permanently reset) and anything else mean it is not available.
+    caps.win32_input = replies.win32_mode >= 1 && replies.win32_mode <= 3;
     if replies.kitty { caps.keyboard = KeyboardProtocol.Kitty; caps.kitty_flags = replies.kitty_flags; }
     else if caps.win32_input && !caps.multiplexer { caps.keyboard = KeyboardProtocol.Win32; }
     else if replies.attributes { caps.keyboard = KeyboardProtocol.Legacy; }
@@ -311,7 +319,8 @@ fn probe_capabilities<Session>(session: Session&, decoder: EventDecoder&, timeou
     detail_key_delivery(caps);
     // A session that asked for extended keys gets them through win32-input-mode when that is the terminal's way.
     let modes = session.options.input;
-    if caps.keyboard == KeyboardProtocol.Win32 && (modes.extended_keys || modes.all_keys) && !modes.win32_keys {
+    if caps.keyboard == KeyboardProtocol.Win32 && replies.win32_mode != 3 && (modes.extended_keys || modes.all_keys)
+        && !modes.win32_keys {
         var wanted = modes;
         wanted.win32_keys = true;
         set_input(session, wanted);
@@ -319,13 +328,15 @@ fn probe_capabilities<Session>(session: Session&, decoder: EventDecoder&, timeou
     return caps;
 }
 
-// Raise the session's colour profile to `capabilities.color` when that is stronger (`probe_capabilities` saw the
-// terminal keep a 24-bit colour the environment did not promise). True when it changed. The next frame repaints in
-// the new profile.
+// Raise the session's colour profile to true colour when the terminal confirmed it (`true_color_reply`: it kept a
+// 24-bit colour or reported the RGB capability). True when it changed; the next frame repaints in the new profile.
+// It never lowers a profile, never touches Monochrome, and never raises a profile the application chose itself:
+// one that differs from what the environment gave (`environment_color`). To keep a profile whatever the terminal
+// says, do not call it.
 fn upgrade_color<Session>(session: Session&, capabilities: TerminalCapabilities) -> bool {
     let current = session.options.profile;
-    if current == loon::ColorProfile.Monochrome || capabilities.color != loon::ColorProfile.TrueColor
-        || current == loon::ColorProfile.TrueColor { return false; }
+    if !capabilities.true_color_reply || current == loon::ColorProfile.Monochrome || current == loon::ColorProfile.TrueColor
+        || current != capabilities.environment_color { return false; }
     session.options.profile = loon::ColorProfile.TrueColor;
     return true;
 }

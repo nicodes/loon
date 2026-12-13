@@ -671,7 +671,7 @@ fn clipboard_output() {
     // Detection: known terminals from the environment, and the clipboard attribute (52) in a device report.
     assert(loon_terminal::capabilities_for("WezTerm", "xterm-256color", "", "", "").clipboard);
     assert(loon_terminal::capabilities_for("", "xterm-kitty", "", "", "1").clipboard);
-    assert(loon_terminal::capabilities_for("", "xterm", "1", "", "").clipboard);
+    assert(loon_terminal::capabilities_for("", "xterm-256color", "1", "", "").clipboard);
     assert(!loon_terminal::capabilities_for("", "xterm-256color", "", "", "").clipboard);
     assert(!loon_terminal::capabilities_for("", "screen", "", "", "", "/tmp/tmux").clipboard);
     var probing = loon_test::Session { .. };

@@ -153,9 +153,116 @@ fn console_keys() {
     print("Console key and win32-input-mode checks passed");
 }
 
+// Everything the decoder makes of `bytes` fed in pieces of `step` bytes (all at once for 0), then flushed: "k"
+// and the character for each key, "U" for each Unknown, "P" for each paste.
+fn decode_all(bytes: const u8[:], step: i64, out: u8[>..]&, decoder: loon_terminal::EventDecoder&) {
+    var text: u8[>..] = [];
+    var at = 0;
+    fn drain(decoder: loon_terminal::EventDecoder&, text: u8[>..]&, out: u8[>..]&, flush: bool) {
+        loop {
+            let event = loon_terminal::next_event(decoder, text, flush);
+            match event {
+                Key k => {
+                    out.push('k');
+                    if k.key.modifiers.alt { out.push('A'); }
+                    if k.key.modifiers.control { out.push('C'); }
+                    if k.key.code == loon_terminal::KeyCode.Character { push_utf8(out, k.key.scalar); } else { out.push('#'); }
+                },
+                Unknown => { out.push('U'); },
+                Paste => { out.push('P'); out.append(text); out.push('|'); },
+                Idle => { return; },
+                _ => { out.push('?'); },
+            }
+        }
+    }
+    while at < bytes.len {
+        let end = if step == 0 { bytes.len } else { min(bytes.len, at + step) };
+        assert(loon_terminal::feed_events(decoder, bytes[at..end]));
+        drain(decoder, text, out, false);
+        at = end;
+    }
+    drain(decoder, text, out, true);
+    drain(decoder, text, out, true);
+}
+
+fn decoded(bytes: const u8[:], step: i64 = 0) -> u8[>..] {
+    var decoder = loon_terminal::EventDecoder { .. };
+    var out: u8[>..] = [];
+    decode_all(bytes, step, out, decoder);
+    return out;
+}
+
+// Terminal replies are never keys: whole, split at every byte, late, oversized, unterminated, between typing.
+fn replies_not_keys() {
+    let replies = ["\x1bP1$r0;38:2::1:2:3m\x1b\\", "\x1bP0$r\x1b\\", "\x1bP1+r524742=382F382F38\x1b\\", "\x1bP0+r524742\x1b\\",
+                   "\x1bP>|WezTerm 20240203\x1b\\", "\x1bP>|xterm(390)\x07", "\x1b]11;rgb:1111/2222/3333\x07",
+                   "\x1b]10;rgb:ffff/ffff/ffff\x1b\\", "\x1b_Gi=1;OK\x1b\\", "\x1b^private\x1b\\", "\x1bXsos\x1b\\",
+                   "\x90\x31$r0m\x9c", "\x9d\x311;rgb:0/0/0\x07"];
+    for reply in replies {
+        for step in 0..reply.len + 1 {
+            assert(decoded(reply, step) == "U");
+            var typed: u8[>..] = [];
+            typed.append("x");
+            typed.append(reply);
+            typed.append("y");
+            assert(decoded(typed, step) == "kxUky");
+        }
+    }
+    // An oversized reply: one Unknown with its first MAX_STRING bytes, the rest discarded, typing after it kept.
+    var big: u8[>..] = [];
+    big.append("\x1bP1$r");
+    for i in 9000 { big.push('0' + (i % 10) as u8); }
+    big.append("m\x1b\\ab");
+    assert(decoded(big) == "Ukakb");
+    assert(decoded(big, 7) == "Ukakb");
+    // Unterminated: at the caller's timeout what arrived is reported, and the string ends when the input has
+    // been quiet; typing after that is keys again.
+    var decoder = loon_terminal::EventDecoder { .. };
+    var out: u8[>..] = [];
+    decode_all("\x1bP1$r38;2;1", 0, out, decoder);
+    assert(out == "U" && decoder.discarding == loon_terminal::Discard.None);
+    out.clear();
+    decode_all("ab", 0, out, decoder);
+    assert(out == "kakb");
+    // While a cut string is still being discarded, its tail is swallowed, up to the terminator.
+    var text: u8[>..] = [];
+    var cut = loon_terminal::EventDecoder { .. };
+    assert(loon_terminal::feed_events(cut, "\x1bP>|WezT"));
+    assert(loon_terminal::next_event(cut, text, true) == loon_terminal::Event.Unknown && text == "\x1bP>|WezT");
+    assert(cut.discarding == loon_terminal::Discard.String);
+    assert(loon_terminal::feed_events(cut, "erm 2024\x1b"));
+    assert(loon_terminal::next_event(cut, text) == loon_terminal::Event.Idle);
+    assert(loon_terminal::feed_events(cut, "\\q"));
+    let q: loon_terminal::Event = loon_terminal::Event.Key { loon_terminal::Key { code: loon_terminal::KeyCode.Character, scalar: 'q', .. } };
+    assert(loon_terminal::next_event(cut, text) == q);
+    // Alt with P, ], X, ^ or _ alone is still the Alt key once the escape timeout passes.
+    assert(decoded("\x1bP") == "kAP");
+    assert(decoded("\x1b]") == "kA]");
+    // A control sequence longer than MAX_SEQUENCE (a win32-input-mode report among them) is one Unknown.
+    var long: u8[>..] = [];
+    long.append("\x1b[");
+    for i in 100 { long.append("1;"); }
+    long.append("1_z");
+    assert(decoded(long) == "Ukz");
+    assert(decoded(long, 5) == "Ukz");
+    // Line feed as Enter, for callers that ask for it.
+    var lines = loon_terminal::EventDecoder { line_feed_enter: true, .. };
+    out.clear();
+    decode_all("a\nb", 0, out, lines);
+    assert(out == "kak#kb");
+    assert(decoded("a\nb") == "kakCjkb");
+    // A paste whose text came as win32-input-mode key reports gives the characters.
+    assert(decoded("\x1b[200~\x1b[65;30;72;1;16;1_\x1b[65;30;72;0;16;1_\x1b[73;23;105;1;0;1_\x1b[13;28;13;1;0;1_\x1b[201~")
+           == "PHi\r|");
+    // A lone high surrogate does not join a low one after another key.
+    assert(decoded("\x1b[0;0;55357;1;0;1_\x1b[65;30;97;1;0;1_\x1b[0;0;56835;1;0;1_") == "ka");
+    print("Reply, overlong sequence and paste decoding checks passed");
+}
+
 fn main() {
     keys();
     console_keys();
+    replies_not_keys();
     reports();
     simulation();
     fragmented_session_input();

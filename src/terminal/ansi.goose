@@ -310,12 +310,54 @@ fn detail_hue(rgb: u32) -> i32 {
 fn detail_hue_turn(a: i32, b: i32) -> i32 { return (a - b + 540) % 360 - 180; }
 
 const RAMP_CANDIDATES = 8;
+const RAMP_CHROMA_WEIGHT: i64 = 40;
+
+// The chroma of an RGB colour: its strongest channel minus its weakest.
+fn detail_chroma(rgb: u32) -> i32 {
+    let r = ((rgb >> 16) & 255) as i32;
+    let g = ((rgb >> 8) & 255) as i32;
+    let b = (rgb & 255) as i32;
+    return max(r, max(g, b)) - min(r, min(g, b));
+}
+
+// What can go wrong when a gradient is converted to palette entries `shown` (one per colour): steps between
+// entries whose lightness moves against the gradient's (`reversals`), colours with a hue shown as greys
+// (`greyed`), and steps whose hue turns against the gradient's (`turns`).
+struct RampFaults { reversals: i64 = 0, greyed: i64 = 0, turns: i64 = 0 }
+
+// The `RampFaults` of converting `colors` to the palette entries `shown`, one per colour.
+fn ramp_faults(colors: const u32[:], shown: const i32[:]) -> RampFaults {
+    var faults = RampFaults { .. };
+    for t in colors.len {
+        let entry = detail_ansi_rgb(shown[t]);
+        if detail_hue(colors[t]) >= 0 && detail_hue(entry) < 0 { faults.greyed++; }
+        if t == 0 || shown[t] == shown[t - 1] { continue; }
+        let c = colors[t];
+        let p = colors[t - 1];
+        let rise = detail_lightness(((c >> 16) & 255) as i32, ((c >> 8) & 255) as i32, (c & 255) as i32)
+                   - detail_lightness(((p >> 16) & 255) as i32, ((p >> 8) & 255) as i32, (p & 255) as i32);
+        let step = PALETTE_LIGHTNESS[shown[t] - 16] - PALETTE_LIGHTNESS[shown[t - 1] - 16];
+        if (step > 0 && rise < 0) || (step < 0 && rise > 0) { faults.reversals++; }
+        let hue = detail_hue(c);
+        let before = detail_hue(p);
+        let now = detail_hue(entry);
+        let earlier = detail_hue(detail_ansi_rgb(shown[t - 1]));
+        if hue >= 0 && before >= 0 && now >= 0 && earlier >= 0 {
+            let wanted = detail_hue_turn(hue, before);
+            let turn = detail_hue_turn(now, earlier);
+            if turn * wanted < 0 && abs(turn) > 5 { faults.turns++; }
+        }
+    }
+    return faults;
+}
 
 // Converts the colours of a gradient, in order, for `profile` as a whole rather than one by one. Each colour's
 // nearest 256-colour entry alone can step back in lightness or swing hue to and fro where the gradient passes
 // between the palette's cube points (an orange-to-violet ramp gets 215, 214, 208 with hues 30, 41, 31). Here each
 // colour may take any of its eight nearest entries, and the entries chosen together are the nearest whose
-// lightness and hue move only the way the gradient's do, and whose hue stays near the gradient's. TrueColor
+// lightness and hue move only the way the gradient's do, whose hue stays near the gradient's, and which are greys
+// only where the gradient is grey. Where that is no better than converting each colour on its own in lightness
+// order, grey and hue turns (`ramp_faults`), each colour is converted on its own instead. TrueColor
 // keeps the colours, Ansi16 converts each (its six hues leave no choice to make), and Monochrome gives
 // Color.Default. Paint a gradient at 256 colours from these, sampled once per cell or band.
 fn palette_ramp(colors: const u32[:], profile: ColorProfile, out: Color[>..]&) {
@@ -347,10 +389,15 @@ fn palette_ramp(colors: const u32[:], profile: ColorProfile, out: Color[>..]&) {
         var score: i64[RAMP_CANDIDATES] = [9223372036854775807; RAMP_CANDIDATES];
         for i in 16..256 {
             var d = detail_palette_distance(r, g, b, lightness, i as i32) as i64;
-            let shown = detail_hue(detail_ansi_rgb(i as i32));
+            let entry = detail_ansi_rgb(i as i32);
+            let shown = detail_hue(entry);
             if hue >= 0 && shown >= 0 {
                 let turn = detail_hue_turn(shown, hue) as i64;
                 d += 40 * turn * turn;
+            } else if (hue >= 0) != (shown >= 0) {
+                // A grey for a colour with a hue, or a colour for a grey: what the hue term cannot see.
+                let gap = (detail_chroma(c) - detail_chroma(entry)) as i64;
+                d += RAMP_CHROMA_WEIGHT * gap * gap;
             }
             if d >= score[RAMP_CANDIDATES - 1] { continue; }
             var at = RAMP_CANDIDATES - 1;
@@ -400,14 +447,22 @@ fn palette_ramp(colors: const u32[:], profile: ColorProfile, out: Color[>..]&) {
     for k in RAMP_CANDIDATES {
         if cost[(n - 1) * RAMP_CANDIDATES + k] < cost[(n - 1) * RAMP_CANDIDATES + choice] { choice = k; }
     }
-    for t in n { out.push(Color.Default); }
+    var ramped: i32[>..] = [];
+    for t in n { ramped.push(0); }
     var t = n - 1;
     loop {
-        out[t] = Color.Indexed { candidates[t * RAMP_CANDIDATES + choice] as u8 };
+        ramped[t] = candidates[t * RAMP_CANDIDATES + choice];
         if t == 0 { break; }
         choice = from[t * RAMP_CANDIDATES + choice];
         t--;
     }
+    // Keep the ramp only where it is no worse than converting each colour on its own in any respect.
+    var single: i32[>..] = [];
+    for c in colors { single.push(detail_ansi256(c)); }
+    let mine = ramp_faults(colors, ramped[..]);
+    let theirs = ramp_faults(colors, single[..]);
+    let keep = mine.reversals <= theirs.reversals && mine.greyed <= theirs.greyed && mine.turns <= theirs.turns;
+    for index in if keep { ramped[..] } else { single[..] } { out.push(Color.Indexed { index as u8 }); }
 }
 
 // Luminance thresholds (0..65535) at the lightness midpoints between black, dark grey (8), light grey (7)
@@ -905,6 +960,7 @@ struct TerminalEnvironment {
     vte_version:          u8[..64] = [],  // VTE_VERSION: GNOME Terminal, Tilix and other VTE terminals
     kitty_window:         u8[..64] = [],  // KITTY_WINDOW_ID
     tmux:                 u8[..64] = [],  // TMUX
+    screen:               u8[..64] = [],  // STY: GNU screen, whatever TERM it sets
     no_color:             bool     = false,  // NO_COLOR is set and not empty
     // The program writes to a Windows console through the console API (Loon's native Windows session) rather than
     // to a byte stream. Such a console shows 24-bit colour whatever TERM says.
@@ -916,8 +972,8 @@ fn detail_environment_put(target: u8[..64]&, text: const u8[:]) {
     target.append(text[..min(text.len, 64)]);
 }
 
-// Reads TERM, COLORTERM, TERM_PROGRAM, TERM_PROGRAM_VERSION, WT_SESSION, VTE_VERSION, KITTY_WINDOW_ID, TMUX
-// and NO_COLOR.
+// Reads TERM, COLORTERM, TERM_PROGRAM, TERM_PROGRAM_VERSION, WT_SESSION, VTE_VERSION, KITTY_WINDOW_ID, TMUX,
+// STY and NO_COLOR.
 fn terminal_environment(console: bool = false) -> TerminalEnvironment {
     var out = TerminalEnvironment { console: console, .. };
     var value: u8[>..] = [];
@@ -929,6 +985,7 @@ fn terminal_environment(console: bool = false) -> TerminalEnvironment {
     value.clear(); env("VTE_VERSION", value); detail_environment_put(out.vte_version, value);
     value.clear(); env("KITTY_WINDOW_ID", value); detail_environment_put(out.kitty_window, value);
     value.clear(); env("TMUX", value); detail_environment_put(out.tmux, value);
+    value.clear(); env("STY", value); detail_environment_put(out.screen, value);
     value.clear(); env("NO_COLOR", value); out.no_color = value.len > 0;
     return out;
 }
@@ -948,62 +1005,128 @@ fn detail_environment_number(text: const u8[:]) -> i64 {
     return if text.len == 0 { -1 } else { value };
 }
 
-// Puts in `name` the terminal the environment names, lowercase (kitty, wezterm, ghostty, iterm2, foot, alacritty, contour,
-// windows-terminal, vscode, apple-terminal, vte, linux (the Linux console), xterm, tmux, screen, or TERM_PROGRAM as given), and returns whether it is a
-// multiplexer (tmux, screen) that stands between the program and the real terminal. Empty when unknown. A
-// multiplexer wins over everything else: the variables of the terminal it was started in are still set inside it.
+// What TERM alone says about a terminal. TERM is set by the terminal (or multiplexer) the program runs in, while
+// WT_SESSION, VTE_VERSION, KITTY_WINDOW_ID and TERM_PROGRAM are inherited by everything started from a terminal,
+// including other terminals (urxvt or xterm started from GNOME Terminal, Emacs' term, a VT console reached with
+// `su`). So TERM is the gate: a known-limited TERM settles the profile before any inherited variable is read, and
+// the inherited variables only refine a TERM that names no terminal of its own (xterm-256color and the like).
+enum TermKind {
+    Empty,       // TERM unset or empty
+    Limited,     // linux, vt*, ansi, cons*, eterm*, rxvt*, plain xterm and xterm-16color: never raised by the
+    // environment (only the runtime check may)
+    Multiplexer, // tmux*, screen*
+    Own,         // names a terminal with 24-bit colour: xterm-kitty, alacritty, foot*, wezterm, contour, xterm-ghostty
+    Generic,     // anything else: xterm-256color, a 256color TERM of another program, xterm-color, ...
+}
+
+// How the environment's TERM is classed (see `TermKind`), ignoring case.
+fn term_kind(environment: const TerminalEnvironment&) -> TermKind {
+    let kind = detail_environment_lower(environment.term);
+    let term = kind[..];
+    if term.len == 0 { return TermKind.Empty; }
+    if find(term, "tmux") == 0 || find(term, "screen") == 0 { return TermKind.Multiplexer; }
+    if find(term, "kitty") >= 0 || find(term, "alacritty") == 0 || find(term, "foot") == 0 || find(term, "wezterm") >= 0
+        || find(term, "contour") == 0 || find(term, "ghostty") >= 0 { return TermKind.Own; }
+    if term == "linux" || term == "ansi" || term == "xterm" || term == "xterm-16color" || term == "dumb"
+        || find(term, "vt") == 0 || find(term, "cons") == 0 || find(term, "eterm") == 0 || find(term, "rxvt") == 0 {
+        return TermKind.Limited;
+    }
+    return TermKind.Generic;
+}
+
+// Puts in `name` the terminal the environment names, lowercase, and returns whether it is a multiplexer that
+// stands between the program and the real terminal. Names: tmux, screen (TMUX or STY set, or a TERM naming
+// them; a multiplexer wins over everything else), then from TERM itself kitty, alacritty, foot, wezterm,
+// contour, ghostty, linux (the Linux console), xterm, rxvt, emacs; then, only for a TERM that names no terminal
+// of its own, from the inherited variables kitty, windows-terminal, wezterm, ghostty, iterm2, vscode,
+// apple-terminal, vte, or xterm. Empty when unknown.
 fn terminal_name(environment: const TerminalEnvironment&, name: u8[>..]&) -> bool {
     name.clear();
     let program = detail_environment_lower(environment.term_program);
-    let kind = detail_environment_lower(environment.term);
-    if environment.tmux.len > 0 || find(kind, "tmux") >= 0 { name.append("tmux"); return true; }
-    if kind[..] == "screen" || find(kind, "screen.") >= 0 || find(kind, "screen-") == 0 { name.append("screen"); return true; }
-    if environment.kitty_window.len > 0 { name.append("kitty"); return false; }
+    let lower = detail_environment_lower(environment.term);
+    let term = lower[..];
+    let kind = term_kind(environment);
+    if environment.tmux.len > 0 || find(term, "tmux") == 0 { name.append("tmux"); return true; }
+    if environment.screen.len > 0 || find(term, "screen") == 0 { name.append("screen"); return true; }
+    if kind == TermKind.Own {
+        for known in ["kitty", "alacritty", "foot", "wezterm", "contour", "ghostty"] {
+            if find(term, known) >= 0 { name.append(known); return false; }
+        }
+    }
+    if kind == TermKind.Limited {
+        if term == "linux" { name.append("linux"); }
+        else if find(term, "xterm") == 0 { name.append("xterm"); }
+        else if find(term, "rxvt") == 0 { name.append("rxvt"); }
+        else if find(term, "eterm") == 0 { name.append("emacs"); }
+        return false;
+    }
+    if environment.kitty_window.len > 0 || program[..] == "kitty" { name.append("kitty"); return false; }
     if environment.windows_session.len > 0 { name.append("windows-terminal"); return false; }
-    if program[..] == "wezterm" || find(kind, "wezterm") >= 0 { name.append("wezterm"); return false; }
-    if program[..] == "ghostty" || find(kind, "ghostty") >= 0 { name.append("ghostty"); return false; }
+    if program[..] == "wezterm" { name.append("wezterm"); return false; }
+    if program[..] == "ghostty" { name.append("ghostty"); return false; }
     if program[..] == "iterm.app" { name.append("iterm2"); return false; }
     if program[..] == "vscode" { name.append("vscode"); return false; }
     if program[..] == "apple_terminal" { name.append("apple-terminal"); return false; }
-    if program[..] == "kitty" || find(kind, "kitty") >= 0 { name.append("kitty"); return false; }
-    if find(kind, "foot") >= 0 { name.append("foot"); return false; }
-    if find(kind, "alacritty") >= 0 { name.append("alacritty"); return false; }
-    if find(kind, "contour") >= 0 { name.append("contour"); return false; }
-    if kind[..] == "linux" { name.append("linux"); return false; }
     if environment.vte_version.len > 0 { name.append("vte"); return false; }
-    if find(kind, "xterm") >= 0 { name.append("xterm"); return false; }
+    if find(term, "xterm") == 0 { name.append("xterm"); return false; }
     name.append(program);
     return false;
 }
 
-// The colour profile the environment shows, strongest evidence first:
-// 1. NO_COLOR (set and not empty) or TERM=dumb: Monochrome.
-// 2. COLORTERM=truecolor or 24bit, or a TERM ending in -direct: TrueColor. This is also the explicit override for
-//    a terminal Loon does not know.
-// 3. A Windows console written through the console API (`console`): TrueColor.
-// 4. Inside tmux or screen nothing else counts, because the outer terminal's variables leak in: tmux-256color and
-//    screen-256color give Ansi256, others Ansi16. Set COLORTERM=truecolor inside a multiplexer configured for RGB.
-// 5. A terminal known to show 24-bit colour: TrueColor. That is WT_SESSION (Windows Terminal, also under WSL),
-//    KITTY_WINDOW_ID, VTE_VERSION of 3600 or more, TERM_PROGRAM of vscode, iTerm.app, WezTerm or ghostty, and a
-//    TERM naming kitty, alacritty, foot, wezterm, contour or ghostty. Apple's Terminal is not on the list: only some
-//    macOS 26 builds show 24-bit colour and TERM_PROGRAM_VERSION does not tell which; the runtime check in
-//    `loon_terminal::probe_capabilities` confirms it there.
-// 6. TERM containing 256color: Ansi256. 7. Otherwise Ansi16.
-fn color_profile_from(environment: const TerminalEnvironment&) -> ColorProfile {
-    let term = environment.term[..];
-    if environment.no_color || term == "dumb" { return ColorProfile.Monochrome; }
+fn detail_true_colour_signal(environment: const TerminalEnvironment&) -> bool {
     let colorterm = detail_environment_lower(environment.colorterm);
-    if colorterm[..] == "truecolor" || colorterm[..] == "24bit" || find(term, "-direct") >= 0 { return ColorProfile.TrueColor; }
+    let term = detail_environment_lower(environment.term);
+    return colorterm[..] == "truecolor" || colorterm[..] == "24bit" || find(term, "-direct") >= 0;
+}
+
+// The colour profile the environment shows, with TERM as the gate (see `TermKind`):
+// 1. NO_COLOR (set and not empty) or TERM=dumb: Monochrome.
+// 2. A Windows console written through the console API (`console`): TrueColor.
+// 3. A multiplexer (TMUX or STY set, or TERM tmux* or screen*): only its own signals count, because the outer
+//    terminal's variables leak in. COLORTERM=truecolor or 24bit or a -direct TERM: TrueColor; else 256color in TERM:
+//    Ansi256; else Ansi16.
+// 4. A known-limited TERM (linux, vt*, ansi, cons*, eterm*, rxvt*, xterm, xterm-16color): Ansi256 when it says
+//    256color, else Ansi16, whatever else is set.
+// 5. COLORTERM=truecolor or 24bit, or a -direct TERM: TrueColor. The explicit override for any other TERM.
+// 6. A TERM naming a 24-bit terminal (xterm-kitty, alacritty, foot, wezterm, contour, xterm-ghostty): TrueColor.
+// 7. A TERM with 256color that names no terminal of its own (xterm-256color and the like), refined by the inherited
+//    variables: TrueColor for WT_SESSION, KITTY_WINDOW_ID, VTE_VERSION 3600 or more, or TERM_PROGRAM vscode,
+//    iTerm.app, WezTerm or ghostty; otherwise Ansi256. Apple's Terminal is not on the list: only some macOS 26
+//    builds show 24-bit colour; the runtime check confirms it.
+// 8. Otherwise Ansi16 (an empty TERM included).
+// Everything below TrueColor that `color_check_wanted` allows is left to the runtime check in
+// `loon_terminal::probe_capabilities`, the only thing that raises it.
+fn color_profile_from(environment: const TerminalEnvironment&) -> ColorProfile {
+    let lower = detail_environment_lower(environment.term);
+    let term = lower[..];
+    if environment.no_color || term == "dumb" { return ColorProfile.Monochrome; }
     if environment.console { return ColorProfile.TrueColor; }
-    var name: u8[>..] = [];
-    let multiplexer = terminal_name(environment, name);
     let indexed = if find(term, "256color") >= 0 { ColorProfile.Ansi256 } else { ColorProfile.Ansi16 };
-    if multiplexer { return indexed; }
-    if environment.vte_version.len > 0 && detail_environment_number(environment.vte_version) < 3600 { return indexed; }
-    for known in ["kitty", "windows-terminal", "wezterm", "ghostty", "iterm2", "vscode", "foot", "alacritty", "contour", "vte"] {
-        if name[..] == known { return ColorProfile.TrueColor; }
+    let kind = term_kind(environment);
+    if environment.tmux.len > 0 || environment.screen.len > 0 || kind == TermKind.Multiplexer {
+        return if detail_true_colour_signal(environment) { ColorProfile.TrueColor } else { indexed };
     }
-    return indexed;
+    if kind == TermKind.Limited { return indexed; }
+    if detail_true_colour_signal(environment) { return ColorProfile.TrueColor; }
+    if kind == TermKind.Own { return ColorProfile.TrueColor; }
+    if kind != TermKind.Generic || indexed != ColorProfile.Ansi256 { return ColorProfile.Ansi16; }
+    let program = detail_environment_lower(environment.term_program);
+    if environment.windows_session.len > 0 || environment.kitty_window.len > 0
+        || detail_environment_number(environment.vte_version) >= 3600
+        || program[..] == "vscode" || program[..] == "iterm.app" || program[..] == "wezterm" || program[..] == "ghostty" {
+        return ColorProfile.TrueColor;
+    }
+    return ColorProfile.Ansi256;
+}
+
+// Whether it is safe and useful to ask the terminal about 24-bit colour: the environment's profile is Ansi256 or
+// Ansi16 and TERM is generic or a multiplexer (which answers for itself). Limited TERMs are not asked: the Linux
+// console, Emacs' term and VT emulators may show the query strings, and the profile they set is the answer.
+fn color_check_wanted(environment: const TerminalEnvironment&) -> bool {
+    let profile = color_profile_from(environment);
+    if profile != ColorProfile.Ansi256 && profile != ColorProfile.Ansi16 { return false; }
+    let kind = term_kind(environment);
+    return kind == TermKind.Generic || kind == TermKind.Multiplexer;
 }
 
 // `color_profile_from` for TERM, COLORTERM and NO_COLOR alone.

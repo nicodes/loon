@@ -26,7 +26,7 @@ fn detail_pack(executable: const u8[:], args: const u8[:][:], path: u8[>..]&, pa
 fn detail_recovery(out: u8[>..]&) {
     loon::ansi_end(loon::Viewport { .. }, loon::TerminalSize { 80, 24 }, out);
     for mouse in [loon::MouseMode.Buttons, loon::MouseMode.Drag, loon::MouseMode.Motion] {
-        loon::ansi_input_modes(loon::InputModes { mouse: mouse, focus: true, paste: true, extended_keys: true, .. }, false, out);
+        loon::ansi_input_modes(loon::InputModes { mouse: mouse, focus: true, paste: true, extended_keys: true, win32_keys: true, .. }, false, out);
     }
 }
 

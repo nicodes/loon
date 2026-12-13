@@ -98,7 +98,8 @@ fn heatmap(frame: Frame&, area: Rect, values: const f64[:], columns: i64, scale:
            high: f64) {
     let clip = intersect(frame.area, area);
     if clip.width == 0 || clip.height == 0 || columns <= 0 { return; }
-    let rows = (values.len + columns - 1) / columns;
+    // Without overflow for any `columns`: a row index is below `rows`, so `upper * columns` stays within the data.
+    let rows = values.len / columns + (if values.len % columns != 0 { 1 } else { 0 });
     for cell_row in clip.height {
         let y = clip.y + cell_row;
         let upper = 2 * ((y as i64) - area.y);
@@ -108,9 +109,8 @@ fn heatmap(frame: Frame&, area: Rect, values: const f64[:], columns: i64, scale:
             let column = (x as i64) - area.x;
             if column >= columns { break; }
             let first = upper * columns + column;
-            let second = first + columns;
             let a = if first < values.len { values[first] } else { 0.0 / 0.0 };
-            let b = if second < values.len { values[second] } else { 0.0 / 0.0 };
+            let b = if first < values.len && columns < values.len - first { values[first + columns] } else { 0.0 / 0.0 };
             if scale.profile == ColorProfile.Monochrome {
                 let have_a = a == a;
                 let have_b = b == b;

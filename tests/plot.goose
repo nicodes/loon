@@ -122,5 +122,13 @@ fn main() {
     bars();
     scales();
     heat();
+    // Any column count is safe, up to the largest.
+    var wide = loon::Frame { .. };
+    assert(loon::begin(wide, 4, 2));
+    var scale = loon::ColorScale { .. };
+    loon::color_scale(scale, STOPS[..], loon::ColorProfile.TrueColor, 3);
+    let few: f64[3] = [0.0, 1.0, 2.0];
+    loon::heatmap(wide, wide.area, few[..], 9223372036854775807, scale, 0.0, 2.0);
+    loon::heatmap(wide, wide.area, few[..], 2, scale, 0.0, 2.0);
     print("Chart primitive checks passed");
 }
