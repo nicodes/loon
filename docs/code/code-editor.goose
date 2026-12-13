@@ -1,4 +1,4 @@
-import loon from "nicodes/loon@v0.6.0";
+import loon from "nicodes/loon@v0.7.0";
 import os;
 
 // Bold every `let` and dim `#` comments: a highlighter only sees the lines on screen.

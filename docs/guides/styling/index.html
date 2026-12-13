@@ -33,6 +33,9 @@
           <a href="#style">Styles and colors</a>
           <a href="#patches">Patches, spans and lines</a>
           <a href="#profiles">Color profiles</a>
+          <a href="#detection">Profile detection</a>
+          <a href="#confirm">Confirming 24-bit colour</a>
+          <a href="#gradients">Gradients at 256 colours</a>
           <a href="#links">Links and output</a>
           <a href="#unicode">Width and Unicode</a>
         </div>
@@ -66,7 +69,7 @@
       <p>Underline color (<code>58</code>) is not portable. Terminals that do not know it, such as xterm, the Windows console and the Linux console, read its parameters as other attributes, so a style with <code>underline_color</code> can show as blinking or dim text there. Loon writes it only in 256 colors and true color, and has no capability check for it yet.</p>
       <p>A live session detects its profile when it opens, and keeps it in <code>session.options.profile</code>; a <code>loon_test::Session</code> uses the profile in its options, and headless code chooses one. Painters that adapt to the terminal, for example to pick a glyph shape that stays readable without color, take the profile as an argument. <code>color_for_profile(color, profile)</code> returns what one color is sent as: the same color in true color, a palette index in 256 or 16 colors (the same for a foreground and a background), <code>Default</code> in monochrome. <code>colors_for_profile(fg, bg, profile)</code> returns what a cell's foreground and background are sent as, with the pair step above; it matches the encoder byte for byte.</p>
       <p>This program writes one frame with <code>Indexed</code> and <code>Rgb</code> colors, then prints it as plain text and, for each profile, what the accent color is sent as and the escape sequences. <code>\e</code> marks the escape character in the output.</p>
-      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>styling.goose</strong><button type="button" class="copy" data-copy aria-label="Copy styling.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@v0.6.0&quot;</span>;
+      <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>styling.goose</strong><button type="button" class="copy" data-copy aria-label="Copy styling.goose" title="Copy code" hidden></button></div><pre tabindex="0"><code><span class="syntax-keyword">import</span> loon <span class="syntax-keyword">from</span> <span class="syntax-string">&quot;nicodes/loon@v0.7.0&quot;</span>;
 <span class="syntax-keyword">import</span> os;
 
 <span class="syntax-keyword">fn</span> main() {
@@ -131,8 +134,32 @@ ColorProfile.TrueColor: accent sent as Rgb { 77, 208, 225 }
 \e[0m\e[1;38;2;77;208;225mAccent\e[0m                        
 Disk \e[1;38;2;255;179;0m92%\e[0m                      
 \e[38;2;255;136;0mparsed\e[0m  \e[38;2;20;184;166mteal-500\e[0m</pre></figure>
-      <div class="table-wrap"><table><thead><tr><th scope="col">Environment</th><th scope="col">Detected profile</th></tr></thead><tbody><tr><td><code>NO_COLOR</code> set, or <code>TERM=dumb</code></td><td><code>Monochrome</code></td></tr><tr><td><code>COLORTERM</code> is <code>truecolor</code> or <code>24bit</code>, or <code>TERM</code> contains <code>-direct</code></td><td><code>TrueColor</code></td></tr><tr><td><code>TERM</code> contains <code>256color</code></td><td><code>Ansi256</code></td></tr><tr><td>Any other <code>TERM</code></td><td><code>Ansi16</code></td></tr><tr><td>None of these variables set</td><td>The fallback: <code>Ansi16</code> on Linux and macOS, <code>TrueColor</code> on Windows (the Windows backend's default)</td></tr></tbody></table></div>
-      <p><code>detect_color_profile(fallback)</code> reads the environment and <code>color_profile_for(term, colorterm, no_color)</code> is the same logic as a pure function you can test. <code>loon_terminal::options()</code> already detects the profile, so assign <code>options.profile</code> only to override it.</p>
+      <h3 id="detection">Which environment gives which profile</h3>
+      <p><code>loon_terminal::options()</code> detects the profile when the session opens, from <code>terminal_environment()</code>: the variables below, read once into a <code>TerminalEnvironment</code>. <code>color_profile_from(environment)</code> applies these rules in order, and <code>detect_capabilities</code> uses the same environment and terminal name, so the profile and the capabilities never disagree. Assign <code>options.profile</code> to override it; an override always wins.</p>
+      <div class="table-wrap"><table><thead><tr><th scope="col">Environment</th><th scope="col">Profile</th></tr></thead><tbody>
+<tr><td><code>NO_COLOR</code> set, or <code>TERM=dumb</code></td><td><code>Monochrome</code>, whatever else is set</td></tr>
+<tr><td><code>COLORTERM</code> is <code>truecolor</code> or <code>24bit</code>, or <code>TERM</code> ends in <code>-direct</code></td><td><code>TrueColor</code></td></tr>
+<tr><td>A native Windows console (the Windows backend)</td><td><code>TrueColor</code>: the console API shows 24-bit colour whatever <code>TERM</code> says</td></tr>
+<tr><td>Inside tmux (<code>TMUX</code> set or <code>TERM</code> names tmux) or screen</td><td>From <code>TERM</code> only (256 or 16 colours). The outer terminal's variables leak in and say nothing about the multiplexer, so only the multiplexer's own <code>COLORTERM</code> raises it to true colour</td></tr>
+<tr><td><code>VTE_VERSION</code> below 3600</td><td>From <code>TERM</code>: VTE before 0.36 had no 24-bit colour</td></tr>
+<tr><td>A terminal known to show 24-bit colour: <code>WT_SESSION</code> (Windows Terminal, also under WSL), <code>TERM_PROGRAM</code> of <code>vscode</code>, <code>iTerm.app</code>, <code>WezTerm</code> or <code>ghostty</code>, <code>TERM</code> of <code>xterm-kitty</code>, <code>alacritty</code>, <code>foot</code>, <code>wezterm</code>, <code>contour</code> or <code>xterm-ghostty</code>, <code>KITTY_WINDOW_ID</code>, or <code>VTE_VERSION</code> 3600 or later</td><td><code>TrueColor</code></td></tr>
+<tr><td><code>TERM</code> contains <code>256color</code></td><td><code>Ansi256</code></td></tr>
+<tr><td>Any other <code>TERM</code>, including the Linux console</td><td><code>Ansi16</code></td></tr>
+<tr><td>None of these variables set</td><td>The fallback: <code>Ansi16</code> on Linux and macOS, <code>TrueColor</code> on Windows</td></tr>
+</tbody></table></div>
+      <p>Apple Terminal (<code>TERM_PROGRAM=Apple_Terminal</code>) is left to <code>TERM</code>: 24-bit colour arrived only with macOS 26, and reports of which Terminal builds have it disagree, so it is confirmed by asking instead. <code>color_profile_for(term, colorterm, no_color)</code> is the older pure function over three of these values.</p>
+      <h3 id="confirm">Confirming 24-bit colour</h3>
+      <p>Where the environment leaves 24-bit colour in doubt, <a href="../../guides/capabilities/">probe_capabilities</a> asks the terminal: it sets the colour 1, 2, 3 and requests the current rendition back (DECRQSS for SGR), and asks for the <code>RGB</code> capability (XTGETTCAP). A terminal that reports the colour back unchanged or has the capability gets <code>capabilities.color = TrueColor</code> and <code>true_color_reply</code>. The replies are taken out of the input, so none of them reaches the application as keys, and the wait ends with the device attributes reply every terminal sends. The Linux console, whose parser does not know these strings, is never asked. Then <code>upgrade_color(session, capabilities)</code> raises <code>session.options.profile</code> to true colour; the next frame repaints in it. It never lowers a profile and never overrides <code>Monochrome</code>.</p>
+      <h3 id="gradients">Gradients at 256 colours</h3>
+      <p>Each colour on its own goes to its nearest palette entry, but a gradient passes between the cube's points, so neighbouring samples can step back in lightness or swing hue to and fro. On the ramp <code>#fde68a</code>, <code>#f8a21c</code>, <code>#ee5f2c</code>, <code>#c62a4a</code>, <code>#5b21b6</code>, <code>#0b0b0c</code> in 64 steps, colour by colour gives entries 215, 214, 208 with hues 30, 41 and 31 degrees, 125 then the lighter 126, and a violet tail that drifts to magenta (55, 54, 53). <code>palette_ramp(colors, profile, out)</code> converts the whole run together: each colour may take any of its eight nearest entries, and the chosen entries only fall in lightness and only turn hue the way the gradient does, within 20 degrees of it. The same ramp becomes 17 bands, each lighter than the next, with no hue swing.</p>
+      <p>For a gradient in an application:</p>
+      <ul>
+        <li>Build a <code>ColorScale</code> with <code>color_scale(scale, stops, session.options.profile, steps)</code> when the profile is known, and look colours up with <code>scale_color(scale, value, low, high)</code>. Rebuild it after <code>upgrade_color</code>.</li>
+        <li>At 256 colours expect about 15 to 20 distinct bands across a full-range ramp. Use at most as many steps as there are bands worth showing, and let one band cover several cells rather than sampling each cell on its own.</li>
+        <li>Prefer stops at the light and dark ends that are close to palette entries, and avoid ramps through dark saturated colours: below lightness 25 the cube has only a few colours, and the ramp ends in the grey steps.</li>
+        <li>At 16 colours a gradient becomes at most six hues and four greys. Show values with bar length, glyph shading (the heat map does this in monochrome) or a legend, not colour alone.</li>
+      </ul>
+      <p><code>tests/colors.goose</code> prints the ramp at each profile: the entries in order and how many steps each covers.</p>
 
     </section>
     <section id="links">
