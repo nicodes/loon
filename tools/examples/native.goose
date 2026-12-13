@@ -1,5 +1,6 @@
 namespace native_examples;
 
+import loon.examples.charts;
 import loon.examples.code_editor;
 import loon.examples.incident_search;
 import loon.examples.operations_dashboard;
@@ -16,8 +17,9 @@ fn preview() {
     else if name == "widgets" { widget_tour::preview(); }
     else if name == "pixels" { pixels::preview(); }
     else if name == "editor" { code_editor_example::preview(); }
+    else if name == "charts" { charts::preview(); }
     else {
-        write_stderr("Preview one of: dashboard, search, widgets, pixels or editor, then an optional panel or mode and --ansi.\n");
+        write_stderr("Preview one of: dashboard, search, widgets, pixels, editor or charts, then an optional panel, mode or profile and --ansi.\n");
         exit(2);
     }
 }
@@ -25,8 +27,8 @@ fn preview() {
 fn run() {
     let values = args();
     let name = if values.len > 1 { values[1] } else { "" };
-    if name != "dashboard" && name != "search" && name != "widgets" && name != "pixels" && name != "editor" {
-        write_stderr("Run one of: mise run example:dashboard, mise run example:search, mise run example:widgets, mise run example:pixels, or mise run example:editor.\n");
+    if name != "dashboard" && name != "search" && name != "widgets" && name != "pixels" && name != "editor" && name != "charts" {
+        write_stderr("Run one of: mise run example:dashboard, mise run example:search, mise run example:widgets, mise run example:pixels, mise run example:editor, or mise run example:charts.\n");
         exit(2);
     }
     let editor = name == "editor";
@@ -49,6 +51,7 @@ fn run() {
     let dashboard = name == "dashboard";
     let search = name == "search";
     let pixel_demo = name == "pixels";
+    let chart_demo = name == "charts";
     var options = loon_terminal::options();
     options.input = loon::InputModes { mouse: if editor { loon::MouseMode.Drag } else { loon::MouseMode.Buttons },
                                        paste: search || editor, extended_keys: true, all_keys: pixel_demo, .. };
@@ -68,6 +71,7 @@ fn run() {
         if dashboard { operations_dashboard::run(session) }
         else if search { incident_search::run(session) }
         else if pixel_demo { pixels::run(session) }
+        else if chart_demo { charts::run(session) }
         else if editor { code_editor_example::run(session, path) }
         else { widget_tour::run(session) }
     };

@@ -37,6 +37,8 @@ root struct EventDecoder {
     pasting:         bool    = false,
     paste_scan:      i64     = 0,
     escape_deadline: i64     = 0,
+    // The first half of a surrogate pair a win32-input-mode report carried, waiting for the second.
+    surrogate: i64 = 0,
 }
 
 const MAX_EVENT_BYTES = 1048576;
@@ -74,6 +76,9 @@ fn detail_character(bytes: const u8[:], at: i64, alt: bool, flush: bool) -> Even
     let size = if lead < 0xC2 || lead > 0xF4 { 1 } else if lead < 0xE0 { 2 } else if lead < 0xF0 { 3 } else { 4 };
     if !flush && !rune.valid && rune.end == bytes.len && rune.end - at < size { return Event.Idle, 0; }
     var key = detail_codepoint(rune.value, Modifiers { alt: alt, .. });
+    // In raw mode Enter sends a carriage return, so a line feed is Ctrl+J, which is also what terminals without an
+    // extended keyboard protocol send for Ctrl+Enter.
+    if rune.value == 10 { key = Key { code: KeyCode.Character, scalar: 'j', modifiers: Modifiers { alt: alt, control: true, .. }, .. }; }
     if key.code == KeyCode.Character && rune.value < 32 {
         key.modifiers.control = true;
         key.scalar = if rune.value == 0 { '@' } else if rune.value <= 26 { rune.value + 'a' - 1 } else { rune.value + '@' };
@@ -155,6 +160,91 @@ fn detail_csi_u(bytes: const u8[:]) -> Event {
     return Event.Key { key };
 }
 
+// The character an unshifted key with this Windows virtual-key code types on a US layout: letters, digits, space
+// and the punctuation keys (VK_OEM_*). Zero for any other key. Used when a key report carries no character, as
+// with Ctrl+. or Ctrl+/, which type nothing.
+fn console_key_character(virtual_key: i32) -> i64 {
+    if virtual_key >= 0x41 && virtual_key <= 0x5a { return virtual_key + 32; }
+    if (virtual_key >= 0x30 && virtual_key <= 0x39) || virtual_key == 0x20 { return virtual_key; }
+    return match virtual_key {
+        0xba => ';', 0xbb => '=', 0xbc => ',', 0xbd => '-', 0xbe => '.', 0xbf => '/', 0xc0 => '`',
+        0xdb => '[', 0xdc => '\\', 0xdd => ']', 0xde => '\'', 0x6a => '*', 0x6b => '+', 0x6d => '-', 0x6e => '.',
+        0x6f => '/', _ => 0,
+    };
+}
+
+// The key a Windows console key record describes: its virtual-key code, the UTF-16 unit it typed (0 for none),
+// whether it went down, its control-key state (the dwControlKeyState bits) and its repeat count. This is what
+// Loon's Windows console session reads and what win32-input-mode (`CSI Vk;Sc;Uc;Kd;Cs;Rc _`, Windows Terminal)
+// sends, so both deliver the same keys. Event.Idle for a key that is only a modifier (Shift, Ctrl, Alt, the
+// Windows keys, the lock keys).
+fn console_key_event(virtual_key: i32, unit: i64, down: bool, controls: i64, repeat: i64 = 1) -> Event {
+    var modifiers = Modifiers { shift: (controls & 0x10) != 0, alt: (controls & 0x03) != 0, control: (controls & 0x0c) != 0, .. };
+    let action = if !down { KeyAction.Release } else if repeat > 1 { KeyAction.Repeat } else { KeyAction.Press };
+    match virtual_key {
+        0x10, 0x11, 0x12, 0x14, 0x5b, 0x5c, 0x90, 0x91, 0xa0, 0xa1, 0xa2, 0xa3, 0xa4, 0xa5 => { return Event.Idle; },
+        _ => {},
+    }
+    let named = match virtual_key {
+        0x08 => KeyCode.Backspace, 0x09 => KeyCode.Tab, 0x0d => KeyCode.Enter, 0x1b => KeyCode.Escape,
+        0x21 => KeyCode.PageUp, 0x22 => KeyCode.PageDown, 0x23 => KeyCode.End, 0x24 => KeyCode.Home,
+        0x25 => KeyCode.Left, 0x26 => KeyCode.Up, 0x27 => KeyCode.Right, 0x28 => KeyCode.Down,
+        0x2d => KeyCode.Insert, 0x2e => KeyCode.Delete, _ => KeyCode.Character,
+    };
+    if named != KeyCode.Character { return Event.Key { Key { code: named, modifiers: modifiers, action: action, .. } }; }
+    if virtual_key >= 0x70 && virtual_key <= 0x87 {
+        return Event.Key { Key { code: KeyCode.Function, number: virtual_key - 0x6f, modifiers: modifiers, action: action, .. } };
+    }
+    var scalar = unit;
+    // AltGr is Right Alt with Left Ctrl: the character it typed is the key, without those modifiers.
+    if scalar >= 32 && modifiers.control && modifiers.alt && (controls & 0x01) != 0 && (controls & 0x08) != 0 {
+        modifiers.control = false;
+        modifiers.alt = false;
+    }
+    if scalar < 32 || scalar == 127 {
+        let typed = console_key_character(virtual_key);
+        if typed != 0 { scalar = typed; }
+        else if scalar == 0 { return if virtual_key == 0 { Event.Idle } else { Event.Unknown }; }
+        else {
+            // A control character without a key code (a test, or a remote console): read it as Ctrl+letter.
+            let key = detail_codepoint(scalar, modifiers);
+            if key.code != KeyCode.Character { return Event.Key { Key { code: key.code, modifiers: modifiers, action: action, .. } }; }
+            modifiers.control = true;
+            scalar = if scalar == 0 { '@' } else if scalar <= 26 { scalar + 'a' - 1 } else { scalar + '@' };
+        }
+    }
+    if scalar > 0x10ffff || (scalar >= 0xd800 && scalar <= 0xdfff) { return Event.Unknown; }
+    return Event.Key { Key { code: KeyCode.Character, scalar: scalar, modifiers: modifiers, action: action, .. } };
+}
+
+// CSI Vk ; Sc ; Uc ; Kd ; Cs ; Rc _ (win32-input-mode). Every field may be empty; Rc defaults to 1. A UTF-16
+// surrogate pair arrives as two reports, joined through `surrogate`.
+fn detail_win32_key(bytes: const u8[:], surrogate: i64&) -> Event {
+    var values: i64[6]  = [0, 0, 0, 0, 0, 1];
+    var seen:   bool[6] = [false; 6];
+    var field = 0;
+    for byte in bytes {
+        if byte == ';' {
+            field += 1;
+            if field > 5 { return Event.Unknown; }
+        } else if byte >= '0' && byte <= '9' {
+            if !seen[field] { values[field] = 0; seen[field] = true; }
+            if values[field] <= 0xffffffff { values[field] = 10 * values[field] + byte - '0'; }
+        } else { return Event.Unknown; }
+    }
+    var unit = values[2];
+    if unit >= 0xd800 && unit <= 0xdbff {
+        if values[3] != 0 { surrogate = unit; }
+        return Event.Idle;
+    }
+    if unit >= 0xdc00 && unit <= 0xdfff {
+        if surrogate == 0 { return Event.Idle; }
+        unit = 0x10000 + (surrogate - 0xd800) * 1024 + (unit - 0xdc00);
+        surrogate = 0;
+    }
+    return console_key_event(values[0] as i32, unit, values[3] != 0, values[4], values[5]);
+}
+
 fn detail_sequence(bytes: const u8[:], final: u8) -> Event {
     if final == 'u' { return detail_csi_u(bytes); }
     if bytes.len == 0 && (final == 'I' || final == 'O') { return Event.Focus { final == 'I' }; }
@@ -190,7 +280,7 @@ fn detail_sequence(bytes: const u8[:], final: u8) -> Event {
     return detail_navigation(final, values[0], modifiers, action);
 }
 
-fn detail_escape(bytes: const u8[:], flush: bool) -> Event, i64 {
+fn detail_escape(bytes: const u8[:], flush: bool, surrogate: i64&) -> Event, i64 {
     let escape = Event.Key { Key { KeyCode.Escape, .. } };
     if bytes.len == 1 {
         if flush { return escape, 1; }
@@ -203,6 +293,7 @@ fn detail_escape(bytes: const u8[:], flush: bool) -> Event, i64 {
     for index in 2..min(bytes.len, MAX_SEQUENCE) {
         let byte = bytes[index];
         if byte >= 0x40 && byte <= 0x7e {
+            if byte == '_' && bytes[1] == '[' { return detail_win32_key(bytes[2..index], surrogate), index + 1; }
             return detail_sequence(bytes[2..index], byte), index + 1;
         }
         if byte < 0x20 || byte > 0x3f { return Event.Unknown, index; }
@@ -238,11 +329,13 @@ fn next_event(decoder: EventDecoder&, text: u8[>..]&, flush: bool = false) -> Ev
         }
         var event = Event.Idle;
         var used = 0;
-        if bytes[0] == 27 { event, used = detail_escape(bytes, flush); }
+        if bytes[0] == 27 { event, used = detail_escape(bytes, flush, decoder.surrogate); }
         else { event, used = detail_character(bytes, 0, false, flush); }
         if event == Event.Unknown { text.append(bytes[..used]); }
         decoder.consumed += used;
         if used > 0 { decoder.escape_deadline = 0; }
+        // A report that is not a key of its own (a modifier, half of a surrogate pair): read on.
+        if event == Event.Idle && used > 0 { continue; }
         return event;
     }
 }

@@ -35,6 +35,10 @@ struct InputModes {
     // Kitty flags 1|2|8|16: every key, including plain text, arrives as CSI u with press, repeat,
     // and release events and the produced text. Implies extended_keys.
     all_keys: bool = false,
+    // win32-input-mode (DECSET 9001): Windows Terminal reports every key with its Windows key code, so Ctrl+Enter,
+    // Ctrl+punctuation and key releases arrive as themselves. `loon_terminal::probe_capabilities` turns it on for a
+    // session that asked for extended_keys when the terminal recognises the mode and has no kitty keyboard protocol.
+    win32_keys: bool = false,
 }
 
 struct Viewport {
@@ -149,6 +153,7 @@ fn ansi_input_modes(modes: InputModes, enable: bool, out: u8[>..]&) {
     if modes.extended_keys || modes.all_keys {
         out.append(if !enable { "\x1b[<u" } else if modes.all_keys { "\x1b[>27u" } else { "\x1b[>3u" });
     }
+    if modes.win32_keys { detail_input_mode(out, 9001, enable); }
 }
 
 // sRGB channel value to linear light, scaled to 0..65535.
@@ -286,6 +291,123 @@ fn detail_ansi256(rgb: u32) -> i32 {
         if d < distance { distance = d; best = 232 + near; }
     }
     return best;
+}
+
+// The hue of an RGB colour in degrees, or -1 for a colour too grey to have one (channels within 24 levels).
+fn detail_hue(rgb: u32) -> i32 {
+    let r = ((rgb >> 16) & 255) as i32;
+    let g = ((rgb >> 8) & 255) as i32;
+    let b = (rgb & 255) as i32;
+    let high = max(r, max(g, b));
+    let chroma = high - min(r, min(g, b));
+    if chroma < 24 { return -1; }
+    if high == r { return (60 * (g - b) / chroma + 360) % 360; }
+    if high == g { return 120 + 60 * (b - r) / chroma; }
+    return 240 + 60 * (r - g) / chroma;
+}
+
+// The signed difference from hue `b` to hue `a`, -180 to 179 degrees.
+fn detail_hue_turn(a: i32, b: i32) -> i32 { return (a - b + 540) % 360 - 180; }
+
+const RAMP_CANDIDATES = 8;
+
+// Converts the colours of a gradient, in order, for `profile` as a whole rather than one by one. Each colour's
+// nearest 256-colour entry alone can step back in lightness or swing hue to and fro where the gradient passes
+// between the palette's cube points (an orange-to-violet ramp gets 215, 214, 208 with hues 30, 41, 31). Here each
+// colour may take any of its eight nearest entries, and the entries chosen together are the nearest whose
+// lightness and hue move only the way the gradient's do, and whose hue stays near the gradient's. TrueColor
+// keeps the colours, Ansi16 converts each (its six hues leave no choice to make), and Monochrome gives
+// Color.Default. Paint a gradient at 256 colours from these, sampled once per cell or band.
+fn palette_ramp(colors: const u32[:], profile: ColorProfile, out: Color[>..]&) {
+    out.clear();
+    if profile != ColorProfile.Ansi256 {
+        for c in colors {
+            out.push(match profile {
+                TrueColor => rgb(c),
+                Ansi16 => Color.Indexed { detail_ansi16(c) as u8 },
+                _ => Color.Default,
+            });
+        }
+        return;
+    }
+    let n = colors.len;
+    if n == 0 { return; }
+    var candidates: i32[>..] = [];
+    var cost:       i64[>..] = [];
+    var from:       i32[>..] = [];
+    for t in n {
+        let c = colors[t];
+        let r = ((c >> 16) & 255) as i32;
+        let g = ((c >> 8) & 255) as i32;
+        let b = (c & 255) as i32;
+        let lightness = detail_lightness(r, g, b);
+        let hue = detail_hue(c);
+        // The nearest entries, kept sorted by their cost: distance plus the square of any hue error.
+        var best:  i32[RAMP_CANDIDATES] = [0; RAMP_CANDIDATES];
+        var score: i64[RAMP_CANDIDATES] = [9223372036854775807; RAMP_CANDIDATES];
+        for i in 16..256 {
+            var d = detail_palette_distance(r, g, b, lightness, i as i32) as i64;
+            let shown = detail_hue(detail_ansi_rgb(i as i32));
+            if hue >= 0 && shown >= 0 {
+                let turn = detail_hue_turn(shown, hue) as i64;
+                d += 40 * turn * turn;
+            }
+            if d >= score[RAMP_CANDIDATES - 1] { continue; }
+            var at = RAMP_CANDIDATES - 1;
+            while at > 0 && score[at - 1] > d {
+                score[at] = score[at - 1];
+                best[at] = best[at - 1];
+                at--;
+            }
+            score[at] = d;
+            best[at] = i as i32;
+        }
+        for k in RAMP_CANDIDATES {
+            candidates.push(best[k]);
+            if t == 0 { cost.push(score[k]); from.push(-1); continue; }
+            // The cheapest way here from the previous colour's choices: a step to another entry costs extra
+            // for each tenth of lightness against the gradient's direction, and for each degree of hue
+            // against its turn (or any turn where its hue holds still).
+            let previous = colors[t - 1];
+            let rise = lightness - detail_lightness(((previous >> 16) & 255) as i32, ((previous >> 8) & 255) as i32,
+                                                    (previous & 255) as i32);
+            let wanted_hue = if hue >= 0 && detail_hue(previous) >= 0 { detail_hue_turn(hue, detail_hue(previous)) } else { 0 };
+            let hues_known = hue >= 0 && detail_hue(previous) >= 0;
+            var cheapest: i64 = 9223372036854775807;
+            var via:      i32 = 0;
+            for p in RAMP_CANDIDATES {
+                let before = (t - 1) * RAMP_CANDIDATES + p;
+                var total = cost[before];
+                let entry = candidates[before];
+                if entry != best[k] {
+                    let step = (PALETTE_LIGHTNESS[best[k] - 16] - PALETTE_LIGHTNESS[entry - 16]) as i64;
+                    if (step > 0 && rise < 0) || (step < 0 && rise > 0) { total += 400 * abs(step); }
+                    let shown = detail_hue(detail_ansi_rgb(best[k]));
+                    let earlier = detail_hue(detail_ansi_rgb(entry));
+                    if hues_known && shown >= 0 && earlier >= 0 {
+                        let turn = detail_hue_turn(shown, earlier) as i64;
+                        if (turn * wanted_hue < 0) || (abs(wanted_hue) < 2 && turn != 0) { total += 500 * abs(turn); }
+                    }
+                }
+                if total < cheapest { cheapest = total; via = p as i32; }
+            }
+            cost.push(cheapest + score[k]);
+            from.push(via);
+        }
+    }
+    // Walk back from the cheapest last choice.
+    var choice: i64 = 0;
+    for k in RAMP_CANDIDATES {
+        if cost[(n - 1) * RAMP_CANDIDATES + k] < cost[(n - 1) * RAMP_CANDIDATES + choice] { choice = k; }
+    }
+    for t in n { out.push(Color.Default); }
+    var t = n - 1;
+    loop {
+        out[t] = Color.Indexed { candidates[t * RAMP_CANDIDATES + choice] as u8 };
+        if t == 0 { break; }
+        choice = from[t * RAMP_CANDIDATES + choice];
+        t--;
+    }
 }
 
 // Luminance thresholds (0..65535) at the lightness midpoints between black, dark grey (8), light grey (7)
@@ -771,22 +893,136 @@ fn detail_ansi_style(out: u8[>..]&, style: Style, profile: ColorProfile) {
     detail_sgr_full(out, detail_sgr_of(style, profile));
 }
 
-fn color_profile_for(term: const u8[:], colorterm: const u8[:], no_color: bool = false) -> ColorProfile {
-    if no_color || term == "dumb" { return ColorProfile.Monochrome; }
-    if colorterm == "truecolor" || colorterm == "24bit" || find(term, "-direct") >= 0 { return ColorProfile.TrueColor; }
-    if find(term, "256color") >= 0 { return ColorProfile.Ansi256; }
-    return ColorProfile.Ansi16;
+// The environment variables Loon reads to recognise the terminal it runs in and the colours it shows. One
+// value feeds both `color_profile_from` and `loon_terminal::capabilities_for`, so the two never disagree.
+// Each text field keeps its first 64 bytes.
+struct TerminalEnvironment {
+    term:                 u8[..64] = [],
+    colorterm:            u8[..64] = [],
+    term_program:         u8[..64] = [],
+    term_program_version: u8[..64] = [],
+    windows_session:      u8[..64] = [],  // WT_SESSION: Windows Terminal (passed into WSL through WSLENV)
+    vte_version:          u8[..64] = [],  // VTE_VERSION: GNOME Terminal, Tilix and other VTE terminals
+    kitty_window:         u8[..64] = [],  // KITTY_WINDOW_ID
+    tmux:                 u8[..64] = [],  // TMUX
+    no_color:             bool     = false,  // NO_COLOR is set and not empty
+    // The program writes to a Windows console through the console API (Loon's native Windows session) rather than
+    // to a byte stream. Such a console shows 24-bit colour whatever TERM says.
+    console: bool = false,
 }
 
-fn detect_color_profile(fallback: ColorProfile = ColorProfile.Ansi16) -> ColorProfile {
-    var term:      u8[>..] = [];
-    var colorterm: u8[>..] = [];
-    var no_color:  u8[>..] = [];
-    env("TERM", term);
-    env("COLORTERM", colorterm);
-    env("NO_COLOR", no_color);
-    if term.len == 0 && colorterm.len == 0 && no_color.len == 0 { return fallback; }
-    return color_profile_for(term, colorterm, no_color.len != 0);
+fn detail_environment_put(target: u8[..64]&, text: const u8[:]) {
+    target.clear();
+    target.append(text[..min(text.len, 64)]);
+}
+
+// Reads TERM, COLORTERM, TERM_PROGRAM, TERM_PROGRAM_VERSION, WT_SESSION, VTE_VERSION, KITTY_WINDOW_ID, TMUX
+// and NO_COLOR.
+fn terminal_environment(console: bool = false) -> TerminalEnvironment {
+    var out = TerminalEnvironment { console: console, .. };
+    var value: u8[>..] = [];
+    value.clear(); env("TERM", value); detail_environment_put(out.term, value);
+    value.clear(); env("COLORTERM", value); detail_environment_put(out.colorterm, value);
+    value.clear(); env("TERM_PROGRAM", value); detail_environment_put(out.term_program, value);
+    value.clear(); env("TERM_PROGRAM_VERSION", value); detail_environment_put(out.term_program_version, value);
+    value.clear(); env("WT_SESSION", value); detail_environment_put(out.windows_session, value);
+    value.clear(); env("VTE_VERSION", value); detail_environment_put(out.vte_version, value);
+    value.clear(); env("KITTY_WINDOW_ID", value); detail_environment_put(out.kitty_window, value);
+    value.clear(); env("TMUX", value); detail_environment_put(out.tmux, value);
+    value.clear(); env("NO_COLOR", value); out.no_color = value.len > 0;
+    return out;
+}
+
+fn detail_environment_lower(text: const u8[:]) -> u8[>..] {
+    var out: u8[>..] = [];
+    for byte in text { out.push(if byte >= 'A' && byte <= 'Z' { byte - 'A' + 'a' } else { byte }); }
+    return out;
+}
+
+fn detail_environment_number(text: const u8[:]) -> i64 {
+    var value: i64 = 0;
+    for byte in text {
+        if byte < '0' || byte > '9' || value > 100000000 { return -1; }
+        value = value * 10 + (byte - '0');
+    }
+    return if text.len == 0 { -1 } else { value };
+}
+
+// Puts in `name` the terminal the environment names, lowercase (kitty, wezterm, ghostty, iterm2, foot, alacritty, contour,
+// windows-terminal, vscode, apple-terminal, vte, linux (the Linux console), xterm, tmux, screen, or TERM_PROGRAM as given), and returns whether it is a
+// multiplexer (tmux, screen) that stands between the program and the real terminal. Empty when unknown. A
+// multiplexer wins over everything else: the variables of the terminal it was started in are still set inside it.
+fn terminal_name(environment: const TerminalEnvironment&, name: u8[>..]&) -> bool {
+    name.clear();
+    let program = detail_environment_lower(environment.term_program);
+    let kind = detail_environment_lower(environment.term);
+    if environment.tmux.len > 0 || find(kind, "tmux") >= 0 { name.append("tmux"); return true; }
+    if kind[..] == "screen" || find(kind, "screen.") >= 0 || find(kind, "screen-") == 0 { name.append("screen"); return true; }
+    if environment.kitty_window.len > 0 { name.append("kitty"); return false; }
+    if environment.windows_session.len > 0 { name.append("windows-terminal"); return false; }
+    if program[..] == "wezterm" || find(kind, "wezterm") >= 0 { name.append("wezterm"); return false; }
+    if program[..] == "ghostty" || find(kind, "ghostty") >= 0 { name.append("ghostty"); return false; }
+    if program[..] == "iterm.app" { name.append("iterm2"); return false; }
+    if program[..] == "vscode" { name.append("vscode"); return false; }
+    if program[..] == "apple_terminal" { name.append("apple-terminal"); return false; }
+    if program[..] == "kitty" || find(kind, "kitty") >= 0 { name.append("kitty"); return false; }
+    if find(kind, "foot") >= 0 { name.append("foot"); return false; }
+    if find(kind, "alacritty") >= 0 { name.append("alacritty"); return false; }
+    if find(kind, "contour") >= 0 { name.append("contour"); return false; }
+    if kind[..] == "linux" { name.append("linux"); return false; }
+    if environment.vte_version.len > 0 { name.append("vte"); return false; }
+    if find(kind, "xterm") >= 0 { name.append("xterm"); return false; }
+    name.append(program);
+    return false;
+}
+
+// The colour profile the environment shows, strongest evidence first:
+// 1. NO_COLOR (set and not empty) or TERM=dumb: Monochrome.
+// 2. COLORTERM=truecolor or 24bit, or a TERM ending in -direct: TrueColor. This is also the explicit override for
+//    a terminal Loon does not know.
+// 3. A Windows console written through the console API (`console`): TrueColor.
+// 4. Inside tmux or screen nothing else counts, because the outer terminal's variables leak in: tmux-256color and
+//    screen-256color give Ansi256, others Ansi16. Set COLORTERM=truecolor inside a multiplexer configured for RGB.
+// 5. A terminal known to show 24-bit colour: TrueColor. That is WT_SESSION (Windows Terminal, also under WSL),
+//    KITTY_WINDOW_ID, VTE_VERSION of 3600 or more, TERM_PROGRAM of vscode, iTerm.app, WezTerm or ghostty, and a
+//    TERM naming kitty, alacritty, foot, wezterm, contour or ghostty. Apple's Terminal is not on the list: only some
+//    macOS 26 builds show 24-bit colour and TERM_PROGRAM_VERSION does not tell which; the runtime check in
+//    `loon_terminal::probe_capabilities` confirms it there.
+// 6. TERM containing 256color: Ansi256. 7. Otherwise Ansi16.
+fn color_profile_from(environment: const TerminalEnvironment&) -> ColorProfile {
+    let term = environment.term[..];
+    if environment.no_color || term == "dumb" { return ColorProfile.Monochrome; }
+    let colorterm = detail_environment_lower(environment.colorterm);
+    if colorterm[..] == "truecolor" || colorterm[..] == "24bit" || find(term, "-direct") >= 0 { return ColorProfile.TrueColor; }
+    if environment.console { return ColorProfile.TrueColor; }
+    var name: u8[>..] = [];
+    let multiplexer = terminal_name(environment, name);
+    let indexed = if find(term, "256color") >= 0 { ColorProfile.Ansi256 } else { ColorProfile.Ansi16 };
+    if multiplexer { return indexed; }
+    if environment.vte_version.len > 0 && detail_environment_number(environment.vte_version) < 3600 { return indexed; }
+    for known in ["kitty", "windows-terminal", "wezterm", "ghostty", "iterm2", "vscode", "foot", "alacritty", "contour", "vte"] {
+        if name[..] == known { return ColorProfile.TrueColor; }
+    }
+    return indexed;
+}
+
+// `color_profile_from` for TERM, COLORTERM and NO_COLOR alone.
+fn color_profile_for(term: const u8[:], colorterm: const u8[:], no_color: bool = false) -> ColorProfile {
+    var environment = TerminalEnvironment { no_color: no_color, .. };
+    detail_environment_put(environment.term, term);
+    detail_environment_put(environment.colorterm, colorterm);
+    return color_profile_from(environment);
+}
+
+// The colour profile of this process's environment (`color_profile_from` over `terminal_environment`), or
+// `fallback` when none of the variables it reads is set. `console` is for a session that writes to a Windows console
+// through the console API.
+fn detect_color_profile(fallback: ColorProfile = ColorProfile.Ansi16, console: bool = false) -> ColorProfile {
+    let environment = terminal_environment(console);
+    if !console && environment.term.len == 0 && environment.colorterm.len == 0 && !environment.no_color
+        && environment.term_program.len == 0 && environment.windows_session.len == 0 && environment.vte_version.len == 0
+        && environment.kitty_window.len == 0 && environment.tmux.len == 0 { return fallback; }
+    return color_profile_from(environment);
 }
 
 // Appends plain text with controls escaped to terminal-safe replacement glyphs.

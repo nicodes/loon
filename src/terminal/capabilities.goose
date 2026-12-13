@@ -5,9 +5,10 @@ import .session;
 import os;
 import std;
 
-// How a terminal reports key releases: not at all (Legacy), through the kitty keyboard protocol, or
-// natively through the operating system console API.
-enum KeyboardProtocol { Legacy, Kitty, Console }
+// How keys reach the program: as legacy bytes (Legacy), through the kitty keyboard protocol, through the Windows
+// console API (Loon's native Windows session), or through Windows Terminal's win32-input-mode (Win32). All but
+// Legacy report releases and tell Ctrl+Enter, Ctrl+J and Ctrl+punctuation apart.
+enum KeyboardProtocol { Legacy, Kitty, Console, Win32 }
 
 struct TerminalCapabilities {
     // True when the terminal answered the queries, so the fields come from it. False means they are
@@ -29,6 +30,26 @@ struct TerminalCapabilities {
     // yourself, set it on the value `detect_capabilities` or `probe_capabilities` returns; a true in the
     // `fallback` given to `probe_capabilities` is kept.
     clipboard: bool = false,
+    // The colour profile: from the environment (`loon::color_profile_from`), raised to TrueColor when
+    // `probe_capabilities` saw the terminal keep a 24-bit colour. Apply it with `upgrade_color`.
+    color: loon::ColorProfile = loon::ColorProfile.Ansi16,
+    // The terminal confirmed 24-bit colour: it reported back a 24-bit colour it was given (DECRQSS) or said it has
+    // the RGB or Tc capability (XTGETTCAP).
+    true_color_reply: bool = false,
+    // The terminal recognises win32-input-mode (its DECRQM reply for mode 9001).
+    win32_input: bool = false,
+    // Whether Ctrl+Enter arrives apart from Enter and Ctrl+J, and Ctrl with punctuation (Ctrl+., Ctrl+/, Ctrl+,)
+    // arrives at all, once the session asks for extended_keys. True for every protocol but Legacy. Without them,
+    // Ctrl+Enter arrives as Ctrl+J and Ctrl+punctuation as nothing or a control character, so show another key.
+    // `keys_established` says whether the terminal's reply settled it rather than a guess from the environment.
+    ctrl_enter:       bool = false,
+    ctrl_punctuation: bool = false,
+    keys_established: bool = false,
+}
+
+fn detail_key_delivery(caps: TerminalCapabilities&) {
+    caps.ctrl_enter = caps.keyboard != KeyboardProtocol.Legacy;
+    caps.ctrl_punctuation = caps.ctrl_enter;
 }
 
 fn detail_lower(text: const u8[:]) -> u8[>..] {
@@ -69,45 +90,39 @@ fn detail_clipboard(caps: const TerminalCapabilities&) -> bool {
     return detail_clipboard_terminal(caps.name);
 }
 
-// Guess from environment variables (TERM_PROGRAM, TERM, WT_SESSION, VTE_VERSION, KITTY_WINDOW_ID, TMUX).
-// This is what `probe_capabilities` falls back to when the terminal does not answer in time.
-fn capabilities_for(term_program: const u8[:], term: const u8[:], windows_session: const u8[:],
-    vte_version: const u8[:], kitty_window: const u8[:], tmux: const u8[:] = "") -> TerminalCapabilities {
+// Guess from the environment (see `loon::TerminalEnvironment`). This is what `probe_capabilities` falls back to
+// when the terminal does not answer in time.
+fn capabilities_from(environment: const loon::TerminalEnvironment&) -> TerminalCapabilities {
     var caps = TerminalCapabilities { .. };
-    let program = detail_lower(term_program);
-    let kind = detail_lower(term);
-    if tmux.len > 0 || detail_has(kind, "tmux") { detail_put(caps.name, "tmux"); caps.multiplexer = true; }
-    else if kitty_window.len > 0 { detail_put(caps.name, "kitty"); }
-    else if windows_session.len > 0 { detail_put(caps.name, "windows-terminal"); }
-    else if program[..] == "wezterm" || detail_has(kind, "wezterm") { detail_put(caps.name, "wezterm"); }
-    else if program[..] == "ghostty" || detail_has(kind, "ghostty") { detail_put(caps.name, "ghostty"); }
-    else if program[..] == "iterm.app" { detail_put(caps.name, "iterm2"); }
-    else if program[..] == "kitty" || detail_has(kind, "kitty") { detail_put(caps.name, "kitty"); }
-    else if detail_has(kind, "foot") { detail_put(caps.name, "foot"); }
-    else if detail_has(kind, "alacritty") { detail_put(caps.name, "alacritty"); }
-    else if kind[..] == "screen" || detail_has(kind, "screen.") { detail_put(caps.name, "screen"); caps.multiplexer = true; }
-    else if vte_version.len > 0 { detail_put(caps.name, "vte"); detail_put(caps.version, vte_version); }
-    else if detail_has(kind, "xterm") { detail_put(caps.name, "xterm"); }
-    else if program.len > 0 { detail_put(caps.name, program); }
-    caps.keyboard = if detail_kitty_keyboard(caps.name) { KeyboardProtocol.Kitty } else { KeyboardProtocol.Legacy };
+    var name: u8[>..] = [];
+    caps.multiplexer = loon::terminal_name(environment, name);
+    detail_put(caps.name, name);
+    if name[..] == "vte" { detail_put(caps.version, environment.vte_version); }
+    caps.keyboard = if environment.console { KeyboardProtocol.Console }
+                    else if detail_kitty_keyboard(caps.name) { KeyboardProtocol.Kitty } else { KeyboardProtocol.Legacy };
     caps.clipboard = detail_clipboard(caps);
+    caps.color = loon::color_profile_from(environment);
+    detail_key_delivery(caps);
+    caps.keys_established = environment.console;
     return caps;
 }
 
+// `capabilities_from` for the variables given (TERM_PROGRAM, TERM, WT_SESSION, VTE_VERSION, KITTY_WINDOW_ID, TMUX).
+fn capabilities_for(term_program: const u8[:], term: const u8[:], windows_session: const u8[:],
+    vte_version: const u8[:], kitty_window: const u8[:], tmux: const u8[:] = "") -> TerminalCapabilities {
+    var environment = loon::TerminalEnvironment { .. };
+    detail_put(environment.term_program, term_program);
+    detail_put(environment.term, term);
+    detail_put(environment.windows_session, windows_session);
+    detail_put(environment.vte_version, vte_version);
+    detail_put(environment.kitty_window, kitty_window);
+    detail_put(environment.tmux, tmux);
+    return capabilities_from(environment);
+}
+
 fn detect_capabilities() -> TerminalCapabilities {
-    var program:         u8[>..] = [];
-    var term:            u8[>..] = [];
-    var windows_session: u8[>..] = [];
-    var vte:             u8[>..] = [];
-    var kitty:           u8[>..] = [];
-    var tmux:            u8[>..] = [];
-    env("TERM_PROGRAM", program);
-    env("TERM", term);
-    env("WT_SESSION", windows_session);
-    env("VTE_VERSION", vte);
-    env("KITTY_WINDOW_ID", kitty);
-    env("TMUX", tmux);
-    return capabilities_for(program, term, windows_session, vte, kitty, tmux);
+    let environment = loon::terminal_environment();
+    return capabilities_from(environment);
 }
 
 // Number parsing for replies: digits only, bounded.
@@ -130,6 +145,19 @@ struct Replies {
     numbers:     i64[..32] = [],
     version:     u8[..64]  = [],
     has_version: bool      = false,
+    // The DECRQM state of win32-input-mode (9001): -1 without a reply, 0 not recognised, 1 or 2 set or reset, 3 or 4
+    // permanently.
+    win32_mode: i32 = -1,
+    // A 24-bit colour came back unchanged (DECRQSS) or the terminal has RGB or Tc (XTGETTCAP).
+    true_color: bool = false,
+}
+
+// The text of a DECRQSS reply for SGR shows the 24-bit colour 1, 2, 3 that was set before the request.
+fn detail_kept_rgb(text: const u8[:]) -> bool {
+    for form in ["38;2;1;2;3", "38:2:1:2:3", "38:2::1:2:3", "38:2:0:1:2:3"] {
+        if find(text, form) >= 0 { return true; }
+    }
+    return false;
 }
 
 // Take the answers to `probe_capabilities`' queries out of `bytes`, appending everything else (typed
@@ -147,12 +175,13 @@ fn parse_replies(bytes: const u8[:], replies: Replies&, rest: u8[>..]&) {
             var final: u8 = 0;
             while cursor < bytes.len && !done {
                 let next = detail_digits(bytes, cursor, value);
-                if next == cursor && bytes[cursor] != ';' && bytes[cursor] != 'u' && bytes[cursor] != 'c' { break; }
+                if next == cursor && bytes[cursor] != ';' && bytes[cursor] != 'u' && bytes[cursor] != 'c' && bytes[cursor] != '$' { break; }
                 if next > cursor { numbers.push(value); }
                 cursor = next;
                 if cursor >= bytes.len { break; }
                 if bytes[cursor] == ';' { cursor++; continue; }
                 if bytes[cursor] == 'u' || bytes[cursor] == 'c' { final = bytes[cursor]; cursor++; done = true; }
+                else if bytes[cursor] == '$' && cursor + 1 < bytes.len && bytes[cursor + 1] == 'y' { final = 'y'; cursor += 2; done = true; }
                 else { break; }
             }
             if done && final == 'u' && numbers.len <= 1 {
@@ -161,10 +190,32 @@ fn parse_replies(bytes: const u8[:], replies: Replies&, rest: u8[>..]&) {
                 at = cursor;
                 continue;
             }
+            if done && final == 'y' && numbers.len == 2 {
+                if numbers[0] == 9001 { replies.win32_mode = numbers[1] as i32; }
+                at = cursor;
+                continue;
+            }
             if done && final == 'c' {
                 replies.attributes = true;
                 for number in numbers { if replies.numbers.len < 32 { replies.numbers.push(number); } }
                 at = cursor;
+                continue;
+            }
+        }
+        // DCS 1 $ r SGR ST and DCS 0 $ r ST (DECRQSS), DCS 1 + r name ST and DCS 0 + r ST (XTGETTCAP).
+        if bytes[at + 1] == 'P' && at + 4 < bytes.len && (bytes[at + 2] == '0' || bytes[at + 2] == '1')
+            && (bytes[at + 3] == '$' || bytes[at + 3] == '+') && bytes[at + 4] == 'r' {
+            var cursor = at + 5;
+            while cursor < bytes.len && bytes[cursor] != 7 && !(bytes[cursor] == 27 && cursor + 1 < bytes.len && bytes[cursor + 1] == '\\') {
+                cursor++;
+            }
+            if cursor < bytes.len && cursor - at < 200 {
+                if bytes[at + 2] == '1' {
+                    let text = bytes[at + 5..cursor];
+                    if bytes[at + 3] == '$' && detail_kept_rgb(text) { replies.true_color = true; }
+                    if bytes[at + 3] == '+' && (find(text, "524742") == 0 || find(text, "5463") == 0) { replies.true_color = true; }
+                }
+                at = if bytes[cursor] == 7 { cursor + 1 } else { cursor + 2 };
                 continue;
             }
         }
@@ -215,7 +266,14 @@ fn probe_capabilities<Session>(session: Session&, decoder: EventDecoder&, timeou
         caps.keyboard = KeyboardProtocol.Console;
         return caps;
     }
-    if !session.detail_write("\x1b[?u\x1b[>0q\x1b[c") { return caps; }
+    // The colour check only where the environment leaves 24-bit colour in doubt, and never on the Linux console,
+    // whose parser does not know DCS strings.
+    var queries: u8[>..] = [];
+    queries.append("\x1b[?u\x1b[?9001$p\x1b[>0q");
+    let colour_doubt = fallback.color == loon::ColorProfile.Ansi256 || fallback.color == loon::ColorProfile.Ansi16;
+    if colour_doubt && fallback.name[..] != "linux" { queries.append("\x1b[38;2;1;2;3m\x1bP$qm\x1b\\\x1b[0m\x1bP+q524742\x1b\\"); }
+    queries.append("\x1b[c");
+    if !session.detail_write(queries) { return caps; }
     let limit = clock_ns() + (clamp(timeout_ms, 1, 5000) as i64) * 1000000;
     var received: u8[>..] = [];
     var replies = Replies { .. };
@@ -238,12 +296,38 @@ fn probe_capabilities<Session>(session: Session&, decoder: EventDecoder&, timeou
     if rest.len > 0 { feed_events(decoder, rest); }
     if !replies.kitty && !replies.attributes && !replies.has_version { return caps; }
     caps.probed = true;
+    caps.keys_established = true;
     if replies.has_version { detail_name_version(replies.version, caps); }
     if replies.attributes { caps.attributes = replies.numbers; }
+    caps.win32_input = replies.win32_mode > 0 && replies.win32_mode != 4;
     if replies.kitty { caps.keyboard = KeyboardProtocol.Kitty; caps.kitty_flags = replies.kitty_flags; }
+    else if caps.win32_input && !caps.multiplexer { caps.keyboard = KeyboardProtocol.Win32; }
     else if replies.attributes { caps.keyboard = KeyboardProtocol.Legacy; }
     caps.clipboard = fallback.clipboard || detail_clipboard(caps);
+    if replies.true_color && caps.color != loon::ColorProfile.Monochrome {
+        caps.true_color_reply = true;
+        caps.color = loon::ColorProfile.TrueColor;
+    }
+    detail_key_delivery(caps);
+    // A session that asked for extended keys gets them through win32-input-mode when that is the terminal's way.
+    let modes = session.options.input;
+    if caps.keyboard == KeyboardProtocol.Win32 && (modes.extended_keys || modes.all_keys) && !modes.win32_keys {
+        var wanted = modes;
+        wanted.win32_keys = true;
+        set_input(session, wanted);
+    }
     return caps;
+}
+
+// Raise the session's colour profile to `capabilities.color` when that is stronger (`probe_capabilities` saw the
+// terminal keep a 24-bit colour the environment did not promise). True when it changed. The next frame repaints in
+// the new profile.
+fn upgrade_color<Session>(session: Session&, capabilities: TerminalCapabilities) -> bool {
+    let current = session.options.profile;
+    if current == loon::ColorProfile.Monochrome || capabilities.color != loon::ColorProfile.TrueColor
+        || current == loon::ColorProfile.TrueColor { return false; }
+    session.options.profile = loon::ColorProfile.TrueColor;
+    return true;
 }
 
 // Put `text` on the system clipboard through the terminal (OSC 52), when `capabilities.clipboard` says

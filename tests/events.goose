@@ -100,8 +100,62 @@ fn fragmented_session_input() {
     assert(loon_terminal::close(session));
 }
 
+fn key(code: loon_terminal::KeyCode, scalar: i64 = 0, modifiers: loon_terminal::Modifiers = loon_terminal::Modifiers { .. },
+       action: loon_terminal::KeyAction = loon_terminal::KeyAction.Press, number: i32 = 0) -> loon_terminal::Event {
+    return loon_terminal::Event.Key { loon_terminal::Key { code: code, scalar: scalar, number: number, modifiers: modifiers, action: action } };
+}
+
+// Windows console key records and win32-input-mode reports, and the legacy line feed.
+fn console_keys() {
+    let ctrl = loon_terminal::Modifiers { control: true, .. };
+    let ctrl_shift = loon_terminal::Modifiers { control: true, shift: true, .. };
+    let alt = loon_terminal::Modifiers { alt: true, .. };
+    let shift = loon_terminal::Modifiers { shift: true, .. };
+    let character = loon_terminal::KeyCode.Character;
+    // Ctrl+Enter types a line feed and Ctrl+Shift+Enter too, but the key code says Enter.
+    expect(loon_terminal::console_key_event(0x0d, 10, true, 0x08), key(loon_terminal::KeyCode.Enter, 0, ctrl));
+    expect(loon_terminal::console_key_event(0x0d, 10, true, 0x18), key(loon_terminal::KeyCode.Enter, 0, ctrl_shift));
+    expect(loon_terminal::console_key_event(0x4a, 10, true, 0x08), key(character, 'j', ctrl));
+    // Keys that type nothing with Ctrl: the key's own character.
+    expect(loon_terminal::console_key_event(0xbe, 0, true, 0x08), key(character, '.', ctrl));
+    expect(loon_terminal::console_key_event(0xbf, 0, true, 0x04), key(character, '/', ctrl));
+    expect(loon_terminal::console_key_event(0x20, 0, true, 0x08), key(character, ' ', ctrl));
+    expect(loon_terminal::console_key_event(0xdb, 27, true, 0x08), key(character, '[', ctrl));
+    expect(loon_terminal::console_key_event(0x4b, 11, true, 0x08), key(character, 'k', ctrl));
+    expect(loon_terminal::console_key_event(0, 3, true, 0x08), key(character, 'c', ctrl));
+    expect(loon_terminal::console_key_event(0x4d, 'm', true, 0x02), key(character, 'm', alt));
+    expect(loon_terminal::console_key_event(0x31, '1', true, 0x01), key(character, '1', alt));
+    // AltGr (Right Alt with Left Ctrl) typing @ is just @.
+    expect(loon_terminal::console_key_event(0x51, '@', true, 0x09), key(character, '@'));
+    expect(loon_terminal::console_key_event(0x09, 9, true, 0x10), key(loon_terminal::KeyCode.Tab, 0, shift));
+    expect(loon_terminal::console_key_event(0x70, 0, true, 0), key(loon_terminal::KeyCode.Function, 0, loon_terminal::Modifiers { .. },
+                                                                    loon_terminal::KeyAction.Press, 1));
+    expect(loon_terminal::console_key_event(0x7b, 0, false, 0), key(loon_terminal::KeyCode.Function, 0, loon_terminal::Modifiers { .. },
+                                                                     loon_terminal::KeyAction.Release, 12));
+    expect(loon_terminal::console_key_event(0x26, 0, true, 0x10, 2), key(loon_terminal::KeyCode.Up, 0, shift, loon_terminal::KeyAction.Repeat));
+    assert(loon_terminal::console_key_event(0x11, 0, true, 0x08) == loon_terminal::Event.Idle);
+
+    // The same through the decoder, as win32-input-mode reports: a modifier alone is skipped, a surrogate pair joined.
+    var parser = loon_terminal::EventDecoder { .. };
+    var text: u8[>..] = [];
+    assert(loon_terminal::feed_events(parser, "\x1b[17;29;0;1;8;1_\x1b[13;28;10;1;8;1_\x1b[190;52;0;1;8;1_"));
+    expect(loon_terminal::next_event(parser, text), key(loon_terminal::KeyCode.Enter, 0, ctrl));
+    expect(loon_terminal::next_event(parser, text), key(character, '.', ctrl));
+    assert(loon_terminal::feed_events(parser, "\x1b[0;0;55357;1;0;1_\x1b[0;0;56835;1;0;1_\x1b[65;30;97;0;0;1_\x1b[;;;;;_"));
+    expect(loon_terminal::next_event(parser, text), key(character, 0x1f603));
+    expect(loon_terminal::next_event(parser, text), key(character, 'a', loon_terminal::Modifiers { .. }, loon_terminal::KeyAction.Release));
+    assert(loon_terminal::next_event(parser, text) == loon_terminal::Event.Idle);
+    // A line feed is Ctrl+J (and Ctrl+Enter in terminals without an extended protocol); a carriage return is Enter.
+    assert(loon_terminal::feed_events(parser, "\n\r\x1b\n"));
+    expect(loon_terminal::next_event(parser, text), key(character, 'j', ctrl));
+    expect(loon_terminal::next_event(parser, text), key(loon_terminal::KeyCode.Enter));
+    expect(loon_terminal::next_event(parser, text), key(character, 'j', loon_terminal::Modifiers { control: true, alt: true, .. }));
+    print("Console key and win32-input-mode checks passed");
+}
+
 fn main() {
     keys();
+    console_keys();
     reports();
     simulation();
     fragmented_session_input();
