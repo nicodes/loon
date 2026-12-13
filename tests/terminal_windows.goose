@@ -59,6 +59,18 @@ fn main() {
     send_key(stdin, 0xd83d);
     send_key(stdin, 0xde03);
     assert(loon_terminal::input(session, keys, 500) == loon::Input.Data && keys == "😃");
+    // Without extended keys, a key that is not plain text still arrives whole: Ctrl+Enter, and Shift+Tab.
+    var plain = loon_terminal::EventDecoder { .. };
+    send_record(stdin, loon_backend::ConsoleRecord { kind: 1, down: 1, repeat: 1, key: 0x0d, unit: 10, controls: 8, .. });
+    let plain_ctrl_enter: loon_terminal::Event = loon_terminal::Event.Key {
+        loon_terminal::Key { code: loon_terminal::KeyCode.Enter, modifiers: loon_terminal::Modifiers { control: true, .. }, .. },
+    };
+    assert(loon_terminal::read_event(session, plain, keys, 500) == plain_ctrl_enter);
+    send_record(stdin, loon_backend::ConsoleRecord { kind: 1, down: 1, repeat: 1, key: 0x09, unit: 9, controls: 16, .. });
+    let back_tab: loon_terminal::Event = loon_terminal::Event.Key {
+        loon_terminal::Key { code: loon_terminal::KeyCode.Tab, modifiers: loon_terminal::Modifiers { shift: true, .. }, .. },
+    };
+    assert(loon_terminal::read_event(session, plain, keys, 500) == back_tab);
     var frame = loon::Frame { .. };
     var display = loon::Frame { .. };
     assert(loon_terminal::draw(session, display, frame) { view =>

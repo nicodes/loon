@@ -58,6 +58,7 @@ struct ProcessInfo { process: u64 = 0, thread: u64 = 0, process_id: u32 = 0, thr
 
 struct Session {
     active:        bool                  = false,
+    surrogate:     u16                   = 0,
     stdin:         u64                   = 0,
     stdout:        u64                   = 0,
     stdin_mode:    u32                   = 0,
@@ -176,6 +177,7 @@ fn open_handles(session: Session&, stdin: u64, stdout: u64,
         session.options.viewport.area.height = loon::viewport_area(options.viewport, size).height;
     }
     session.presentation = loon::Presentation { .. };
+    session.surrogate = 0;
     session.mouse_buttons = 0;
     if !detail_write(session, bytes) {
         close(session);
@@ -198,6 +200,7 @@ fn close(session: Session&) -> bool {
     if input && output {
         session.active = false;
         session.presentation.known = false;
+        session.surrogate = 0;
         detail_leave(session.trapped);
         session.trapped = false;
     }
@@ -332,14 +335,43 @@ fn detail_modifiers(controls: u32) -> i32 {
            | (if (controls & 12) != 0 { 4 } else { 0 });
 }
 
+fn detail_text(session: Session&, record: ConsoleRecord, out: u8[>..]&) {
+    let unit = record.unit;
+    if unit >= 0xd800 && unit <= 0xdbff {
+        if session.surrogate != 0 { push_utf8(out, 0xfffd); }
+        session.surrogate = unit;
+        return;
+    }
+    var code: i64 = unit;
+    if session.surrogate != 0 {
+        if unit >= 0xdc00 && unit <= 0xdfff {
+            code = 0x10000 + ((session.surrogate as i64) - 0xd800) * 1024 + (code - 0xdc00);
+        } else { push_utf8(out, 0xfffd); }
+        session.surrogate = 0;
+    } else if unit >= 0xdc00 && unit <= 0xdfff { code = 0xfffd; }
+    for i in clamp(record.repeat, 1, 256) { push_utf8(out, code); }
+}
+
 // Each key record goes to the decoder as a win32-input-mode report (`CSI Vk;Sc;Uc;Kd;Cs;Rc _`), which
 // `loon_terminal::console_key_event` turns into a key: the same path Windows Terminal's win32-input-mode takes under
 // WSL, so the two deliver the same keys. A key that types nothing with Ctrl or Alt held (Ctrl+., Ctrl+/, Ctrl+Space)
 // carries the character it has on the user's keyboard layout instead, from MapVirtualKeyW. Console key-up records
-// always exist, so all_keys means the same as extended_keys here; without either, key-ups are dropped.
+// always exist, so all_keys means the same as extended_keys here; without either, key-ups are dropped and typed
+// text stays plain UTF-8.
 fn detail_key(session: Session&, record: ConsoleRecord, out: u8[>..]&) {
     let extended = session.options.input.extended_keys || session.options.input.all_keys;
     if record.down == 0 && !extended { return; }
+    // Without extended keys, typed text (no Ctrl or Alt) stays plain UTF-8, as a terminal sends it.
+    let typed = record.unit >= 32 || record.unit == 8 || record.unit == 13 || record.unit == 27
+                || (record.unit == 9 && (record.controls & 0x10) == 0);
+    if !extended && (record.controls & 0x0f) == 0 && typed {
+        detail_text(session, record, out);
+        return;
+    }
+    if session.surrogate != 0 {
+        push_utf8(out, 0xfffd);
+        session.surrogate = 0;
+    }
     let key: i64 = record.key;
     var unit: i64 = record.unit;
     if unit < 32 && (record.controls & 0x0f) != 0 && key >= 0x30 && !(key >= 0x70 && key <= 0x87) {
