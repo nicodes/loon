@@ -597,6 +597,11 @@ fn probe_replies() {
     rest.clear();
     loon_terminal::parse_replies("a\x1bP2$rweird\x1b\\\x1b]4;1;rgb:0/0/0\x07\x1b_Gi=1;OK\x1b\\b\x1bPx\x1bP1$r0", found, rest);
     assert(rest == "ab\x1bPx\x1bP1$r0");
+    // A reply cut short where the next reply begins (bytes lost) is dropped; typing that looks like one is not.
+    found = loon_terminal::Replies { .. };
+    rest.clear();
+    loon_terminal::parse_replies("\x1bP1$r0;38:2\x1bP>|kit\x1bP>|kitty(1)\x1b\\\x1b[?62;22cq\x1bP1x\x1b[A", found, rest);
+    assert(found.attributes && found.has_version && found.version[..] == "kitty(1)" && rest == "q\x1bP1x\x1b[A");
 
     // A terminal without the kitty protocol that recognises win32-input-mode and keeps 24-bit colour: a session
     // that asked for extended keys gets win32-input-mode, and its profile can be raised.
