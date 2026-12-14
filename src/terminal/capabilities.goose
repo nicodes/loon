@@ -167,6 +167,13 @@ fn detail_kept_rgb(text: const u8[:]) -> bool {
     return false;
 }
 
+// `bytes` begins with another reply: a private CSI report (`CSI ?`, as the kitty flags, DECRQM and device
+// attributes replies are) or a reply string.
+fn detail_reply_follows(bytes: const u8[:]) -> bool {
+    if bytes.len >= 3 && bytes[0] == 27 && bytes[1] == '[' && bytes[2] == '?' { return true; }
+    return detail_string_start(bytes, true, ReplyStrings.Always) > 0;
+}
+
 // Take the answers to `probe_capabilities`' queries out of `bytes`, appending everything else (typed
 // input) to `rest`. An unfinished reply at the end stays in `rest`.
 fn parse_replies(bytes: const u8[:], replies: Replies&, rest: u8[>..]&) {
@@ -213,10 +220,12 @@ fn parse_replies(bytes: const u8[:], replies: Replies&, rest: u8[>..]&) {
         if bytes[at + 1] == 'P' && at + 4 < bytes.len && (bytes[at + 2] == '0' || bytes[at + 2] == '1')
             && (bytes[at + 3] == '$' || bytes[at + 3] == '+') && bytes[at + 4] == 'r' {
             var cursor = at + 5;
-            while cursor < bytes.len && bytes[cursor] != 7 && !(bytes[cursor] == 27 && cursor + 1 < bytes.len && bytes[cursor + 1] == '\\') {
+            while cursor < bytes.len && bytes[cursor] != 7 && bytes[cursor] != 27 {
                 cursor++;
             }
-            if cursor < bytes.len && cursor - at < MAX_STRING {
+            // Ended by BEL or ST; any other ESC means the reply was cut short (see below).
+            if cursor < bytes.len && cursor - at < MAX_STRING
+                && (bytes[cursor] == 7 || (cursor + 1 < bytes.len && bytes[cursor + 1] == '\\')) {
                 if bytes[at + 2] == '1' {
                     let text = bytes[at + 5..cursor];
                     if bytes[at + 3] == '$' && detail_kept_rgb(text) { replies.true_color = true; }
@@ -229,10 +238,12 @@ fn parse_replies(bytes: const u8[:], replies: Replies&, rest: u8[>..]&) {
         // DCS > | text ST (terminal name and version).
         if bytes[at + 1] == 'P' && at + 3 < bytes.len && bytes[at + 2] == '>' && bytes[at + 3] == '|' {
             var cursor = at + 4;
-            while cursor < bytes.len && bytes[cursor] != 7 && !(bytes[cursor] == 27 && cursor + 1 < bytes.len && bytes[cursor + 1] == '\\') {
+            while cursor < bytes.len && bytes[cursor] != 7 && bytes[cursor] != 27 {
                 cursor++;
             }
-            if cursor < bytes.len && cursor - at < MAX_STRING {
+            // Ended by BEL or ST; any other ESC means the reply was cut short (see below).
+            if cursor < bytes.len && cursor - at < MAX_STRING
+                && (bytes[cursor] == 7 || (cursor + 1 < bytes.len && bytes[cursor + 1] == '\\')) {
                 replies.has_version = true;
                 detail_put(replies.version, bytes[at + 4..cursor]);
                 at = if bytes[cursor] == 7 { cursor + 1 } else { cursor + 2 };
@@ -243,6 +254,12 @@ fn parse_replies(bytes: const u8[:], replies: Replies&, rest: u8[>..]&) {
         if detail_string_start(bytes[at..], true, ReplyStrings.Always) == 2 {
             let end, terminated = detail_string_end(bytes[at..], 2, false);
             if terminated && end <= MAX_STRING { at += end; continue; }
+            // A reply cut short (bytes lost on the way) where the next reply begins: drop the fragment, so it does
+            // not reach the decoder as keys after an in-time device attributes reply.
+            if !terminated && end > 2 && end <= MAX_STRING && bytes[at + end] == 27 && detail_reply_follows(bytes[at + end..]) {
+                at += end;
+                continue;
+            }
         }
         rest.push(bytes[at]);
         at++;
