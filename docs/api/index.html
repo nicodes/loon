@@ -88,7 +88,7 @@
     <h1 class="visually-hidden">API reference</h1>
     <section id="conventions">
       <h2>API reference</h2>
-      <p>462 public declarations, generated from <a href="https://github.com/nicodes/loon/tree/v0.7.0">Loon Fields</a>. Every function, type and constant that is not prefixed with <code>detail_</code> is public.</p>
+      <p>465 public declarations, generated from <a href="https://github.com/nicodes/loon/tree/v0.7.0">Loon Fields</a>. Every function, type and constant that is not prefixed with <code>detail_</code> is public.</p>
       <div class="api-filter">
         <label for="api-filter">Filter by name</label>
         <input id="api-filter" type="search" placeholder="begin, KeyTracker, run_process" autocomplete="off" spellcheck="false">
@@ -2426,33 +2426,33 @@ mode:    ViewportMode = ViewportMode.Fullscreen,</code></pre></details>
           </article>
           <article class="api-item" id="loon-rampfaults" data-api="loon::RampFaults">
             <h4><a href="#loon-rampfaults"><code>RampFaults</code></a><span class="api-kind">struct</span><span class="api-ns">loon</span></h4>
-            <pre class="api-sig" tabindex="0"><code>struct RampFaults { reversals: i64 = 0, greyed: i64 = 0, turns: i64 = 0 }</code></pre>
-            <p>What can go wrong when a gradient is converted to palette entries <code>shown</code> (one per colour): steps between entries whose lightness moves against the gradient's (<code>reversals</code>), colours with a hue shown as greys (<code>greyed</code>), and steps whose hue turns against the gradient's (<code>turns</code>).</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L326">src/terminal/ansi.goose:326</a></p>
+            <pre class="api-sig" tabindex="0"><code>struct RampFaults { reversals: i64 = 0, greyed: i64 = 0, turns: i64 = 0, bands: i64 = 0, hued: i64 = 0 }</code></pre>
+            <p>What can go wrong when a gradient is converted to palette entries <code>shown</code> (one per colour): steps between entries whose lightness moves against the gradient's (<code>reversals</code>), colours with a hue shown as greys (<code>greyed</code>), and steps whose hue turns against the gradient's (<code>turns</code>). <code>bands</code> counts the runs of one entry, and <code>hued</code> those runs whose entry shows a hue where the gradient has one.</p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L334">src/terminal/ansi.goose:334</a></p>
           </article>
           <article class="api-item" id="loon-ramp-faults" data-api="loon::ramp_faults">
             <h4><a href="#loon-ramp-faults"><code>ramp_faults</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn ramp_faults(colors: const u32[:], shown: const i32[:]) -&gt; <a href="#loon-rampfaults">RampFaults</a></code></pre>
             <p>The <code>RampFaults</code> of converting <code>colors</code> to the palette entries <code>shown</code>, one per colour.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L329">src/terminal/ansi.goose:329</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L337">src/terminal/ansi.goose:337</a></p>
           </article>
           <article class="api-item" id="loon-palette-ramp" data-api="loon::palette_ramp">
             <h4><a href="#loon-palette-ramp"><code>palette_ramp</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn palette_ramp(colors: const u32[:], profile: <a href="#loon-colorprofile">ColorProfile</a>, out: <a href="#loon-color">Color</a>[&gt;..]&amp;)</code></pre>
-            <p>Converts the colours of a gradient, in order, for <code>profile</code> as a whole rather than one by one. Each colour's nearest 256-colour entry alone can step back in lightness or swing hue to and fro where the gradient passes between the palette's cube points (an orange-to-violet ramp gets 215, 214, 208 with hues 30, 41, 31). Here each colour may take any of its eight nearest entries, and the entries chosen together are the nearest whose lightness and hue move only the way the gradient's do, whose hue stays near the gradient's, and which are greys only where the gradient is grey. Where that is no better than converting each colour on its own in lightness order, grey and hue turns (<code>ramp_faults</code>), each colour is converted on its own instead. TrueColor keeps the colours, Ansi16 converts each (its six hues leave no choice to make), and Monochrome gives Color.Default. Paint a gradient at 256 colours from these, sampled once per cell or band.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L363">src/terminal/ansi.goose:363</a></p>
+            <p>Converts the colours of a gradient, in order, for <code>profile</code> as a whole rather than one by one. Each colour's nearest 256-colour entry alone can step back in lightness or swing hue to and fro where the gradient passes between the palette's cube points (an orange-to-violet ramp gets 215, 214, 208 with hues 30, 41, 31). Here each colour may take any of its eight nearest entries, and the entries chosen together are the nearest whose lightness and hue move only the way the gradient's do, whose hue stays near the gradient's, and which are greys only where the gradient is grey; hue errors count less in greyish colours. Where that is worse than converting each colour on its own in lightness order, grey or hue turns (<code>ramp_faults</code>), or no better in any of them and with fewer than two thirds of its bands, each colour is converted on its own instead. TrueColor keeps the colours, Ansi16 converts each (its six hues leave no choice to make), and Monochrome gives Color.Default. Paint a gradient at 256 colours from these, sampled once per cell or band.</p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L375">src/terminal/ansi.goose:375</a></p>
           </article>
           <article class="api-item" id="loon-color-for-profile" data-api="loon::color_for_profile">
             <h4><a href="#loon-color-for-profile"><code>color_for_profile</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn color_for_profile(color: <a href="#loon-color">Color</a>, profile: <a href="#loon-colorprofile">ColorProfile</a>) -&gt; <a href="#loon-color">Color</a></code></pre>
             <p>The colour a terminal with <code>profile</code> is sent for <code>color</code> on its own: unchanged in true colour, the nearest palette entry in 256 or 16 colours (the same for a foreground and a background), and <code>Default</code> in monochrome. Lets a painter check what its colours become without a session.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L624">src/terminal/ansi.goose:624</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L644">src/terminal/ansi.goose:644</a></p>
           </article>
           <article class="api-item" id="loon-colors-for-profile" data-api="loon::colors_for_profile">
             <h4><a href="#loon-colors-for-profile"><code>colors_for_profile</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn colors_for_profile(fg: <a href="#loon-color">Color</a>, bg: <a href="#loon-color">Color</a>, profile: <a href="#loon-colorprofile">ColorProfile</a>) -&gt; <a href="#loon-color">Color</a>, <a href="#loon-color">Color</a></code></pre>
             <p>The foreground and background a terminal with <code>profile</code> is sent for a cell with <code>fg</code> on <code>bg</code>: each as <code>color_for_profile</code>, except that two colours that land on one palette entry but differ clearly are pulled apart, as the encoder does (see the styling guide). Byte for byte what a frame writes.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L631">src/terminal/ansi.goose:631</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L651">src/terminal/ansi.goose:651</a></p>
           </article>
           <article class="api-item" id="loon-terminalenvironment" data-api="loon::TerminalEnvironment">
             <h4><a href="#loon-terminalenvironment"><code>TerminalEnvironment</code></a><span class="api-kind">struct</span><span class="api-ns">loon</span></h4>
@@ -2471,121 +2471,121 @@ no_color:             bool     = false,  // NO_COLOR is set and not empty
 // The program writes to a Windows console through the console API (Loon&#x27;s native Windows session) rather than
 // to a byte stream. Such a console shows 24-bit colour whatever TERM says.
 console: bool = false,</code></pre></details>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L954">src/terminal/ansi.goose:954</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L974">src/terminal/ansi.goose:974</a></p>
           </article>
           <article class="api-item" id="loon-terminal-environment" data-api="loon::terminal_environment">
             <h4><a href="#loon-terminal-environment"><code>terminal_environment</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn terminal_environment(console: bool = false) -&gt; <a href="#loon-terminalenvironment">TerminalEnvironment</a></code></pre>
             <p>Reads TERM, COLORTERM, TERM_PROGRAM, TERM_PROGRAM_VERSION, WT_SESSION, VTE_VERSION, KITTY_WINDOW_ID, TMUX, STY and NO_COLOR.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L977">src/terminal/ansi.goose:977</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L997">src/terminal/ansi.goose:997</a></p>
           </article>
           <article class="api-item" id="loon-termkind" data-api="loon::TermKind">
             <h4><a href="#loon-termkind"><code>TermKind</code></a><span class="api-kind">enum</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>enum TermKind</code></pre>
-            <p>What TERM alone says about a terminal. TERM is set by the terminal (or multiplexer) the program runs in, while WT_SESSION, VTE_VERSION, KITTY_WINDOW_ID and TERM_PROGRAM are inherited by everything started from a terminal, including other terminals (urxvt or xterm started from GNOME Terminal, Emacs' term, a VT console reached with <code>su</code>). So TERM is the gate: a known-limited TERM settles the profile before any inherited variable is read, and the inherited variables only refine a TERM that names no terminal of its own (xterm-256color and the like).</p>
+            <p>What TERM alone says about a terminal. TERM is set by the terminal (or multiplexer) the program runs in, while WT_SESSION, VTE_VERSION, KITTY_WINDOW_ID and TERM_PROGRAM are inherited by everything started from a terminal, including other terminals (urxvt or xterm started from GNOME Terminal, Emacs' term, a VT console reached with <code>su</code>). So the inherited variables only refine a TERM that names no terminal of its own (xterm-256color and the like). COLORTERM is different: it is an explicit statement, and keeps the answers it gave in v0.6.0 (see <code>color_profile_from</code>).</p>
             <details class="api-fields"><summary>Variants (5)</summary><pre tabindex="0"><code>Empty,       // TERM unset or empty
-Limited,     // linux, vt*, ansi, cons*, eterm*, rxvt*, plain xterm and xterm-16color: never raised by the
-// environment (only the runtime check may)
+Limited,     // linux, vt*, ansi, cons*, eterm*, rxvt*: never raised by the inherited variables and never asked
+// the runtime check, which they may show on screen
 Multiplexer, // tmux*, screen*
 Own,         // names a terminal with 24-bit colour: xterm-kitty, alacritty, foot*, wezterm, contour, xterm-ghostty
-Generic,     // anything else: xterm-256color, a 256color TERM of another program, xterm-color, ...</code></pre></details>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1013">src/terminal/ansi.goose:1013</a></p>
+Generic,     // anything else: xterm-256color, a 256color TERM of another program, xterm, xterm-color, ...</code></pre></details>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1034">src/terminal/ansi.goose:1034</a></p>
           </article>
           <article class="api-item" id="loon-term-kind" data-api="loon::term_kind">
             <h4><a href="#loon-term-kind"><code>term_kind</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn term_kind(environment: const <a href="#loon-terminalenvironment">TerminalEnvironment</a>&amp;) -&gt; <a href="#loon-termkind">TermKind</a></code></pre>
             <p>How the environment's TERM is classed (see <code>TermKind</code>), ignoring case.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1023">src/terminal/ansi.goose:1023</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1044">src/terminal/ansi.goose:1044</a></p>
           </article>
           <article class="api-item" id="loon-terminal-name" data-api="loon::terminal_name">
             <h4><a href="#loon-terminal-name"><code>terminal_name</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn terminal_name(environment: const <a href="#loon-terminalenvironment">TerminalEnvironment</a>&amp;, name: u8[&gt;..]&amp;) -&gt; bool</code></pre>
-            <p>Puts in <code>name</code> the terminal the environment names, lowercase, and returns whether it is a multiplexer that stands between the program and the real terminal. Names: tmux, screen (TMUX or STY set, or a TERM naming them; a multiplexer wins over everything else), then from TERM itself kitty, alacritty, foot, wezterm, contour, ghostty, linux (the Linux console), xterm, rxvt, emacs; then, only for a TERM that names no terminal of its own, from the inherited variables kitty, windows-terminal, wezterm, ghostty, iterm2, vscode, apple-terminal, vte, or xterm. Empty when unknown.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1043">src/terminal/ansi.goose:1043</a></p>
+            <p>Puts in <code>name</code> the terminal the environment names, lowercase, and returns whether it is a multiplexer that stands between the program and the real terminal. Names: tmux, screen (TMUX or STY set, or a TERM naming them; a multiplexer wins over everything else), then from TERM itself kitty, alacritty, foot, wezterm, contour, ghostty, linux (the Linux console), xterm (for xterm and xterm-16color too), rxvt, emacs; then, only for a TERM that names no terminal of its own, from the inherited variables kitty, windows-terminal, wezterm, ghostty, iterm2, vscode, apple-terminal, vte, or xterm. Empty when unknown.</p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1064">src/terminal/ansi.goose:1064</a></p>
           </article>
           <article class="api-item" id="loon-color-profile-from" data-api="loon::color_profile_from">
             <h4><a href="#loon-color-profile-from"><code>color_profile_from</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn color_profile_from(environment: const <a href="#loon-terminalenvironment">TerminalEnvironment</a>&amp;) -&gt; <a href="#loon-colorprofile">ColorProfile</a></code></pre>
-            <p>The colour profile the environment shows, with TERM as the gate (see <code>TermKind</code>): 1. NO_COLOR (set and not empty) or TERM=dumb: Monochrome. 2. A Windows console written through the console API (<code>console</code>): TrueColor. 3. A multiplexer (TMUX or STY set, or TERM tmux* or screen*): only its own signals count, because the outer terminal's variables leak in. COLORTERM=truecolor or 24bit or a -direct TERM: TrueColor; else 256color in TERM: Ansi256; else Ansi16. 4. A known-limited TERM (linux, vt*, ansi, cons*, eterm*, rxvt*, xterm, xterm-16color): Ansi256 when it says 256color, else Ansi16, whatever else is set. 5. COLORTERM=truecolor or 24bit, or a -direct TERM: TrueColor. The explicit override for any other TERM. 6. A TERM naming a 24-bit terminal (xterm-kitty, alacritty, foot, wezterm, contour, xterm-ghostty): TrueColor. 7. A TERM with 256color that names no terminal of its own (xterm-256color and the like), refined by the inherited variables: TrueColor for WT_SESSION, KITTY_WINDOW_ID, VTE_VERSION 3600 or more, or TERM_PROGRAM vscode, iTerm.app, WezTerm or ghostty; otherwise Ansi256. Apple's Terminal is not on the list: only some macOS 26 builds show 24-bit colour; the runtime check confirms it. 8. Otherwise Ansi16 (an empty TERM included). Everything below TrueColor that <code>color_check_wanted</code> allows is left to the runtime check in <code>loon_terminal::probe_capabilities</code>, the only thing that raises it.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1099">src/terminal/ansi.goose:1099</a></p>
+            <p>The colour profile the environment shows: 1. NO_COLOR (set and not empty) or TERM=dumb: Monochrome. 2. A Windows console written through the console API (<code>console</code>): TrueColor. 3. The Linux console (TERM linux*): Ansi256 when TERM says 256color, else Ansi16, whatever else is set. It cannot show 24-bit colour (it maps it to its 16 colours), so COLORTERM is not believed there; the one answer that differs from v0.6.0 for a set COLORTERM. 4. COLORTERM=truecolor or 24bit (any case), or a -direct TERM: TrueColor, for every other TERM, as in v0.6.0: xterm, rxvt*, vt*, eterm*, an empty TERM and multiplexers included. Inside GNU screen 4, which shows only 256 colours, an inherited COLORTERM is still believed: a known limit, as in v0.6.0. 5. A multiplexer (TMUX or STY set, or TERM tmux* or screen*): only its own TERM counts, because the outer terminal's variables leak in. 256color in TERM: Ansi256; else Ansi16. 6. Another limited TERM (vt*, ansi, cons*, eterm*, rxvt*): Ansi256 when it says 256color, else Ansi16. 7. A TERM naming a 24-bit terminal (xterm-kitty, alacritty, foot, wezterm, contour, xterm-ghostty): TrueColor. 8. A TERM with 256color that names no terminal of its own (xterm-256color and the like), refined by the inherited variables: TrueColor for WT_SESSION, KITTY_WINDOW_ID, VTE_VERSION 3600 or more, or TERM_PROGRAM vscode, iTerm.app, WezTerm or ghostty; otherwise Ansi256. Apple's Terminal is not on the list: only some macOS 26 builds show 24-bit colour; the runtime check confirms it. 9. Otherwise Ansi16 (xterm, xterm-color and an empty TERM included). Everything below TrueColor that <code>color_check_wanted</code> allows (plain xterm included) is left to the runtime check in <code>loon_terminal::probe_capabilities</code>, the only thing that raises it.</p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1123">src/terminal/ansi.goose:1123</a></p>
           </article>
           <article class="api-item" id="loon-color-check-wanted" data-api="loon::color_check_wanted">
             <h4><a href="#loon-color-check-wanted"><code>color_check_wanted</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn color_check_wanted(environment: const <a href="#loon-terminalenvironment">TerminalEnvironment</a>&amp;) -&gt; bool</code></pre>
-            <p>Whether it is safe and useful to ask the terminal about 24-bit colour: the environment's profile is Ansi256 or Ansi16 and TERM is generic or a multiplexer (which answers for itself). Limited TERMs are not asked: the Linux console, Emacs' term and VT emulators may show the query strings, and the profile they set is the answer.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1125">src/terminal/ansi.goose:1125</a></p>
+            <p>Whether it is safe and useful to ask the terminal about 24-bit colour: the environment's profile is Ansi256 or Ansi16 and TERM is generic (plain xterm included) or a multiplexer (which answers for itself). Limited TERMs are not asked: the Linux console, Emacs' term, rxvt and VT emulators may show the query strings, and the profile they set is the answer.</p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1149">src/terminal/ansi.goose:1149</a></p>
           </article>
           <article class="api-item" id="loon-color-profile-for" data-api="loon::color_profile_for">
             <h4><a href="#loon-color-profile-for"><code>color_profile_for</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn color_profile_for(term: const u8[:], colorterm: const u8[:], no_color: bool = false) -&gt; <a href="#loon-colorprofile">ColorProfile</a></code></pre>
             <p><code>color_profile_from</code> for TERM, COLORTERM and NO_COLOR alone.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1133">src/terminal/ansi.goose:1133</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1157">src/terminal/ansi.goose:1157</a></p>
           </article>
           <article class="api-item" id="loon-detect-color-profile" data-api="loon::detect_color_profile">
             <h4><a href="#loon-detect-color-profile"><code>detect_color_profile</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn detect_color_profile(fallback: <a href="#loon-colorprofile">ColorProfile</a> = <a href="#loon-colorprofile">ColorProfile</a>.Ansi16, console: bool = false) -&gt; <a href="#loon-colorprofile">ColorProfile</a></code></pre>
             <p>The colour profile of this process's environment (<code>color_profile_from</code> over <code>terminal_environment</code>), or <code>fallback</code> when none of the variables it reads is set. <code>console</code> is for a session that writes to a Windows console through the console API.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1143">src/terminal/ansi.goose:1143</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1167">src/terminal/ansi.goose:1167</a></p>
           </article>
           <article class="api-item" id="loon-ansi-text" data-api="loon::ansi_text">
             <h4><a href="#loon-ansi-text"><code>ansi_text</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn ansi_text(out: u8[&gt;..]&amp;, value: const u8[:], style: <a href="#loon-style">Style</a>, profile: <a href="#loon-colorprofile">ColorProfile</a> = <a href="#loon-colorprofile">ColorProfile</a>.TrueColor)</code></pre>
             <p>Append styled text with escape sequences for a color profile.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1163">src/terminal/ansi.goose:1163</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1187">src/terminal/ansi.goose:1187</a></p>
           </article>
           <article class="api-item" id="loon-ansi-hyperlink" data-api="loon::ansi_hyperlink">
             <h4><a href="#loon-ansi-hyperlink"><code>ansi_hyperlink</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn ansi_hyperlink(out: u8[&gt;..]&amp;, url: const u8[:], label: const u8[:], style: <a href="#loon-style">Style</a> = <a href="#loon-style">Style</a> { .. }, profile: <a href="#loon-colorprofile">ColorProfile</a> = <a href="#loon-colorprofile">ColorProfile</a>.TrueColor) -&gt; bool</code></pre>
             <p>Append an OSC 8 hyperlink around a label. Returns <code>false</code> if the URL contains control characters.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1169">src/terminal/ansi.goose:1169</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1193">src/terminal/ansi.goose:1193</a></p>
           </article>
           <article class="api-item" id="loon-max-clipboard-bytes" data-api="loon::MAX_CLIPBOARD_BYTES">
             <h4><a href="#loon-max-clipboard-bytes"><code>MAX_CLIPBOARD_BYTES</code></a><span class="api-kind">const</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>const MAX_CLIPBOARD_BYTES = 74994</code></pre>
             <p>The most text one clipboard write carries. Terminals limit the length of the sequence they accept (about 100 000 bytes in several); this much text encodes to 99 992 base64 characters.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1189">src/terminal/ansi.goose:1189</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1213">src/terminal/ansi.goose:1213</a></p>
           </article>
           <article class="api-item" id="loon-ansi-clipboard" data-api="loon::ansi_clipboard">
             <h4><a href="#loon-ansi-clipboard"><code>ansi_clipboard</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn ansi_clipboard(out: u8[&gt;..]&amp;, text: const u8[:], limit: i64 = MAX_CLIPBOARD_BYTES) -&gt; bool</code></pre>
             <p>Write the OSC 52 sequence that puts <code>text</code> on the system clipboard, replacing <code>out</code>. False, with <code>out</code> empty, when the text is longer than <code>limit</code> bytes. Whether a terminal accepts it is reported by <code>TerminalCapabilities.clipboard</code>; <code>loon_terminal::copy_to_clipboard</code> checks that and writes it.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1215">src/terminal/ansi.goose:1215</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1239">src/terminal/ansi.goose:1239</a></p>
           </article>
           <article class="api-item" id="loon-ansi-snapshot" data-api="loon::ansi_snapshot">
             <h4><a href="#loon-ansi-snapshot"><code>ansi_snapshot</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn ansi_snapshot(frame: const <a href="#loon-frame">Frame</a>&amp;, out: u8[&gt;..]&amp;, profile: <a href="#loon-colorprofile">ColorProfile</a> = <a href="#loon-colorprofile">ColorProfile</a>.TrueColor)</code></pre>
             <p>Append a frame as text with style escape sequences for a color profile.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1245">src/terminal/ansi.goose:1245</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1269">src/terminal/ansi.goose:1269</a></p>
           </article>
           <article class="api-item" id="loon-encode-frame" data-api="loon::encode_frame">
             <h4><a href="#loon-encode-frame"><code>encode_frame</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn encode_frame(before: const <a href="#loon-frame">Frame</a>&amp;, after: const <a href="#loon-frame">Frame</a>&amp;, area: <a href="#loon-rect">Rect</a>, mode: <a href="#loon-viewportmode">ViewportMode</a>, out: u8[&gt;..]&amp;, force: bool = false, profile: <a href="#loon-colorprofile">ColorProfile</a> = <a href="#loon-colorprofile">ColorProfile</a>.TrueColor) -&gt; bool</code></pre>
             <p>A frame is staged independently of the write. Commit the memory display only once the caller has successfully sent the entire output buffer.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1256">src/terminal/ansi.goose:1256</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1280">src/terminal/ansi.goose:1280</a></p>
           </article>
           <article class="api-item" id="loon-stage-frame" data-api="loon::stage_frame">
             <h4><a href="#loon-stage-frame"><code>stage_frame</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn stage_frame(presentation: const <a href="#loon-presentation">Presentation</a>&amp;, display: const <a href="#loon-frame">Frame</a>&amp;, frame: const <a href="#loon-frame">Frame</a>&amp;, options: <a href="#loon-terminaloptions">TerminalOptions</a>, out: u8[&gt;..]&amp;) -&gt; bool</code></pre>
             <p>Encode the output for presenting a frame in a session without changing the remembered display.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1311">src/terminal/ansi.goose:1311</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1335">src/terminal/ansi.goose:1335</a></p>
           </article>
           <article class="api-item" id="loon-commit-frame" data-api="loon::commit_frame">
             <h4><a href="#loon-commit-frame"><code>commit_frame</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn commit_frame(presentation: <a href="#loon-presentation">Presentation</a>&amp;, display: <a href="#loon-frame">Frame</a>&amp;, frame: const <a href="#loon-frame">Frame</a>&amp;, options: <a href="#loon-terminaloptions">TerminalOptions</a>)</code></pre>
             <p>Record a staged frame as shown after the whole write succeeded.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1318">src/terminal/ansi.goose:1318</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1342">src/terminal/ansi.goose:1342</a></p>
           </article>
           <article class="api-item" id="loon-ansi-insert-before" data-api="loon::ansi_insert_before">
             <h4><a href="#loon-ansi-insert-before"><code>ansi_insert_before</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn ansi_insert_before(options: <a href="#loon-terminaloptions">TerminalOptions</a>, log: const <a href="#loon-frame">Frame</a>&amp;, display: const <a href="#loon-frame">Frame</a>&amp;, out: u8[&gt;..]&amp;) -&gt; bool</code></pre>
             <p>Encode printing a log frame above an inline viewport and repainting below it.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1326">src/terminal/ansi.goose:1326</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1350">src/terminal/ansi.goose:1350</a></p>
           </article>
           <article class="api-item" id="loon-ansi-scroll-region" data-api="loon::ansi_scroll_region">
             <h4><a href="#loon-ansi-scroll-region"><code>ansi_scroll_region</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn ansi_scroll_region(options: <a href="#loon-terminaloptions">TerminalOptions</a>, start: i32, end: i32, rows: i32, out: u8[&gt;..]&amp;) -&gt; bool</code></pre>
             <p>Encode scrolling a range of rows in a fullscreen viewport.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1343">src/terminal/ansi.goose:1343</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1367">src/terminal/ansi.goose:1367</a></p>
           </article>
           <article class="api-item" id="loon-sizereport" data-api="loon::SizeReport">
             <h4><a href="#loon-sizereport"><code>SizeReport</code></a><span class="api-kind">struct</span><span class="api-ns">loon</span></h4>
@@ -2594,25 +2594,25 @@ Generic,     // anything else: xterm-256color, a 256color TERM of another progra
             <details class="api-fields"><summary>Fields (3)</summary><pre tabindex="0"><code>size:  TerminalSize = TerminalSize { 0, 0 },
 start: i64          = 0,
 end:   i64          = 0,</code></pre></details>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1366">src/terminal/ansi.goose:1366</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1390">src/terminal/ansi.goose:1390</a></p>
           </article>
           <article class="api-item" id="loon-paste-begin" data-api="loon::PASTE_BEGIN">
             <h4><a href="#loon-paste-begin"><code>PASTE_BEGIN</code></a><span class="api-kind">const</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>const PASTE_BEGIN = "\x1b[200~"</code></pre>
             <p>The bracketed paste start sequence.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1372">src/terminal/ansi.goose:1372</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1396">src/terminal/ansi.goose:1396</a></p>
           </article>
           <article class="api-item" id="loon-paste-end" data-api="loon::PASTE_END">
             <h4><a href="#loon-paste-end"><code>PASTE_END</code></a><span class="api-kind">const</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>const PASTE_END = "\x1b[201~"</code></pre>
             <p>The bracketed paste end sequence.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1373">src/terminal/ansi.goose:1373</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1397">src/terminal/ansi.goose:1397</a></p>
           </article>
           <article class="api-item" id="loon-size-report" data-api="loon::size_report">
             <h4><a href="#loon-size-report"><code>size_report</code></a><span class="api-kind">fn</span><span class="api-ns">loon</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn size_report(data: const u8[:]) -&gt; <a href="#loon-sizereport">SizeReport</a></code></pre>
             <p>XTerm's text-area-size response is CSI 8 ; rows ; columns t.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1388">src/terminal/ansi.goose:1388</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/ansi.goose#L1412">src/terminal/ansi.goose:1412</a></p>
           </article>
         </section>
         <section id="api-session" class="api-module">
@@ -2658,43 +2658,43 @@ end:   i64          = 0,</code></pre></details>
             <h4><a href="#loon-terminal-read-event"><code>read_event</code></a><span class="api-kind">fn</span><span class="api-ns">loon_terminal</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn read_event&lt;Session&gt;(session: Session&amp;, decoder: <a href="#loon-terminal-eventdecoder">EventDecoder</a>&amp;, text: u8[&gt;..]&amp;, timeout_ms: i32 = 100) -&gt; <a href="#loon-terminal-event">Event</a></code></pre>
             <p>Read and decode one event, waiting up to <code>timeout_ms</code>. Keep the <code>decoder</code> between calls. Paste text is written to <code>text</code>.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/session.goose#L69">src/terminal/session.goose:69</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/session.goose#L78">src/terminal/session.goose:78</a></p>
           </article>
           <article class="api-item" id="loon-terminal-show" data-api="loon_terminal::show">
             <h4><a href="#loon-terminal-show"><code>show</code></a><span class="api-kind">fn</span><span class="api-ns">loon_terminal</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn show&lt;Session&gt;(session: Session&amp;, display: <a href="#loon-frame">loon::Frame</a>&amp;, frame: const <a href="#loon-frame">loon::Frame</a>&amp;) -&gt; bool</code></pre>
             <p>Present a frame, writing only what differs from <code>display</code>.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/session.goose#L116">src/terminal/session.goose:116</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/session.goose#L133">src/terminal/session.goose:133</a></p>
           </article>
           <article class="api-item" id="loon-terminal-run" data-api="loon_terminal::run">
             <h4><a href="#loon-terminal-run"><code>run</code></a><span class="api-kind">fn</span><span class="api-ns">loon_terminal</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn run&lt;Session, Use: fn(Session&amp;) -&gt; bool&gt;(options: <a href="#loon-terminaloptions">loon::TerminalOptions</a> = <a href="#loon-terminaloptions">loon::TerminalOptions</a> { .. }) -&gt; bool</code></pre>
             <p>Open a session (the platform backend's when no session type is given), run the block and always close it. Returns the block's result, or <code>false</code> if the session could not open.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/session.goose#L129">src/terminal/session.goose:129</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/session.goose#L146">src/terminal/session.goose:146</a></p>
           </article>
           <article class="api-item" id="loon-terminal-draw" data-api="loon_terminal::draw">
             <h4><a href="#loon-terminal-draw"><code>draw</code></a><span class="api-kind">fn</span><span class="api-ns">loon_terminal</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn draw&lt;Session, Paint: fn(<a href="#loon-frame">loon::Frame</a>&amp;)&gt;(session: Session&amp;, display: <a href="#loon-frame">loon::Frame</a>&amp;, frame: <a href="#loon-frame">loon::Frame</a>&amp;) -&gt; bool</code></pre>
             <p>Begin a blank frame at the viewport size, run <code>Paint</code> on it and present it with <code>show</code>.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/session.goose#L138">src/terminal/session.goose:138</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/session.goose#L155">src/terminal/session.goose:155</a></p>
           </article>
           <article class="api-item" id="loon-terminal-try-draw" data-api="loon_terminal::try_draw">
             <h4><a href="#loon-terminal-try-draw"><code>try_draw</code></a><span class="api-kind">fn</span><span class="api-ns">loon_terminal</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn try_draw&lt;Session, Paint: fn(<a href="#loon-frame">loon::Frame</a>&amp;) -&gt; bool&gt;(session: Session&amp;, display: <a href="#loon-frame">loon::Frame</a>&amp;, frame: <a href="#loon-frame">loon::Frame</a>&amp;) -&gt; bool</code></pre>
             <p>Like <code>draw</code>, but <code>Paint</code> returns <code>false</code> to skip presenting.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/session.goose#L145">src/terminal/session.goose:145</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/session.goose#L162">src/terminal/session.goose:162</a></p>
           </article>
           <article class="api-item" id="loon-terminal-insert-before" data-api="loon_terminal::insert_before">
             <h4><a href="#loon-terminal-insert-before"><code>insert_before</code></a><span class="api-kind">fn</span><span class="api-ns">loon_terminal</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn insert_before&lt;Session, Paint: fn(<a href="#loon-frame">loon::Frame</a>&amp;)&gt;(session: Session&amp;, display: const <a href="#loon-frame">loon::Frame</a>&amp;, height: i32) -&gt; bool</code></pre>
             <p>Repaint the last displayed frame below the inserted rows.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/session.goose#L153">src/terminal/session.goose:153</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/session.goose#L170">src/terminal/session.goose:170</a></p>
           </article>
           <article class="api-item" id="loon-terminal-scroll-region" data-api="loon_terminal::scroll_region">
             <h4><a href="#loon-terminal-scroll-region"><code>scroll_region</code></a><span class="api-kind">fn</span><span class="api-ns">loon_terminal</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn scroll_region&lt;Session&gt;(session: Session&amp;, start: i32, end: i32, rows: i32) -&gt; bool</code></pre>
             <p>End is exclusive. A positive row count scrolls up and a negative one scrolls down.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/session.goose#L168">src/terminal/session.goose:168</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/session.goose#L185">src/terminal/session.goose:185</a></p>
           </article>
         </section>
         <section id="api-live" class="api-module">
@@ -2930,7 +2930,7 @@ trapped:      bool                  = false,</code></pre></details>
         </section>
         <section id="api-events" class="api-module">
           <h3>Events and input decoding</h3>
-          <p class="api-file"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/events.goose">src/terminal/events.goose</a> · 17 items</p>
+          <p class="api-file"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/events.goose">src/terminal/events.goose</a> · 20 items</p>
           <article class="api-item" id="loon-terminal-keycode" data-api="loon_terminal::KeyCode">
             <h4><a href="#loon-terminal-keycode"><code>KeyCode</code></a><span class="api-kind">enum</span><span class="api-ns">loon_terminal</span></h4>
             <pre class="api-sig" tabindex="0"><code>enum KeyCode { Character, Escape, Enter, Tab, Backspace, Up, Down, Left, Right, Home, End, Insert, Delete, PageUp, PageDown, Function }</code></pre>
@@ -2999,7 +2999,7 @@ modifiers: Modifiers = Modifiers { .. },</code></pre></details>
             <h4><a href="#loon-terminal-eventdecoder"><code>EventDecoder</code></a><span class="api-kind">struct</span><span class="api-ns">loon_terminal</span></h4>
             <pre class="api-sig" tabindex="0"><code>root struct EventDecoder</code></pre>
             <p>Decoder state that keeps partial UTF-8 and escape sequences between reads.</p>
-            <details class="api-fields"><summary>Fields (8)</summary><pre tabindex="0"><code>bytes:           u8[&gt;..] = [],
+            <details class="api-fields"><summary>Fields (14)</summary><pre tabindex="0"><code>bytes:           u8[&gt;..] = [],
 consumed:        i64     = 0,
 pasting:         bool    = false,
 paste_scan:      i64     = 0,
@@ -3007,9 +3007,23 @@ escape_deadline: i64     = 0,
 // The first half of a surrogate pair a win32-input-mode report carried, waiting for the second. Any other key
 // clears it.
 surrogate: i64 = 0,
-// Inside a terminal string or an overlong sequence whose start was already reported (see `next_event`):
-// the rest is discarded up to its terminator, or until the input has been quiet for STRING_TIMEOUT_NS.
+// Whether a terminal reply string can start here (see `ReplyStrings`, `expect_replies` and `next_event`).
+replies: ReplyStrings = ReplyStrings.Off,
+// With `replies` Expected: the `clock_ns` time at which `read_event` stops expecting them; 0 for no limit.
+replies_until: i64 = 0,
+// The `clock_ns` time at which the open reply string ends whatever arrives (STRING_LIMIT_NS after it began);
+// 0 while no string is open. Set by `read_event`.
+string_until: i64 = 0,
+// A reply string is open at the start of `bytes`, waiting for its end; it runs to its end even if replies stop
+// being expected meanwhile.
+string_open: bool = false,
+// The open string began with a C1 byte, so the C1 ST (0x9C) also ends it.
+string_c1: bool = false,
+// Inside a reply string longer than MAX_STRING or a sequence longer than MAX_SEQUENCE whose start was already
+// reported (see `next_event`): the rest is discarded up to its end.
 discarding: Discard = Discard.None,
+// Bytes discarded since the string passed MAX_STRING; at MAX_DISCARD decoding resumes.
+discarded: i64 = 0,
 // Read a line feed (byte 10) as Enter, as v0.6.0 did, instead of Ctrl+J. For callers that feed text with
 // `\n` line ends, or terminals that send a line feed for Enter.
 line_feed_enter: bool = false,</code></pre></details>
@@ -3019,43 +3033,61 @@ line_feed_enter: bool = false,</code></pre></details>
             <h4><a href="#loon-terminal-discard"><code>Discard</code></a><span class="api-kind">enum</span><span class="api-ns">loon_terminal</span></h4>
             <pre class="api-sig" tabindex="0"><code>enum Discard { None, String, Sequence }</code></pre>
             <p>What the decoder is discarding: nothing, the rest of a control string (DCS, SOS, PM, APC or OSC), or the rest of a control sequence longer than MAX_SEQUENCE.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/events.goose#L53">src/terminal/events.goose:53</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/events.goose#L67">src/terminal/events.goose:67</a></p>
           </article>
           <article class="api-item" id="loon-terminal-max-event-bytes" data-api="loon_terminal::MAX_EVENT_BYTES">
             <h4><a href="#loon-terminal-max-event-bytes"><code>MAX_EVENT_BYTES</code></a><span class="api-kind">const</span><span class="api-ns">loon_terminal</span></h4>
             <pre class="api-sig" tabindex="0"><code>const MAX_EVENT_BYTES = 1048576</code></pre>
             <p>Limit on bytes the decoder buffers.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/events.goose#L55">src/terminal/events.goose:55</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/events.goose#L69">src/terminal/events.goose:69</a></p>
           </article>
           <article class="api-item" id="loon-terminal-max-sequence" data-api="loon_terminal::MAX_SEQUENCE">
             <h4><a href="#loon-terminal-max-sequence"><code>MAX_SEQUENCE</code></a><span class="api-kind">const</span><span class="api-ns">loon_terminal</span></h4>
             <pre class="api-sig" tabindex="0"><code>const MAX_SEQUENCE = 64</code></pre>
             <p>Longest escape sequence the decoder accepts.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/events.goose#L56">src/terminal/events.goose:56</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/events.goose#L70">src/terminal/events.goose:70</a></p>
+          </article>
+          <article class="api-item" id="loon-terminal-replystrings" data-api="loon_terminal::ReplyStrings">
+            <h4><a href="#loon-terminal-replystrings"><code>ReplyStrings</code></a><span class="api-kind">enum</span><span class="api-ns">loon_terminal</span></h4>
+            <pre class="api-sig" tabindex="0"><code>enum ReplyStrings { Off, Expected, Always }</code></pre>
+            <p>When ESC P (DCS), ESC ] (OSC) and ESC _ (APC), or their C1 bytes 0x90, 0x9D and 0x9F, can start a terminal reply string. Those are also what Alt+P, Alt+] and Alt+_ send, so: - Off (the default): never; they are the Alt keys, decoded as in v0.6.0 with no extra wait. - Expected: while replies to queries the program sent may still arrive. <code>probe_capabilities</code> sets it when the terminal did not answer its last query in time, and decoding that answer (the device attributes reply, <code>CSI ? ... c</code>) or <code>replies_until</code> ends it. Callers that send queries of their own use <code>expect_replies</code> and <code>stop_expecting_replies</code>. - Always: for programs that read replies at any time (OSC 52 clipboard reads, queries of their own). Set the field. Even then an introducer starts a string only when the byte after it is one a reply begins with: for DCS a digit, <code>&amp;gt;</code>, <code>+</code>, <code>$</code> or <code>!</code>; for OSC a digit; for APC <code>G</code> (kitty graphics). Otherwise it is the Alt key and that byte. SOS (ESC X) and PM (ESC ^) never start one: no terminal replies with them.</p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/events.goose#L83">src/terminal/events.goose:83</a></p>
+          </article>
+          <article class="api-item" id="loon-terminal-expect-replies" data-api="loon_terminal::expect_replies">
+            <h4><a href="#loon-terminal-expect-replies"><code>expect_replies</code></a><span class="api-kind">fn</span><span class="api-ns">loon_terminal</span></h4>
+            <pre class="api-sig" tabindex="0"><code>fn expect_replies(decoder: <a href="#loon-terminal-eventdecoder">EventDecoder</a>&amp;, until: i64 = 0)</code></pre>
+            <p>Expect terminal reply strings (<code>ReplyStrings.Expected</code>) after sending queries: until the device attributes reply is decoded, <code>stop_expecting_replies</code>, or the <code>clock_ns</code> time <code>until</code> (0 for no limit; <code>read_event</code> checks it). Leaves Always as it is.</p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/events.goose#L102">src/terminal/events.goose:102</a></p>
+          </article>
+          <article class="api-item" id="loon-terminal-stop-expecting-replies" data-api="loon_terminal::stop_expecting_replies">
+            <h4><a href="#loon-terminal-stop-expecting-replies"><code>stop_expecting_replies</code></a><span class="api-kind">fn</span><span class="api-ns">loon_terminal</span></h4>
+            <pre class="api-sig" tabindex="0"><code>fn stop_expecting_replies(decoder: <a href="#loon-terminal-eventdecoder">EventDecoder</a>&amp;)</code></pre>
+            <p>Stop expecting reply strings (Expected becomes Off; Always is left as it is). A string already open runs to its end.</p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/events.goose#L114">src/terminal/events.goose:114</a></p>
           </article>
           <article class="api-item" id="loon-terminal-feed-events" data-api="loon_terminal::feed_events">
             <h4><a href="#loon-terminal-feed-events"><code>feed_events</code></a><span class="api-kind">fn</span><span class="api-ns">loon_terminal</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn feed_events(decoder: <a href="#loon-terminal-eventdecoder">EventDecoder</a>&amp;, bytes: const u8[:]) -&gt; bool</code></pre>
             <p>Add raw bytes to the decoder. Returns <code>false</code> if its buffer limit would be exceeded.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/events.goose#L63">src/terminal/events.goose:63</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/events.goose#L119">src/terminal/events.goose:119</a></p>
           </article>
           <article class="api-item" id="loon-terminal-console-key-character" data-api="loon_terminal::console_key_character">
             <h4><a href="#loon-terminal-console-key-character"><code>console_key_character</code></a><span class="api-kind">fn</span><span class="api-ns">loon_terminal</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn console_key_character(virtual_key: i32) -&gt; i64</code></pre>
             <p>The character an unshifted key with this Windows virtual-key code types on a US layout: letters, digits, space and the punctuation keys (VK_OEM_*). Zero for any other key. Used when a key report carries no character, as with Ctrl+. or Ctrl+/, which type nothing.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/events.goose#L182">src/terminal/events.goose:182</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/events.goose#L238">src/terminal/events.goose:238</a></p>
           </article>
           <article class="api-item" id="loon-terminal-console-key-event" data-api="loon_terminal::console_key_event">
             <h4><a href="#loon-terminal-console-key-event"><code>console_key_event</code></a><span class="api-kind">fn</span><span class="api-ns">loon_terminal</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn console_key_event(virtual_key: i32, unit: i64, down: bool, controls: i64, repeat: i64 = 1) -&gt; <a href="#loon-terminal-event">Event</a></code></pre>
             <p>The key a Windows console key record describes: its virtual-key code, the UTF-16 unit it typed (0 for none), whether it went down, its control-key state (the dwControlKeyState bits) and its repeat count. This is what Loon's Windows console session reads and what win32-input-mode (<code>CSI Vk;Sc;Uc;Kd;Cs;Rc _</code>, Windows Terminal) sends, so both deliver the same keys. Event.Idle for a key that is only a modifier (Shift, Ctrl, Alt, the Windows keys, the lock keys).</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/events.goose#L197">src/terminal/events.goose:197</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/events.goose#L253">src/terminal/events.goose:253</a></p>
           </article>
           <article class="api-item" id="loon-terminal-next-event" data-api="loon_terminal::next_event">
             <h4><a href="#loon-terminal-next-event"><code>next_event</code></a><span class="api-kind">fn</span><span class="api-ns">loon_terminal</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn next_event(decoder: <a href="#loon-terminal-eventdecoder">EventDecoder</a>&amp;, text: u8[&gt;..]&amp;, flush: bool = false) -&gt; <a href="#loon-terminal-event">Event</a></code></pre>
-            <p>The next event in the decoder's bytes, or Idle when they hold no complete one. <code>flush</code> (the caller's escape timeout, see <code>read_event</code>) completes a lone ESC as the Escape key and a partial UTF-8 character as what it is.  Terminal replies are never keys. A control string (DCS <code>ESC P</code>, SOS <code>ESC X</code>, PM <code>ESC ^</code>, APC <code>ESC _</code>, OSC <code>ESC ]</code>, or their C1 bytes) up to its ST or BEL is one Unknown event with its bytes in <code>text</code>. One that has not ended waits for more bytes; at <code>flush</code>, or once it is longer than MAX_STRING, what has arrived is reported as Unknown and the rest is discarded as it arrives, up to the terminator or until the input has been quiet for STRING_TIMEOUT_NS (<code>decoder.discarding</code>). A control sequence longer than MAX_SEQUENCE is reported once and discarded up to its final byte the same way.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/events.goose#L406">src/terminal/events.goose:406</a></p>
+            <p>The next event in the decoder's bytes, or Idle when they hold no complete one. <code>flush</code> (the caller's escape timeout, see <code>read_event</code>) completes a lone ESC as the Escape key and a partial UTF-8 character as what it is.  Terminal replies are not keys. While <code>decoder.replies</code> allows it (see <code>ReplyStrings</code>), a reply string (DCS <code>ESC P</code>, OSC <code>ESC ]</code> or APC <code>ESC _</code>, or their C1 bytes, with a reply-shaped first byte) up to its ST or BEL is one Unknown event with its bytes in <code>text</code>. CAN or SUB cancels it, and an ESC other than ST abandons it there: what arrived is the Unknown and the ESC is decoded next. A string that has not ended waits for more bytes; at <code>flush</code> (the caller's quiet or time limit, see STRING_QUIET_NS) what arrived is the Unknown and the string is over. One longer than MAX_STRING is reported then and the rest discarded as it arrives, up to its end or MAX_DISCARD bytes (<code>decoder.discarding</code>). A control sequence longer than MAX_SEQUENCE is reported once and discarded up to its final byte the same way. Decoding the device attributes reply ends Expected.</p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/events.goose#L478">src/terminal/events.goose:478</a></p>
           </article>
         </section>
         <section id="api-keys" class="api-module">
@@ -3406,20 +3438,20 @@ true_color: bool = false,</code></pre></details>
           <article class="api-item" id="loon-terminal-probe-capabilities" data-api="loon_terminal::probe_capabilities">
             <h4><a href="#loon-terminal-probe-capabilities"><code>probe_capabilities</code></a><span class="api-kind">fn</span><span class="api-ns">loon_terminal</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn probe_capabilities&lt;Session&gt;(session: Session&amp;, decoder: <a href="#loon-terminal-eventdecoder">EventDecoder</a>&amp;, timeout_ms: i32 = 200, fallback: <a href="#loon-terminal-terminalcapabilities">TerminalCapabilities</a> = detect_capabilities()) -&gt; <a href="#loon-terminal-terminalcapabilities">TerminalCapabilities</a></code></pre>
-            <p>Ask the terminal what it is and what it supports, then fall back to <code>fallback</code> for anything it does not answer within <code>timeout_ms</code>. The query asks for the kitty keyboard flags (<code>CSI ? u</code>), the terminal's name and version (XTVERSION) and the primary device attributes, last. Every terminal answers the last query, so a reply to it means the earlier ones were answered or are not supported, and the wait ends at once. Without a terminal that answers, the full timeout elapses. Input typed meanwhile is fed to <code>decoder</code> in order. Call it right after the session opens, before the first frame. On a console that reports key releases itself (Windows) nothing is asked and <code>keyboard</code> is Console.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/capabilities.goose#L268">src/terminal/capabilities.goose:268</a></p>
+            <p>Ask the terminal what it is and what it supports, then fall back to <code>fallback</code> for anything it does not answer within <code>timeout_ms</code>. The query asks for the kitty keyboard flags (<code>CSI ? u</code>), the terminal's name and version (XTVERSION) and the primary device attributes, last. Every terminal answers the last query, so a reply to it means the earlier ones were answered or are not supported, and the wait ends at once. Without a terminal that answers, the full timeout elapses, and <code>decoder</code> then expects the late replies (see <code>loon_terminal::ReplyStrings</code>) until the device attributes reply arrives or 10 seconds pass, so they do not become keys. Input typed meanwhile is fed to <code>decoder</code> in order. Call it right after the session opens, before the first frame. On a console that reports key releases itself (Windows) nothing is asked and <code>keyboard</code> is Console.</p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/capabilities.goose#L274">src/terminal/capabilities.goose:274</a></p>
           </article>
           <article class="api-item" id="loon-terminal-upgrade-color" data-api="loon_terminal::upgrade_color">
             <h4><a href="#loon-terminal-upgrade-color"><code>upgrade_color</code></a><span class="api-kind">fn</span><span class="api-ns">loon_terminal</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn upgrade_color&lt;Session&gt;(session: Session&amp;, capabilities: <a href="#loon-terminal-terminalcapabilities">TerminalCapabilities</a>) -&gt; bool</code></pre>
             <p>Raise the session's colour profile to true colour when the terminal confirmed it (<code>true_color_reply</code>: it kept a 24-bit colour or reported the RGB capability). True when it changed; the next frame repaints in the new profile. It never lowers a profile, never touches Monochrome, and never raises a profile the application chose itself: one that differs from what the environment gave (<code>environment_color</code>). To keep a profile whatever the terminal says, do not call it.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/capabilities.goose#L336">src/terminal/capabilities.goose:336</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/capabilities.goose#L345">src/terminal/capabilities.goose:345</a></p>
           </article>
           <article class="api-item" id="loon-terminal-copy-to-clipboard" data-api="loon_terminal::copy_to_clipboard">
             <h4><a href="#loon-terminal-copy-to-clipboard"><code>copy_to_clipboard</code></a><span class="api-kind">fn</span><span class="api-ns">loon_terminal</span></h4>
             <pre class="api-sig" tabindex="0"><code>fn copy_to_clipboard&lt;Session&gt;(session: Session&amp;, capabilities: <a href="#loon-terminal-terminalcapabilities">TerminalCapabilities</a>, text: const u8[:]) -&gt; bool</code></pre>
             <p>Put <code>text</code> on the system clipboard through the terminal (OSC 52), when <code>capabilities.clipboard</code> says the terminal accepts it and the text fits in <code>MAX_CLIPBOARD_BYTES</code>. False otherwise, and when the write fails; the application can then keep the text itself (for example <code>loon::code_clipboard</code>). Terminals may still ask the user or ignore the request, and nothing reports that back.</p>
-            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/capabilities.goose#L348">src/terminal/capabilities.goose:348</a></p>
+            <p class="api-source"><a href="https://github.com/nicodes/loon/blob/v0.7.0/src/terminal/capabilities.goose#L357">src/terminal/capabilities.goose:357</a></p>
           </article>
         </section>
       </div>
