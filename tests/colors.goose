@@ -439,7 +439,7 @@ fn distinct_runs(indices: const i32[:], entries: i32[>..]&, lengths: i32[>..]&) 
 // Three more gradients at 256 colours, so the rule is not fitted to one: each entry keeps its colour's chroma and
 // hue, lightness follows the gradient, and nothing is worse than one colour at a time.
 fn ramp_gradients() {
-    // Orpheo's signal scale: near-black through deep purple, crimson and orange to pale yellow, in 32 steps. One
+    // A signal scale: near-black through deep purple, crimson and orange to pale yellow, in 32 steps. One
     // colour at a time it fades to dusty pink at 167 in the crimson; v0.7.0 went 131 and 167 there and began at navy
     // 17. The near-black end is a grey.
     let signal = [loon::GradientStop { 0.0, 0x1b1030 }, loon::GradientStop { 1.0 / 6.0, 0x45125a },
