@@ -33,13 +33,22 @@ fn input<Session>(session: Session&, out: u8[>..]&, timeout_ms: i32 = 100) -> lo
     return session.input(out, timeout_ms);
 }
 
-// Let a terminal sequence finish even when the caller uses short timer waits.
+// When `read_event` stops waiting for more of what the decoder holds and decodes it as it is (`flush`):
+// - an open reply string: once the input has been quiet for STRING_QUIET_NS, or STRING_LIMIT_NS after it began;
+// - an overlong sequence being discarded: once the input has been quiet for STRING_QUIET_NS;
+// - a lone reply introducer while replies are expected: after STRING_QUIET_NS, so a reply split after it on a slow
+//   link is still read as one;
+// - any other ESC, or a partial character: after 50 ms (the escape timeout).
+// 0 when nothing is waiting.
 fn detail_escape_deadline(decoder: EventDecoder&, now: i64) -> i64 {
-    if decoder.discarding != Discard.None {
-        // The rest of a terminal string or overlong sequence: discarding ends once the input is quiet.
-        if decoder.escape_deadline == 0 { decoder.escape_deadline = now + STRING_TIMEOUT_NS; }
-    } else if decoder.pasting || decoder.consumed == decoder.bytes.len
-              || (decoder.bytes[decoder.consumed] != 27 && detail_string_start(decoder.bytes[decoder.consumed..], false) == 0) {
+    let bytes = decoder.bytes[decoder.consumed..];
+    let start = if decoder.pasting || bytes.len == 0 { 0 } else { detail_string_start(bytes, false, detail_reply_mode(decoder)) };
+    if decoder.discarding == Discard.String || start > 0 {
+        if decoder.string_until == 0 { decoder.string_until = now + STRING_LIMIT_NS; }
+        if decoder.escape_deadline == 0 { decoder.escape_deadline = min(now + STRING_QUIET_NS, decoder.string_until); }
+    } else if decoder.discarding == Discard.Sequence || start < 0 {
+        if decoder.escape_deadline == 0 { decoder.escape_deadline = now + STRING_QUIET_NS; }
+    } else if decoder.pasting || bytes.len == 0 || bytes[0] != 27 {
         decoder.escape_deadline = 0;
     } else if decoder.escape_deadline == 0 {
         decoder.escape_deadline = now + 50000000;
@@ -75,6 +84,9 @@ fn read_event<Session>(session: Session&, decoder: EventDecoder&, text: u8[>..]&
             let kind = kind_of(session.detail_take());
             if kind != Interruption.None { return Event.Interrupt { kind }; }
         }
+        if decoder.replies == ReplyStrings.Expected && decoder.replies_until > 0 && clock_ns() >= decoder.replies_until {
+            stop_expecting_replies(decoder);
+        }
         let decoded = next_event(decoder, text);
         let event = detail_keyboard_interrupt(session, decoded);
         if event != decoded {
@@ -105,8 +117,13 @@ fn read_event<Session>(session: Session&, decoder: EventDecoder&, text: u8[>..]&
                     decoder.pasting = false;
                     decoder.paste_scan = 0;
                     decoder.escape_deadline = 0;
+                    decoder.discarding = Discard.None;
+                    decoder.string_open = false;
+                    decoder.string_until = 0;
                     return Event.Error;
                 }
+                // Each byte of an open reply string restarts its quiet wait.
+                if decoder.discarding != Discard.None || decoder.string_until != 0 { decoder.escape_deadline = 0; }
                 read_once = true;
             },
         }

@@ -310,7 +310,14 @@ fn detail_hue(rgb: u32) -> i32 {
 fn detail_hue_turn(a: i32, b: i32) -> i32 { return (a - b + 540) % 360 - 180; }
 
 const RAMP_CANDIDATES = 8;
+// Costs of a candidate entry: the square of a hue error (weighed by chroma), and of the chroma gap for a grey shown
+// for a colour with a hue or the reverse.
 const RAMP_CHROMA_WEIGHT: i64 = 40;
+const RAMP_HUE_WEIGHT:    i64 = 40;
+// The gradient's hue turn is measured over this many colours; where it holds still, a step that turns hue costs
+// RAMP_STILL_TURN a degree (a step against its turn costs 500 a degree).
+const RAMP_HUE_WINDOW = 8;
+const RAMP_STILL_TURN: i64 = 50;
 
 // The chroma of an RGB colour: its strongest channel minus its weakest.
 fn detail_chroma(rgb: u32) -> i32 {
@@ -323,7 +330,8 @@ fn detail_chroma(rgb: u32) -> i32 {
 // What can go wrong when a gradient is converted to palette entries `shown` (one per colour): steps between
 // entries whose lightness moves against the gradient's (`reversals`), colours with a hue shown as greys
 // (`greyed`), and steps whose hue turns against the gradient's (`turns`).
-struct RampFaults { reversals: i64 = 0, greyed: i64 = 0, turns: i64 = 0 }
+// `bands` counts the runs of one entry, and `hued` those runs whose entry shows a hue where the gradient has one.
+struct RampFaults { reversals: i64 = 0, greyed: i64 = 0, turns: i64 = 0, bands: i64 = 0, hued: i64 = 0 }
 
 // The `RampFaults` of converting `colors` to the palette entries `shown`, one per colour.
 fn ramp_faults(colors: const u32[:], shown: const i32[:]) -> RampFaults {
@@ -331,7 +339,10 @@ fn ramp_faults(colors: const u32[:], shown: const i32[:]) -> RampFaults {
     for t in colors.len {
         let entry = detail_ansi_rgb(shown[t]);
         if detail_hue(colors[t]) >= 0 && detail_hue(entry) < 0 { faults.greyed++; }
-        if t == 0 || shown[t] == shown[t - 1] { continue; }
+        if t > 0 && shown[t] == shown[t - 1] { continue; }
+        faults.bands++;
+        if detail_hue(colors[t]) >= 0 && detail_hue(entry) >= 0 { faults.hued++; }
+        if t == 0 { continue; }
         let c = colors[t];
         let p = colors[t - 1];
         let rise = detail_lightness(((c >> 16) & 255) as i32, ((c >> 8) & 255) as i32, (c & 255) as i32)
@@ -356,8 +367,9 @@ fn ramp_faults(colors: const u32[:], shown: const i32[:]) -> RampFaults {
 // between the palette's cube points (an orange-to-violet ramp gets 215, 214, 208 with hues 30, 41, 31). Here each
 // colour may take any of its eight nearest entries, and the entries chosen together are the nearest whose
 // lightness and hue move only the way the gradient's do, whose hue stays near the gradient's, and which are greys
-// only where the gradient is grey. Where that is no better than converting each colour on its own in lightness
-// order, grey and hue turns (`ramp_faults`), each colour is converted on its own instead. TrueColor
+// only where the gradient is grey; hue errors count less in greyish colours. Where that is worse than converting
+// each colour on its own in lightness order, grey or hue turns (`ramp_faults`), or no better in any of them and
+// with fewer than two thirds of its bands, each colour is converted on its own instead. TrueColor
 // keeps the colours, Ansi16 converts each (its six hues leave no choice to make), and Monochrome gives
 // Color.Default. Paint a gradient at 256 colours from these, sampled once per cell or band.
 fn palette_ramp(colors: const u32[:], profile: ColorProfile, out: Color[>..]&) {
@@ -393,7 +405,8 @@ fn palette_ramp(colors: const u32[:], profile: ColorProfile, out: Color[>..]&) {
             let shown = detail_hue(entry);
             if hue >= 0 && shown >= 0 {
                 let turn = detail_hue_turn(shown, hue) as i64;
-                d += 40 * turn * turn;
+                // Weighed by the colour's chroma: a hue error shows less in a greyish colour.
+                d += RAMP_HUE_WEIGHT * turn * turn * min(detail_chroma(c), 128) / 128;
             } else if (hue >= 0) != (shown >= 0) {
                 // A grey for a colour with a hue, or a colour for a grey: what the hue term cannot see.
                 let gap = (detail_chroma(c) - detail_chroma(entry)) as i64;
@@ -418,8 +431,11 @@ fn palette_ramp(colors: const u32[:], profile: ColorProfile, out: Color[>..]&) {
             let previous = colors[t - 1];
             let rise = lightness - detail_lightness(((previous >> 16) & 255) as i32, ((previous >> 8) & 255) as i32,
                                                     (previous & 255) as i32);
-            let wanted_hue = if hue >= 0 && detail_hue(previous) >= 0 { detail_hue_turn(hue, detail_hue(previous)) } else { 0 };
-            let hues_known = hue >= 0 && detail_hue(previous) >= 0;
+            // The way the gradient's hue turns, over the last RAMP_HUE_WINDOW colours (one step can be too small
+            // to show it).
+            let back = detail_hue(colors[max(0, t - RAMP_HUE_WINDOW)]);
+            let hues_known = hue >= 0 && detail_hue(previous) >= 0 && back >= 0;
+            let wanted_hue = if hues_known { detail_hue_turn(hue, back) } else { 0 };
             var cheapest: i64 = 9223372036854775807;
             var via:      i32 = 0;
             for p in RAMP_CANDIDATES {
@@ -433,7 +449,8 @@ fn palette_ramp(colors: const u32[:], profile: ColorProfile, out: Color[>..]&) {
                     let earlier = detail_hue(detail_ansi_rgb(entry));
                     if hues_known && shown >= 0 && earlier >= 0 {
                         let turn = detail_hue_turn(shown, earlier) as i64;
-                        if (turn * wanted_hue < 0) || (abs(wanted_hue) < 2 && turn != 0) { total += 500 * abs(turn); }
+                        if turn * wanted_hue < 0 { total += 500 * abs(turn); }
+                        else if abs(wanted_hue) < 2 && turn != 0 { total += RAMP_STILL_TURN * abs(turn); }
                     }
                 }
                 if total < cheapest { cheapest = total; via = p as i32; }
@@ -461,7 +478,10 @@ fn palette_ramp(colors: const u32[:], profile: ColorProfile, out: Color[>..]&) {
     for c in colors { single.push(detail_ansi256(c)); }
     let mine = ramp_faults(colors, ramped[..]);
     let theirs = ramp_faults(colors, single[..]);
-    let keep = mine.reversals <= theirs.reversals && mine.greyed <= theirs.greyed && mine.turns <= theirs.turns;
+    // A ramp no better in any respect must also not be much coarser: at least two thirds of the bands.
+    let worse = mine.reversals > theirs.reversals || mine.greyed > theirs.greyed || mine.turns > theirs.turns;
+    let better = mine.reversals < theirs.reversals || mine.greyed < theirs.greyed || mine.turns < theirs.turns;
+    let keep = !worse && (better || 3 * mine.bands >= 2 * theirs.bands);
     for index in if keep { ramped[..] } else { single[..] } { out.push(Color.Indexed { index as u8 }); }
 }
 
@@ -1008,15 +1028,16 @@ fn detail_environment_number(text: const u8[:]) -> i64 {
 // What TERM alone says about a terminal. TERM is set by the terminal (or multiplexer) the program runs in, while
 // WT_SESSION, VTE_VERSION, KITTY_WINDOW_ID and TERM_PROGRAM are inherited by everything started from a terminal,
 // including other terminals (urxvt or xterm started from GNOME Terminal, Emacs' term, a VT console reached with
-// `su`). So TERM is the gate: a known-limited TERM settles the profile before any inherited variable is read, and
-// the inherited variables only refine a TERM that names no terminal of its own (xterm-256color and the like).
+// `su`). So the inherited variables only refine a TERM that names no terminal of its own (xterm-256color and the
+// like). COLORTERM is different: it is an explicit statement, and keeps the answers it gave in v0.6.0 (see
+// `color_profile_from`).
 enum TermKind {
     Empty,       // TERM unset or empty
-    Limited,     // linux, vt*, ansi, cons*, eterm*, rxvt*, plain xterm and xterm-16color: never raised by the
-    // environment (only the runtime check may)
+    Limited,     // linux, vt*, ansi, cons*, eterm*, rxvt*: never raised by the inherited variables and never asked
+    // the runtime check, which they may show on screen
     Multiplexer, // tmux*, screen*
     Own,         // names a terminal with 24-bit colour: xterm-kitty, alacritty, foot*, wezterm, contour, xterm-ghostty
-    Generic,     // anything else: xterm-256color, a 256color TERM of another program, xterm-color, ...
+    Generic,     // anything else: xterm-256color, a 256color TERM of another program, xterm, xterm-color, ...
 }
 
 // How the environment's TERM is classed (see `TermKind`), ignoring case.
@@ -1027,8 +1048,8 @@ fn term_kind(environment: const TerminalEnvironment&) -> TermKind {
     if find(term, "tmux") == 0 || find(term, "screen") == 0 { return TermKind.Multiplexer; }
     if find(term, "kitty") >= 0 || find(term, "alacritty") == 0 || find(term, "foot") == 0 || find(term, "wezterm") >= 0
         || find(term, "contour") == 0 || find(term, "ghostty") >= 0 { return TermKind.Own; }
-    if term == "linux" || term == "ansi" || term == "xterm" || term == "xterm-16color" || term == "dumb"
-        || find(term, "vt") == 0 || find(term, "cons") == 0 || find(term, "eterm") == 0 || find(term, "rxvt") == 0 {
+    if find(term, "linux") == 0 || term == "ansi" || term == "dumb" || find(term, "vt") == 0 || find(term, "cons") == 0
+        || find(term, "eterm") == 0 || find(term, "rxvt") == 0 {
         return TermKind.Limited;
     }
     return TermKind.Generic;
@@ -1037,9 +1058,9 @@ fn term_kind(environment: const TerminalEnvironment&) -> TermKind {
 // Puts in `name` the terminal the environment names, lowercase, and returns whether it is a multiplexer that
 // stands between the program and the real terminal. Names: tmux, screen (TMUX or STY set, or a TERM naming
 // them; a multiplexer wins over everything else), then from TERM itself kitty, alacritty, foot, wezterm,
-// contour, ghostty, linux (the Linux console), xterm, rxvt, emacs; then, only for a TERM that names no terminal
-// of its own, from the inherited variables kitty, windows-terminal, wezterm, ghostty, iterm2, vscode,
-// apple-terminal, vte, or xterm. Empty when unknown.
+// contour, ghostty, linux (the Linux console), xterm (for xterm and xterm-16color too), rxvt, emacs; then, only
+// for a TERM that names no terminal of its own, from the inherited variables kitty, windows-terminal, wezterm,
+// ghostty, iterm2, vscode, apple-terminal, vte, or xterm. Empty when unknown.
 fn terminal_name(environment: const TerminalEnvironment&, name: u8[>..]&) -> bool {
     name.clear();
     let program = detail_environment_lower(environment.term_program);
@@ -1053,8 +1074,8 @@ fn terminal_name(environment: const TerminalEnvironment&, name: u8[>..]&) -> boo
             if find(term, known) >= 0 { name.append(known); return false; }
         }
     }
-    if kind == TermKind.Limited {
-        if term == "linux" { name.append("linux"); }
+    if kind == TermKind.Limited || term == "xterm" || term == "xterm-16color" {
+        if find(term, "linux") == 0 { name.append("linux"); }
         else if find(term, "xterm") == 0 { name.append("xterm"); }
         else if find(term, "rxvt") == 0 { name.append("rxvt"); }
         else if find(term, "eterm") == 0 { name.append("emacs"); }
@@ -1079,35 +1100,37 @@ fn detail_true_colour_signal(environment: const TerminalEnvironment&) -> bool {
     return colorterm[..] == "truecolor" || colorterm[..] == "24bit" || find(term, "-direct") >= 0;
 }
 
-// The colour profile the environment shows, with TERM as the gate (see `TermKind`):
+// The colour profile the environment shows:
 // 1. NO_COLOR (set and not empty) or TERM=dumb: Monochrome.
 // 2. A Windows console written through the console API (`console`): TrueColor.
-// 3. A multiplexer (TMUX or STY set, or TERM tmux* or screen*): only its own signals count, because the outer
-//    terminal's variables leak in. COLORTERM=truecolor or 24bit or a -direct TERM: TrueColor; else 256color in TERM:
-//    Ansi256; else Ansi16.
-// 4. A known-limited TERM (linux, vt*, ansi, cons*, eterm*, rxvt*, xterm, xterm-16color): Ansi256 when it says
-//    256color, else Ansi16, whatever else is set.
-// 5. COLORTERM=truecolor or 24bit, or a -direct TERM: TrueColor. The explicit override for any other TERM.
-// 6. A TERM naming a 24-bit terminal (xterm-kitty, alacritty, foot, wezterm, contour, xterm-ghostty): TrueColor.
-// 7. A TERM with 256color that names no terminal of its own (xterm-256color and the like), refined by the inherited
+// 3. The Linux console (TERM linux*): Ansi256 when TERM says 256color, else Ansi16, whatever else is set. It cannot
+//    show 24-bit colour (it maps it to its 16 colours), so COLORTERM is not believed there; the one answer that
+//    differs from v0.6.0 for a set COLORTERM.
+// 4. COLORTERM=truecolor or 24bit (any case), or a -direct TERM: TrueColor, for every other TERM, as in v0.6.0:
+//    xterm, rxvt*, vt*, eterm*, an empty TERM and multiplexers included. Inside GNU screen 4, which shows only 256
+//    colours, an inherited COLORTERM is still believed: a known limit, as in v0.6.0.
+// 5. A multiplexer (TMUX or STY set, or TERM tmux* or screen*): only its own TERM counts, because the outer
+//    terminal's variables leak in. 256color in TERM: Ansi256; else Ansi16.
+// 6. Another limited TERM (vt*, ansi, cons*, eterm*, rxvt*): Ansi256 when it says 256color, else Ansi16.
+// 7. A TERM naming a 24-bit terminal (xterm-kitty, alacritty, foot, wezterm, contour, xterm-ghostty): TrueColor.
+// 8. A TERM with 256color that names no terminal of its own (xterm-256color and the like), refined by the inherited
 //    variables: TrueColor for WT_SESSION, KITTY_WINDOW_ID, VTE_VERSION 3600 or more, or TERM_PROGRAM vscode,
 //    iTerm.app, WezTerm or ghostty; otherwise Ansi256. Apple's Terminal is not on the list: only some macOS 26
 //    builds show 24-bit colour; the runtime check confirms it.
-// 8. Otherwise Ansi16 (an empty TERM included).
-// Everything below TrueColor that `color_check_wanted` allows is left to the runtime check in
-// `loon_terminal::probe_capabilities`, the only thing that raises it.
+// 9. Otherwise Ansi16 (xterm, xterm-color and an empty TERM included).
+// Everything below TrueColor that `color_check_wanted` allows (plain xterm included) is left to the runtime check
+// in `loon_terminal::probe_capabilities`, the only thing that raises it.
 fn color_profile_from(environment: const TerminalEnvironment&) -> ColorProfile {
     let lower = detail_environment_lower(environment.term);
     let term = lower[..];
     if environment.no_color || term == "dumb" { return ColorProfile.Monochrome; }
     if environment.console { return ColorProfile.TrueColor; }
     let indexed = if find(term, "256color") >= 0 { ColorProfile.Ansi256 } else { ColorProfile.Ansi16 };
-    let kind = term_kind(environment);
-    if environment.tmux.len > 0 || environment.screen.len > 0 || kind == TermKind.Multiplexer {
-        return if detail_true_colour_signal(environment) { ColorProfile.TrueColor } else { indexed };
-    }
-    if kind == TermKind.Limited { return indexed; }
+    if find(term, "linux") == 0 { return indexed; }
     if detail_true_colour_signal(environment) { return ColorProfile.TrueColor; }
+    let kind = term_kind(environment);
+    if environment.tmux.len > 0 || environment.screen.len > 0 || kind == TermKind.Multiplexer { return indexed; }
+    if kind == TermKind.Limited { return indexed; }
     if kind == TermKind.Own { return ColorProfile.TrueColor; }
     if kind != TermKind.Generic || indexed != ColorProfile.Ansi256 { return ColorProfile.Ansi16; }
     let program = detail_environment_lower(environment.term_program);
@@ -1120,8 +1143,9 @@ fn color_profile_from(environment: const TerminalEnvironment&) -> ColorProfile {
 }
 
 // Whether it is safe and useful to ask the terminal about 24-bit colour: the environment's profile is Ansi256 or
-// Ansi16 and TERM is generic or a multiplexer (which answers for itself). Limited TERMs are not asked: the Linux
-// console, Emacs' term and VT emulators may show the query strings, and the profile they set is the answer.
+// Ansi16 and TERM is generic (plain xterm included) or a multiplexer (which answers for itself). Limited TERMs are
+// not asked: the Linux console, Emacs' term, rxvt and VT emulators may show the query strings, and the profile
+// they set is the answer.
 fn color_check_wanted(environment: const TerminalEnvironment&) -> bool {
     let profile = color_profile_from(environment);
     if profile != ColorProfile.Ansi256 && profile != ColorProfile.Ansi16 { return false; }

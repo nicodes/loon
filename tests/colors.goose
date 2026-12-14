@@ -424,7 +424,7 @@ fn ramp() {
     }
 
     // Other gradients: the ramp is never worse than one colour at a time in lightness order, greys or hue turns,
-    // and on these it is better in at least one.
+    // and never much coarser (two thirds of the bands) unless it is better in one of them.
     let green = [loon::GradientStop { 0.0, 0x052e16 }, loon::GradientStop { 1.0, 0xdcfce7 }];
     let viridis = [loon::GradientStop { 0.0, 0x440154 }, loon::GradientStop { 0.25, 0x3b528b }, loon::GradientStop { 0.5, 0x21918c },
                    loon::GradientStop { 0.75, 0x5ec962 }, loon::GradientStop { 1.0, 0xfde725 }];
@@ -432,7 +432,9 @@ fn ramp() {
                  loon::GradientStop { 0.75, 0xfc8961 }, loon::GradientStop { 1.0, 0xfcfdbf }];
     let blue_red = [loon::GradientStop { 0.0, 0x0000ff }, loon::GradientStop { 1.0, 0xff0000 }];
     let greys = [loon::GradientStop { 0.0, 0x000000 }, loon::GradientStop { 1.0, 0xffffff }];
-    for stops in [green[..], viridis[..], magma[..], blue_red[..], greys[..]] {
+    let teal_orange = [loon::GradientStop { 0.0, 0x0f766e }, loon::GradientStop { 0.5, 0xf5f5f5 }, loon::GradientStop { 1.0, 0xc2410c }];
+    var index = 0;
+    for stops in [green[..], viridis[..], magma[..], blue_red[..], greys[..], teal_orange[..]] {
         var sampled: u32[>..] = [];
         for i in 64 {
             match loon::gradient_color(stops, i / 63.0) {
@@ -449,6 +451,17 @@ fn ramp() {
         let a = loon::ramp_faults(sampled[..], mine[..]);
         let b = loon::ramp_faults(sampled[..], theirs[..]);
         assert(a.reversals <= b.reversals && a.greyed <= b.greyed && a.turns <= b.turns);
+        let better = a.reversals < b.reversals || a.greyed < b.greyed || a.turns < b.turns;
+        assert(better || 3 * a.bands >= 2 * b.bands);
+        if index == 0 {
+            // Dark to light green: eight greens (one at a time gives 22 bands, 15 of them greys, and 7 greens).
+            assert(a.greyed == 0 && a.bands == 8 && a.hued == 8 && b.hued == 7 && b.greyed > 0);
+        }
+        if index == 5 {
+            // Teal to orange through near-white: no hue turn and no grey for a hued colour, at 15 bands to 24.
+            assert(a.turns == 0 && a.greyed == 0 && b.greyed == 3 && a.bands == 15);
+        }
+        index++;
     }
     let ours = loon::ramp_faults(colors[..], ramped[..]);
     let alone = loon::ramp_faults(colors[..], single[..]);

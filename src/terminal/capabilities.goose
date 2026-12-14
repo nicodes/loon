@@ -239,6 +239,11 @@ fn parse_replies(bytes: const u8[:], replies: Replies&, rest: u8[>..]&) {
                 continue;
             }
         }
+        // Any other whole reply string (`detail_string_start`): an answer in a form not read above.
+        if detail_string_start(bytes[at..], true, ReplyStrings.Always) == 2 {
+            let end, terminated = detail_string_end(bytes[at..], 2, false);
+            if terminated && end <= MAX_STRING { at += end; continue; }
+        }
         rest.push(bytes[at]);
         at++;
     }
@@ -262,8 +267,9 @@ fn detail_name_version(text: const u8[:], caps: TerminalCapabilities&) {
 // answer within `timeout_ms`. The query asks for the kitty keyboard flags (`CSI ? u`), the terminal's name
 // and version (XTVERSION) and the primary device attributes, last. Every terminal answers the last query,
 // so a reply to it means the earlier ones were answered or are not supported, and the wait ends at once.
-// Without a terminal that answers, the full timeout elapses. Input typed meanwhile is fed to `decoder` in
-// order. Call it right after the session opens, before the first frame. On a console that reports key
+// Without a terminal that answers, the full timeout elapses, and `decoder` then expects the late replies (see
+// `loon_terminal::ReplyStrings`) until the device attributes reply arrives or 10 seconds pass, so they do not
+// become keys. Input typed meanwhile is fed to `decoder` in order. Call it right after the session opens, before the first frame. On a console that reports key
 // releases itself (Windows) nothing is asked and `keyboard` is Console.
 fn probe_capabilities<Session>(session: Session&, decoder: EventDecoder&, timeout_ms: i32 = 200,
     fallback: TerminalCapabilities = detect_capabilities()) -> TerminalCapabilities {
@@ -300,6 +306,9 @@ fn probe_capabilities<Session>(session: Session&, decoder: EventDecoder&, timeou
     rest.clear();
     parse_replies(received, replies, rest);
     if rest.len > 0 { feed_events(decoder, rest); }
+    // Unanswered device attributes: earlier replies may still be on their way (a slow link) or never come. Read
+    // reply strings as replies until that answer arrives or REPLY_WAIT_NS passes (see `ReplyStrings`).
+    if !replies.attributes { expect_replies(decoder, clock_ns() + REPLY_WAIT_NS); }
     if !replies.kitty && !replies.attributes && !replies.has_version { return caps; }
     caps.probed = true;
     caps.keys_established = true;

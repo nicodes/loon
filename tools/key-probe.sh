@@ -80,13 +80,17 @@ quit_pressed() { is_key "71" "" 113 || is_key "03" "1b 5b 39 39 3b 35 75" 3; }
 space_pressed() { is_key "20" "" 32; }
 
 record "key-probe: TERM=${TERM:-} COLORTERM=${COLORTERM:-} TERM_PROGRAM=${TERM_PROGRAM:-} TERM_PROGRAM_VERSION=${TERM_PROGRAM_VERSION:-} WT_SESSION=${WT_SESSION:+set} VTE_VERSION=${VTE_VERSION:-} KITTY_WINDOW_ID=${KITTY_WINDOW_ID:+set} TMUX=${TMUX:+set} STY=${STY:+set} uname=$(uname -sr)"
+# Ctrl+C pressed while the replies are collected (byte 3, which no reply contains) stops the probe.
+interrupted() { [[ "$raw" == *" 03 "* ]] && { record "(stopped)"; exit 0; }; }
 printf '\e[?u\e[?9001$p\e[>0q\e[c'
 collect 20 3
 replies=$raw
 record "replies (kitty flags CSI ? u, DECRQM 9001, XTVERSION, device attributes): $(shown)"
+interrupted
 printf '\e[38;2;1;2;3m\eP$qm\e\\\e[0m\eP+q524742\e\\\e[c'
 collect 20 3
 record "24-bit colour check (DECRQSS SGR after 38;2;1;2;3, XTGETTCAP RGB): $(shown)"
+interrupted
 
 # The kitty protocol answered its query (CSI ? flags u); win32-input-mode is recognised (DECRQM 1, 2 or 3).
 has_kitty=0

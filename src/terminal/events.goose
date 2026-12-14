@@ -40,9 +40,23 @@ root struct EventDecoder {
     // The first half of a surrogate pair a win32-input-mode report carried, waiting for the second. Any other key
     // clears it.
     surrogate: i64 = 0,
-    // Inside a terminal string or an overlong sequence whose start was already reported (see `next_event`):
-    // the rest is discarded up to its terminator, or until the input has been quiet for STRING_TIMEOUT_NS.
+    // Whether a terminal reply string can start here (see `ReplyStrings`, `expect_replies` and `next_event`).
+    replies: ReplyStrings = ReplyStrings.Off,
+    // With `replies` Expected: the `clock_ns` time at which `read_event` stops expecting them; 0 for no limit.
+    replies_until: i64 = 0,
+    // The `clock_ns` time at which the open reply string ends whatever arrives (STRING_LIMIT_NS after it began);
+    // 0 while no string is open. Set by `read_event`.
+    string_until: i64 = 0,
+    // A reply string is open at the start of `bytes`, waiting for its end; it runs to its end even if replies stop
+    // being expected meanwhile.
+    string_open: bool = false,
+    // The open string began with a C1 byte, so the C1 ST (0x9C) also ends it.
+    string_c1: bool = false,
+    // Inside a reply string longer than MAX_STRING or a sequence longer than MAX_SEQUENCE whose start was already
+    // reported (see `next_event`): the rest is discarded up to its end.
     discarding: Discard = Discard.None,
+    // Bytes discarded since the string passed MAX_STRING; at MAX_DISCARD decoding resumes.
+    discarded: i64 = 0,
     // Read a line feed (byte 10) as Enter, as v0.6.0 did, instead of Ctrl+J. For callers that feed text with
     // `\n` line ends, or terminals that send a line feed for Enter.
     line_feed_enter: bool = false,
@@ -54,11 +68,53 @@ enum Discard { None, String, Sequence }
 
 const MAX_EVENT_BYTES = 1048576;
 const MAX_SEQUENCE = 64;
-// A control string longer than this is reported as Unknown with what has arrived, and the rest is discarded as
-// it comes, so an endless or oversized string never fills the buffer and never reaches the application as keys.
+// When ESC P (DCS), ESC ] (OSC) and ESC _ (APC), or their C1 bytes 0x90, 0x9D and 0x9F, can start a terminal
+// reply string. Those are also what Alt+P, Alt+] and Alt+_ send, so:
+// - Off (the default): never; they are the Alt keys, decoded as in v0.6.0 with no extra wait.
+// - Expected: while replies to queries the program sent may still arrive. `probe_capabilities` sets it when the
+//   terminal did not answer its last query in time, and decoding that answer (the device attributes reply,
+//   `CSI ? ... c`) or `replies_until` ends it. Callers that send queries of their own use `expect_replies` and
+//   `stop_expecting_replies`.
+// - Always: for programs that read replies at any time (OSC 52 clipboard reads, queries of their own). Set the
+//   field.
+// Even then an introducer starts a string only when the byte after it is one a reply begins with: for DCS a digit,
+// `>`, `+`, `$` or `!`; for OSC a digit; for APC `G` (kitty graphics). Otherwise it is the Alt key and that byte.
+// SOS (ESC X) and PM (ESC ^) never start one: no terminal replies with them.
+enum ReplyStrings { Off, Expected, Always }
+
+// A reply string longer than this is reported as Unknown with what has arrived, and the rest is discarded as it
+// comes, up to its end or MAX_DISCARD more bytes, so an endless or oversized reply never fills the buffer and
+// never reaches the application as keys.
 const MAX_STRING = 4096;
-// An unterminated control string ends after the input has been quiet this long; bytes after that are keys again.
-const STRING_TIMEOUT_NS: i64 = 500000000;
+const MAX_DISCARD = 65536;
+// An open reply string ends once the input has been quiet this long (each byte restarts it), or STRING_LIMIT_NS
+// after it began, whichever comes first; what arrived is then one Unknown and bytes after it are decoded again.
+// While replies are expected, a lone introducer also waits STRING_QUIET_NS (instead of the 50 ms escape wait)
+// before it is the Alt key, so a reply split after its introducer on a slow link does not become keys.
+const STRING_QUIET_NS: i64 = 500000000;
+const STRING_LIMIT_NS: i64 = 2000000000;
+// How long `probe_capabilities` expects replies after its last query went unanswered.
+const REPLY_WAIT_NS: i64 = 10000000000;
+
+// Expect terminal reply strings (`ReplyStrings.Expected`) after sending queries: until the device attributes reply
+// is decoded, `stop_expecting_replies`, or the `clock_ns` time `until` (0 for no limit; `read_event` checks it).
+// Leaves Always as it is.
+fn expect_replies(decoder: EventDecoder&, until: i64 = 0) {
+    if decoder.replies == ReplyStrings.Always { return; }
+    decoder.replies = ReplyStrings.Expected;
+    decoder.replies_until = until;
+}
+
+// What `detail_string_start` goes by: a string already open stays one whatever `replies` says now.
+fn detail_reply_mode(decoder: const EventDecoder&) -> ReplyStrings {
+    return if decoder.string_open { ReplyStrings.Always } else { decoder.replies };
+}
+
+// Stop expecting reply strings (Expected becomes Off; Always is left as it is). A string already open runs to its end.
+fn stop_expecting_replies(decoder: EventDecoder&) {
+    if decoder.replies == ReplyStrings.Expected { decoder.replies = ReplyStrings.Off; }
+    decoder.replies_until = 0;
+}
 
 fn feed_events(decoder: EventDecoder&, bytes: const u8[:]) -> bool {
     let left = decoder.bytes.len - decoder.consumed;
@@ -296,32 +352,46 @@ fn detail_sequence(bytes: const u8[:], final: u8) -> Event {
     return detail_navigation(final, values[0], modifiers, action);
 }
 
-// Where a control string starts in `bytes`: the length of its introducer (2 for ESC P, ESC X, ESC ^, ESC _ and
-// ESC ], 1 for their C1 bytes 0x90, 0x98, 0x9E, 0x9F and 0x9D), 0 when `bytes` does not start one, and -1 when it
-// cannot tell yet. ESC with one of those letters is also what Alt with the letter sends, so it starts a string
-// only when more bytes came with it; alone it waits for the escape timeout and is then the Alt key.
-fn detail_string_start(bytes: const u8[:], flush: bool) -> i64 {
+// Where a reply string starts in `bytes` (see `ReplyStrings`): the length of its introducer (2 for ESC P, ESC ]
+// and ESC _, 1 for their C1 bytes), 0 when `bytes` does not start one, and -1 when it cannot tell yet (the
+// introducer is the last byte; at `flush` that is 0 and the introducer is the Alt key).
+fn detail_string_start(bytes: const u8[:], flush: bool, replies: ReplyStrings) -> i64 {
+    if replies == ReplyStrings.Off || bytes.len == 0 { return 0; }
     let lead = bytes[0];
-    if lead == 0x90 || lead == 0x98 || lead == 0x9e || lead == 0x9f || lead == 0x9d { return 1; }
-    if lead != 27 || bytes.len < 2 { return 0; }
-    let kind = bytes[1];
-    if kind != 'P' && kind != 'X' && kind != '^' && kind != '_' && kind != ']' { return 0; }
-    if bytes.len == 2 { return if flush { 0 } else { -1 }; }
-    return 2;
+    var kind: u8 = 0;
+    var at = 1;
+    if lead == 0x90 { kind = 'P'; }
+    else if lead == 0x9d { kind = ']'; }
+    else if lead == 0x9f { kind = '_'; }
+    else if lead == 27 && bytes.len >= 2 && (bytes[1] == 'P' || bytes[1] == ']' || bytes[1] == '_') { kind = bytes[1]; at = 2; }
+    else { return 0; }
+    if bytes.len == at { return if flush { 0 } else { -1 }; }
+    let next = bytes[at];
+    let digit = next >= '0' && next <= '9';
+    let shaped = if kind == 'P' { digit || next == '>' || next == '+' || next == '$' || next == '!' }
+                 else if kind == ']' { digit } else { next == 'G' };
+    return if shaped { at } else { 0 };
 }
 
-// The end of a control string whose payload starts at `from`: the index after its terminator (ST as ESC \,
-// BEL, or the C1 ST byte 0x9C when the string began with a C1 byte), or -1 when it is not in `bytes`.
-fn detail_string_end(bytes: const u8[:], from: i64, c1: bool) -> i64 {
+// The end of a reply string whose payload starts at `from`, and whether it was terminated. It is terminated by
+// ST (ESC \), BEL, or the C1 ST byte 0x9C when the string began with a C1 byte (`c1`), and cancelled by CAN or
+// SUB (consumed with it); an ESC not followed by `\` abandons it, and the end is that ESC, which begins what comes
+// next. -1 when none of these is in `bytes` yet.
+fn detail_string_end(bytes: const u8[:], from: i64, c1: bool) -> i64, bool {
     for index in from..bytes.len {
         let byte = bytes[index];
-        if byte == 7 || (c1 && byte == 0x9c) { return index + 1; }
-        if byte == 27 && index + 1 < bytes.len && bytes[index + 1] == '\\' { return index + 2; }
+        if byte == 7 || (c1 && byte == 0x9c) { return index + 1, true; }
+        if byte == 0x18 || byte == 0x1a { return index + 1, false; }
+        if byte == 27 {
+            if index + 1 >= bytes.len { return -1, false; }
+            if bytes[index + 1] == '\\' { return index + 2, true; }
+            return index, false;
+        }
     }
-    return -1;
+    return -1, false;
 }
 
-// How many bytes of an unterminated string can be discarded now: all but a final ESC, which may begin its ST.
+// How many bytes of an unterminated string can be taken now: all but a final ESC, which may begin its ST.
 fn detail_string_safe(bytes: const u8[:]) -> i64 {
     return if bytes.len > 0 && bytes[bytes.len - 1] == 27 { bytes.len - 1 } else { bytes.len };
 }
@@ -397,19 +467,21 @@ fn detail_paste_text(bytes: const u8[:], text: u8[>..]&) {
 // The next event in the decoder's bytes, or Idle when they hold no complete one. `flush` (the caller's escape
 // timeout, see `read_event`) completes a lone ESC as the Escape key and a partial UTF-8 character as what it is.
 //
-// Terminal replies are never keys. A control string (DCS `ESC P`, SOS `ESC X`, PM `ESC ^`, APC `ESC _`, OSC
-// `ESC ]`, or their C1 bytes) up to its ST or BEL is one Unknown event with its bytes in `text`. One that has
-// not ended waits for more bytes; at `flush`, or once it is longer than MAX_STRING, what has arrived is reported
-// as Unknown and the rest is discarded as it arrives, up to the terminator or until the input has been quiet for
-// STRING_TIMEOUT_NS (`decoder.discarding`). A control sequence longer than MAX_SEQUENCE is reported once and
-// discarded up to its final byte the same way.
+// Terminal replies are not keys. While `decoder.replies` allows it (see `ReplyStrings`), a reply string (DCS
+// `ESC P`, OSC `ESC ]` or APC `ESC _`, or their C1 bytes, with a reply-shaped first byte) up to its ST or BEL is
+// one Unknown event with its bytes in `text`. CAN or SUB cancels it, and an ESC other than ST abandons it there:
+// what arrived is the Unknown and the ESC is decoded next. A string that has not ended waits for more bytes;
+// at `flush` (the caller's quiet or time limit, see STRING_QUIET_NS) what arrived is the Unknown and the string
+// is over. One longer than MAX_STRING is reported then and the rest discarded as it arrives, up to its end or
+// MAX_DISCARD bytes (`decoder.discarding`). A control sequence longer than MAX_SEQUENCE is reported once and
+// discarded up to its final byte the same way. Decoding the device attributes reply ends Expected.
 fn next_event(decoder: EventDecoder&, text: u8[>..]&, flush: bool = false) -> Event {
     text.clear();
     loop {
         let bytes = decoder.bytes[decoder.consumed..];
         if decoder.discarding != Discard.None {
             if bytes.len == 0 {
-                if flush { decoder.discarding = Discard.None; }
+                if flush { decoder.discarding = Discard.None; decoder.string_until = 0; }
                 return Event.Idle;
             }
             if decoder.discarding == Discard.Sequence {
@@ -419,21 +491,26 @@ fn next_event(decoder: EventDecoder&, text: u8[>..]&, flush: bool = false) -> Ev
                     if bytes[index] >= 0x40 && bytes[index] <= 0x7e { index++; }
                     decoder.discarding = Discard.None;
                 }
-                if index == 0 && decoder.discarding != Discard.None { return Event.Idle; }
+                if index == 0 && decoder.discarding != Discard.None {
+                    if !flush { return Event.Idle; }
+                    decoder.discarding = Discard.None;
+                }
                 decoder.consumed += index;
                 decoder.escape_deadline = 0;
                 continue;
             }
-            let end = detail_string_end(bytes, 0, true);
+            let end, _ = detail_string_end(bytes, 0, decoder.string_c1);
             if end >= 0 {
                 decoder.consumed += end;
                 decoder.discarding = Discard.None;
             } else {
-                let safe = if flush { bytes.len } else { detail_string_safe(bytes) };
-                if flush { decoder.discarding = Discard.None; }
-                if safe == 0 { return Event.Idle; }
+                let safe = detail_string_safe(bytes);
                 decoder.consumed += safe;
+                decoder.discarded += safe;
+                if flush || decoder.discarded >= MAX_DISCARD { decoder.discarding = Discard.None; }
+                else if safe == 0 { return Event.Idle; }
             }
+            if decoder.discarding == Discard.None { decoder.string_until = 0; }
             decoder.escape_deadline = 0;
             continue;
         }
@@ -457,20 +534,30 @@ fn next_event(decoder: EventDecoder&, text: u8[>..]&, flush: bool = false) -> Ev
             decoder.escape_deadline = 0;
             continue;
         }
-        let introducer = detail_string_start(bytes, flush);
+        let introducer = detail_string_start(bytes, flush, detail_reply_mode(decoder));
         if introducer < 0 { return Event.Idle; }
         if introducer > 0 {
-            let end = detail_string_end(bytes, introducer, bytes[0] != 27);
+            let c1 = bytes[0] != 27;
+            let end, _ = detail_string_end(bytes, introducer, c1);
             var used = end;
-            if end < 0 {
-                if !flush && bytes.len < MAX_STRING { return Event.Idle; }
-                used = if flush { bytes.len } else { detail_string_safe(bytes) };
-                decoder.discarding = Discard.String;
+            if used < 0 {
+                if !flush && bytes.len < MAX_STRING {
+                    decoder.string_open = true;
+                    return Event.Idle;
+                }
+                used = detail_string_safe(bytes);
+                if !flush {
+                    decoder.discarding = Discard.String;
+                    decoder.discarded = 0;
+                    decoder.string_c1 = c1;
+                }
             }
             text.append(bytes[..min(used, MAX_STRING)]);
+            decoder.string_open = false;
             decoder.consumed += used;
             decoder.escape_deadline = 0;
             decoder.surrogate = 0;
+            if decoder.discarding == Discard.None { decoder.string_until = 0; }
             return Event.Unknown;
         }
         var event = Event.Idle;
@@ -480,6 +567,9 @@ fn next_event(decoder: EventDecoder&, text: u8[>..]&, flush: bool = false) -> Ev
         else { event, used = detail_character(bytes, 0, false, flush, decoder.line_feed_enter); }
         if overlong { decoder.discarding = Discard.Sequence; }
         if event == Event.Unknown { text.append(bytes[..used]); }
+        // The device attributes reply (CSI ? ... c) answers the last query: every earlier reply has arrived.
+        if decoder.replies == ReplyStrings.Expected && used >= 4 && bytes[0] == 27 && bytes[1] == '[' && bytes[2] == '?'
+            && bytes[used - 1] == 'c' { stop_expecting_replies(decoder); }
         decoder.consumed += used;
         if used > 0 { decoder.escape_deadline = 0; }
         // A report that is not a key of its own (a modifier, half of a surrogate pair): read on.
