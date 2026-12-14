@@ -39,7 +39,7 @@ ASSETS = (
     "octicons-LICENSE.txt",
 )
 SNIPPETS = (
-    "hello.goose", "layout.goose", "arrange.goose", "widgets.goose", "charts.goose", "styling.goose", "pixels.goose", "editor.goose", "code-editor.goose",
+    "hello.goose", "layout.goose", "arrange.goose", "widgets.goose", "charts.goose", "plots.goose", "styling.goose", "pixels.goose", "editor.goose", "code-editor.goose",
     "events.goose", "keys.goose", "held.goose", "counter.goose", "viewports.goose", "interrupts.goose",
     "process.goose", "shellout.goose", "trap.goose", "capabilities.goose", "headless.goose", "compare.goose",
 )

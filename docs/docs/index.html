@@ -43,6 +43,7 @@
           <a href="#incident-search">Incident search</a>
           <a href="#widget-tour">Widget tour</a>
           <a href="#pixel-surface">Pixel surface</a>
+          <a href="#charts">Charts</a>
           <a href="#code-editor">Code editor</a>
           <a href="#file-picker">File picker</a>
         </div>
@@ -135,7 +136,7 @@ mise install --locked</code></pre></div>
             </figcaption>
             <img src="../assets/dashboard.webp" width="900" height="468" alt="Operations dashboard showing service status, live metrics, and a cyan request-rate chart." loading="lazy">
           </figure>
-          <p><a href="https://github.com/nicodes/loon/blob/v0.6.0/examples/operations_dashboard.goose">Source</a></p>
+          <p><a href="https://github.com/nicodes/loon/blob/v0.7.0/examples/operations_dashboard.goose">Source</a></p>
         </section>
         <section id="incident-search">
           <h3>Incident search</h3>
@@ -148,7 +149,7 @@ mise install --locked</code></pre></div>
             </figcaption>
             <img src="../assets/search.webp" width="900" height="468" alt="Incident search with severity-colored results, status filters, and details for the selected incident." loading="lazy">
           </figure>
-          <p><a href="https://github.com/nicodes/loon/blob/v0.6.0/examples/incident_search.goose">Source</a></p>
+          <p><a href="https://github.com/nicodes/loon/blob/v0.7.0/examples/incident_search.goose">Source</a></p>
         </section>
         <section id="widget-tour">
           <h3>Widget tour</h3>
@@ -161,7 +162,7 @@ mise install --locked</code></pre></div>
             </figcaption>
             <img src="../assets/map.webp" width="900" height="468" alt="The widget tour’s world map showing linked probes in New York, London, and Singapore alongside latency bars." loading="lazy">
           </figure>
-          <p><a href="https://github.com/nicodes/loon/blob/v0.6.0/examples/widget_tour.goose">Source</a></p>
+          <p><a href="https://github.com/nicodes/loon/blob/v0.7.0/examples/widget_tour.goose">Source</a></p>
           <p>You can also print a preview. Run <code>goose run tools/examples/preview.goose -- widgets map --ansi</code> to see the map with colors, or use <code>calendar</code> instead of <code>map</code> (the tree is the default).</p>
         </section>
         <section id="pixel-surface">
@@ -169,20 +170,27 @@ mise install --locked</code></pre></div>
           <p>A pixel image you move with the arrow keys or WASD while the key is held. <kbd>Tab</kbd> cycles full-block, half-block, quadrant, sextant, octant and braille cells. The status line shows held keys and whether the terminal reports key releases. <kbd>q</kbd> quits. See <a href="../guides/pixels/">pixels and images</a> and <a href="../guides/input/#held">held keys</a>.</p>
           <div class="listing"><div class="listing-bar"><strong><span class="terminal-icon" aria-hidden="true"></span>Terminal</strong><button type="button" class="copy" data-copy aria-label="Copy commands" title="Copy commands" hidden></button></div><pre tabindex="0"><code>mise run example:pixels
 goose run tools/examples/preview.goose -- pixels octant --ansi</code></pre></div>
-          <p><a href="https://github.com/nicodes/loon/blob/v0.6.0/examples/pixels.goose">Source</a></p>
+          <p><a href="https://github.com/nicodes/loon/blob/v0.7.0/examples/pixels.goose">Source</a></p>
+        </section>
+        <section id="charts">
+          <h3>Charts</h3>
+          <p>Eighth-block bars, a gradient converted colour by colour and as a ramp, a half-block heat map and a braille line. <kbd>p</kbd> shows the next colour profile, so a true-colour terminal previews 256 colours, 16 colours and monochrome. The status lines show what the terminal reported: its name, whether it confirmed 24-bit colour, its keyboard protocol, whether Ctrl+Enter and Ctrl+punctuation arrive, and the last key pressed, so it doubles as a check of a new terminal. <kbd>q</kbd> quits. See <a href="../guides/layout/#plots">bars, scales and heat maps</a>, <a href="../guides/styling/#gradients">gradients at 256 colours</a> and <a href="../guides/input/#protocols">keyboard protocols</a>.</p>
+          <div class="listing"><div class="listing-bar"><strong><span class="terminal-icon" aria-hidden="true"></span>Terminal</strong><button type="button" class="copy" data-copy aria-label="Copy commands" title="Copy commands" hidden></button></div><pre tabindex="0"><code>mise run example:charts
+goose run tools/examples/preview.goose -- charts 256 --ansi</code></pre></div>
+          <p><a href="https://github.com/nicodes/loon/blob/v0.7.0/examples/charts.goose">Source</a></p>
         </section>
         <section id="code-editor">
           <h3>Code editor</h3>
           <p>A file editor built on <code>CodeEditor</code>: a small highlighter for the visible lines, a gutter mark on TODO lines, find with <kbd>Ctrl</kbd>+<kbd>F</kbd>, <kbd>Ctrl</kbd>+<kbd>E</kbd> to flash the block under the caret, <kbd>Ctrl</kbd>+<kbd>S</kbd> to save and <kbd>Ctrl</kbd>+<kbd>Q</kbd> to quit. Copies reach the system clipboard where the terminal allows it. Without a file it opens a built-in sample. See <a href="../guides/editor/">the code editor guide</a>.</p>
           <div class="listing"><div class="listing-bar"><strong><span class="terminal-icon" aria-hidden="true"></span>Terminal</strong><button type="button" class="copy" data-copy aria-label="Copy commands" title="Copy commands" hidden></button></div><pre tabindex="0"><code>mise run example:editor -- path/to/file.txt
 goose run tools/examples/preview.goose -- editor --ansi</code></pre></div>
-          <p><a href="https://github.com/nicodes/loon/blob/v0.6.0/examples/code_editor.goose">Source</a></p>
+          <p><a href="https://github.com/nicodes/loon/blob/v0.7.0/examples/code_editor.goose">Source</a></p>
         </section>
         <section id="file-picker">
           <h3>File picker</h3>
           <p>A directory listing read on a worker thread with <code>run_effects</code>, so the interface stays responsive. <kbd>↑</kbd> and <kbd>↓</kbd> browse, <kbd>Enter</kbd> chooses a name, <kbd>r</kbd> reloads and <kbd>q</kbd> quits. It builds with <code>goose build</code> because it uses threads. See <a href="../guides/sessions/#effects">effects</a>.</p>
           <div class="listing"><div class="listing-bar"><strong><span class="terminal-icon" aria-hidden="true"></span>Terminal</strong><button type="button" class="copy" data-copy aria-label="Copy commands" title="Copy commands" hidden></button></div><pre tabindex="0"><code>mise run example:picker</code></pre></div>
-          <p><a href="https://github.com/nicodes/loon/blob/v0.6.0/examples/picker/main.goose">Source</a></p>
+          <p><a href="https://github.com/nicodes/loon/blob/v0.7.0/examples/picker/main.goose">Source</a></p>
         </section>
       </div>
     </section>

@@ -48,19 +48,23 @@ extern "kernel32.dll" {
     fn CloseHandle(handle: u64) -> i32;
 }
 
+extern "user32.dll" {
+    fn MapVirtualKeyW(code: u32, kind: u32) -> u32;
+}
+
 // Opaque STARTUPINFOW storage for the supported 64-bit Windows target.
 struct StartupInfo { words: u64[13] = [0; 13] }
 struct ProcessInfo { process: u64 = 0, thread: u64 = 0, process_id: u32 = 0, thread_id: u32 = 0 }
 
 struct Session {
     active:        bool                  = false,
+    surrogate:     u16                   = 0,
     stdin:         u64                   = 0,
     stdout:        u64                   = 0,
     stdin_mode:    u32                   = 0,
     stdout_mode:   u32                   = 0,
     options:       loon::TerminalOptions = loon::TerminalOptions { .. },
     presentation:  loon::Presentation    = loon::Presentation { .. },
-    surrogate:     u16                   = 0,
     mouse_buttons: u32                   = 0,
     trapped:       bool                  = false,
 }
@@ -73,11 +77,11 @@ fn detail_console_size(console: u64) -> loon::TerminalSize, bool {
     return size, loon::valid_terminal_size(size);
 }
 
-// The terminal options a fresh program starts from: the color profile this system's environment reports,
-// with TrueColor as the fallback.
+// The terminal options a fresh program starts from. The console shows 24-bit colour whatever TERM says (an MSYS
+// or Git Bash TERM=xterm included), so the profile is TrueColor unless NO_COLOR or TERM=dumb asks for none.
 fn options() -> loon::TerminalOptions {
     var options = loon::TerminalOptions { .. };
-    options.profile = loon::detect_color_profile(loon::ColorProfile.TrueColor);
+    options.profile = loon::detect_color_profile(loon::ColorProfile.TrueColor, true);
     return options;
 }
 
@@ -331,70 +335,65 @@ fn detail_modifiers(controls: u32) -> i32 {
            | (if (controls & 12) != 0 { 4 } else { 0 });
 }
 
-fn detail_extended_key(record: ConsoleRecord, parameter: i64, final: u8, out: u8[>..]&) {
-    let repeat = clamp(record.repeat, 1, 256);
-    for i in repeat {
-        out.append("\x1b[");
-        loon::detail_number(out, parameter);
-        out.push(';');
-        loon::detail_number(out, detail_modifiers(record.controls) + 1);
-        if record.down == 0 { out.append(":3"); }
-        else if i > 0 { out.append(":2"); }
-        out.push(final);
-    }
-}
-
-fn detail_extended_navigation(record: ConsoleRecord, out: u8[>..]&) {
-    let direct: u8 = match record.key {
-        0x23 => 'F', 0x24 => 'H', 0x25 => 'D', 0x26 => 'A', 0x27 => 'C', 0x28 => 'B',
-        0x70 => 'P', 0x71 => 'Q', 0x72 => 'R', 0x73 => 'S', _ => 0,
-    };
-    if direct != 0 { detail_extended_key(record, 1, direct, out); return; }
-    let parameter = match record.key {
-        0x21 => 5, 0x22 => 6, 0x2d => 2, 0x2e => 3,
-        0x74 => 15, 0x75 => 17, 0x76 => 18, 0x77 => 19,
-        0x78 => 20, 0x79 => 21, 0x7a => 23, 0x7b => 24, _ => 0,
-    };
-    if parameter != 0 { detail_extended_key(record, parameter, '~', out); }
-}
-
-fn detail_key(session: Session&, record: ConsoleRecord, out: u8[>..]&) {
-    // Console key-up records always exist, so all_keys means the same as extended_keys here.
-    let extended = session.options.input.extended_keys || session.options.input.all_keys;
-    if record.down == 0 && !extended { return; }
+fn detail_text(session: Session&, record: ConsoleRecord, out: u8[>..]&) {
     let unit = record.unit;
     if unit >= 0xd800 && unit <= 0xdbff {
         if session.surrogate != 0 { push_utf8(out, 0xfffd); }
         session.surrogate = unit;
         return;
     }
-    var code = unit as i64;
+    var code: i64 = unit;
     if session.surrogate != 0 {
         if unit >= 0xdc00 && unit <= 0xdfff {
-            code = 0x10000 + (session.surrogate as i64 - 0xd800) * 1024 + (code - 0xdc00);
+            code = 0x10000 + ((session.surrogate as i64) - 0xd800) * 1024 + (code - 0xdc00);
         } else { push_utf8(out, 0xfffd); }
         session.surrogate = 0;
     } else if unit >= 0xdc00 && unit <= 0xdfff { code = 0xfffd; }
-    let repeat = clamp(record.repeat, 1, 256);
-    if code != 0 {
-        if extended {
-            let modifiers = detail_modifiers(record.controls);
-            if (modifiers & 4) != 0 && code >= 1 && code <= 26 && code != 8 && code != 9 && code != 13 {
-                code += 'a' - 1;
-            }
-            detail_extended_key(record, code, 'u', out);
-            return;
-        }
-        for i in repeat { push_utf8(out, code); }
+    for i in clamp(record.repeat, 1, 256) { push_utf8(out, code); }
+}
+
+// Each key record goes to the decoder as a win32-input-mode report (`CSI Vk;Sc;Uc;Kd;Cs;Rc _`), which
+// `loon_terminal::console_key_event` turns into a key: the same path Windows Terminal's win32-input-mode takes under
+// WSL, so the two deliver the same keys. A key that types nothing with Ctrl or Alt held (Ctrl+., Ctrl+/, Ctrl+Space)
+// carries the character it has on the user's keyboard layout instead, from MapVirtualKeyW. Console key-up records
+// always exist, so all_keys means the same as extended_keys here; without either, key-ups are dropped and typed
+// text stays plain UTF-8.
+fn detail_key(session: Session&, record: ConsoleRecord, out: u8[>..]&) {
+    let extended = session.options.input.extended_keys || session.options.input.all_keys;
+    if record.down == 0 && !extended { return; }
+    // Without extended keys, typed text (no Ctrl or Alt) stays plain UTF-8, as a terminal sends it.
+    let typed = record.unit >= 32 || record.unit == 8 || record.unit == 13 || record.unit == 27
+                || (record.unit == 9 && (record.controls & 0x10) == 0);
+    if !extended && (record.controls & 0x0f) == 0 && typed {
+        detail_text(session, record, out);
         return;
     }
-    if extended { detail_extended_navigation(record, out); return; }
-    let escape = match record.key {
-        0x21 => "\x1b[5~", 0x22 => "\x1b[6~", 0x23 => "\x1b[F", 0x24 => "\x1b[H",
-        0x25 => "\x1b[D", 0x26 => "\x1b[A", 0x27 => "\x1b[C", 0x28 => "\x1b[B",
-        0x2d => "\x1b[2~", 0x2e => "\x1b[3~", _ => "",
-    };
-    if escape != "" { for i in repeat { out.append(escape); } }
+    if session.surrogate != 0 {
+        push_utf8(out, 0xfffd);
+        session.surrogate = 0;
+    }
+    let key: i64 = record.key;
+    var unit: i64 = record.unit;
+    if unit < 32 && (record.controls & 0x0f) != 0 && key >= 0x30 && !(key >= 0x70 && key <= 0x87) {
+        let mapped = (MapVirtualKeyW(record.key, 2) & 0x7fff) as i64;
+        if mapped >= 32 { unit = if mapped >= 'A' && mapped <= 'Z' { mapped + 32 } else { mapped }; }
+    }
+    let repeat = clamp(record.repeat, 1, 256);
+    for i in repeat {
+        out.append("\x1b[");
+        loon::detail_number(out, key);
+        out.push(';');
+        loon::detail_number(out, record.scan);
+        out.push(';');
+        loon::detail_number(out, unit);
+        out.push(';');
+        loon::detail_number(out, if record.down != 0 { 1 } else { 0 });
+        out.push(';');
+        loon::detail_number(out, record.controls);
+        out.push(';');
+        loon::detail_number(out, if i > 0 { 2 } else { 1 });
+        out.push('_');
+    }
 }
 
 fn detail_mouse_report(out: u8[>..]&, flags: i32, x: i32, y: i32, released: bool = false) {

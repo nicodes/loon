@@ -191,7 +191,9 @@ fn capabilities() {
     assert(tmux.name[..] == "tmux" && tmux.multiplexer && tmux.keyboard == loon_terminal::KeyboardProtocol.Legacy);
     let windows = loon_terminal::capabilities_for("", "", "guid", "", "");
     assert(windows.name[..] == "windows-terminal");
-    let plain = loon_terminal::capabilities_for("", "linux", "", "", "");
+    let console = loon_terminal::capabilities_for("", "linux", "", "", "");
+    assert(console.name[..] == "linux" && !console.multiplexer && console.color == loon::ColorProfile.Ansi16);
+    let plain = loon_terminal::capabilities_for("", "vt220", "", "", "");
     assert(plain.name.len == 0 && !plain.multiplexer);
 }
 
@@ -206,7 +208,7 @@ fn probe() {
         var decoder = loon_terminal::EventDecoder { .. };
         assert(loon_test::send(session, "x\x1b[?27u\x1bP>|ghostty 1.0.1\x1b\\\x1b[?62;22cy"));
         let caps = loon_terminal::probe_capabilities(session, decoder, 500, fallback);
-        assert(session.writes == "\x1b[?u\x1b[>0q\x1b[c");
+        assert(session.writes == "\x1b[?u\x1b[?9001$p\x1b[>0q\x1b[38;2;1;2;3m\x1bP$qm\x1b\\\x1b[0m\x1bP+q524742\x1b\\\x1b[c");
         assert(caps.probed && caps.keyboard == loon_terminal::KeyboardProtocol.Kitty && caps.kitty_flags == 27);
         assert(caps.name[..] == "ghostty" && caps.version[..] == "1.0.1" && !caps.multiplexer);
         assert(caps.attributes[..] == [62, 22]);
@@ -217,6 +219,8 @@ fn probe() {
         assert(first == typed);
         let later: loon_terminal::Event = loon_terminal::Event.Key { loon_terminal::Key { code: loon_terminal::KeyCode.Character, scalar: 'y', .. } };
         assert(second == later);
+        // The device attributes reply came: nothing is late, so the decoder does not expect replies.
+        assert(decoder.replies == loon_terminal::ReplyStrings.Off);
         true
     });
 
@@ -242,6 +246,16 @@ fn probe() {
         let elapsed = clock_ns() - started;
         assert(!caps.probed && caps.keyboard == loon_terminal::KeyboardProtocol.Kitty && caps.name[..] == "kitty");
         assert(elapsed >= 100000000 && elapsed < 2000000000);
+        // The replies may still come: the decoder expects them for up to 10 seconds, reads a late one as a reply
+        // and stops at the device attributes reply.
+        assert(decoder.replies == loon_terminal::ReplyStrings.Expected);
+        assert(decoder.replies_until > clock_ns() + 9000000000 && decoder.replies_until < clock_ns() + 11000000000);
+        assert(loon_test::send(session, "\x1b[?27u\x1bP>|ghostty 1.0.1\x1b\\\x1b[?62;22cx"));
+        var text: u8[>..] = [];
+        for i in 3 { assert(loon_terminal::read_event(session, decoder, text, 0) == loon_terminal::Event.Unknown); }
+        assert(decoder.replies == loon_terminal::ReplyStrings.Off);
+        let typed: loon_terminal::Event = loon_terminal::Event.Key { loon_terminal::Key { code: loon_terminal::KeyCode.Character, scalar: 'x', .. } };
+        assert(loon_terminal::read_event(session, decoder, text, 0) == typed);
         true
     });
 }
@@ -352,7 +366,316 @@ fn painted_profile() {
     }
 }
 
+// Which environment gives which colour profile (see `loon::color_profile_from`).
+// The colour profile in v0.6.0, from TERM, COLORTERM and NO_COLOR alone (case-sensitive, as it was then).
+fn v060_profile(environment: const loon::TerminalEnvironment&) -> loon::ColorProfile {
+    let term = environment.term[..];
+    let colorterm = environment.colorterm[..];
+    if environment.no_color || term == "dumb" { return loon::ColorProfile.Monochrome; }
+    if colorterm == "truecolor" || colorterm == "24bit" || find(term, "-direct") >= 0 { return loon::ColorProfile.TrueColor; }
+    if find(term, "256color") >= 0 { return loon::ColorProfile.Ansi256; }
+    return loon::ColorProfile.Ansi16;
+}
+
+fn profile_rank(profile: loon::ColorProfile) -> i32 {
+    return match profile {
+        Monochrome => 0, Ansi16 => 1, Ansi256 => 2, TrueColor => 3,
+    };
+}
+
+struct ProfileRow {
+    label:       u8[..80]                  = [],
+    environment: loon::TerminalEnvironment = loon::TerminalEnvironment { .. },
+    v060:        i32                       = -1,
+    profile:     loon::ColorProfile        = loon::ColorProfile.Ansi16,
+    check:       bool                      = false,
+}
+
+// Every environment the reviews raised: the v0.6.0 answer beside the new one, and whether the runtime check is
+// asked. The v0.6.0 column is checked against v0.6.0's rules, and an answer below v0.6.0's fails the test unless
+// it is the Linux console, the one deliberate change.
+fn color_profiles() {
+    var rows: ProfileRow[>..] = [];
+    let t = loon::ColorProfile.TrueColor;
+    let a256 = loon::ColorProfile.Ansi256;
+    let a16 = loon::ColorProfile.Ansi16;
+    let mono = loon::ColorProfile.Monochrome;
+    let none = loon::ColorProfile.Monochrome;
+    // label; TERM, COLORTERM, TERM_PROGRAM, WT_SESSION, VTE_VERSION, KITTY_WINDOW_ID, TMUX, STY, NO_COLOR, console;
+    // the v0.6.0 profile (none where v0.6.0 had no such case), the profile now, and whether the check is asked.
+    fn case(label: const u8[:], term: const u8[:], colorterm: const u8[:], program: const u8[:], session: const u8[:],
+            vte: const u8[:], kitty: const u8[:], tmux: const u8[:], sty: const u8[:], no_color: bool, console: bool,
+            v060: loon::ColorProfile, profile: loon::ColorProfile, check: bool) {
+        var environment = loon::TerminalEnvironment { no_color: no_color, console: console, .. };
+        environment.term.append(term);
+        environment.colorterm.append(colorterm);
+        environment.term_program.append(program);
+        environment.windows_session.append(session);
+        environment.vte_version.append(vte);
+        environment.kitty_window.append(kitty);
+        environment.tmux.append(tmux);
+        environment.screen.append(sty);
+        var row = ProfileRow { environment: environment, v060: if console { -1 } else { profile_rank(v060) }, profile: profile, check: check, .. };
+        row.label.append(label);
+        rows.push(row);
+    }
+    // Windows Terminal under WSL and other 256color TERMs refined by the inherited variables.
+    case("WSL in Windows Terminal", "xterm-256color", "", "", "8f2b", "", "", "", "", false, false,
+         a256, t, false);
+    case("xterm-256color alone (mosh, ssh)", "xterm-256color", "", "", "", "", "", "", "", false, false,
+         a256, a256, true);
+    case("gnome-terminal with COLORTERM", "xterm-256color", "truecolor", "", "", "7600", "", "", "", false, false,
+         t, t, false);
+    case("xterm-color + COLORTERM=24bit", "xterm-color", "24bit", "", "", "", "", "", "", false, false,
+         t, t, false);
+    case("xterm-direct", "xterm-direct", "", "", "", "", "", "", "", false, false,
+         t, t, false);
+    case("kitty TERM over ssh, no variables", "xterm-kitty", "", "", "", "", "", "", "", false, false,
+         a16, t, false);
+    case("kitty window", "xterm-256color", "", "", "", "", "3", "", "", false, false,
+         a256, t, false);
+    case("alacritty", "alacritty", "", "", "", "", "", "", "", false, false,
+         a16, t, false);
+    case("foot", "foot-extra", "", "", "", "", "", "", "", false, false,
+         a16, t, false);
+    case("contour", "contour", "", "", "", "", "", "", "", false, false,
+         a16, t, false);
+    case("ghostty", "xterm-ghostty", "", "", "", "", "", "", "", false, false,
+         a16, t, false);
+    case("WezTerm", "xterm-256color", "", "WezTerm", "", "", "", "", "", false, false,
+         a256, t, false);
+    case("VS Code", "xterm-256color", "", "vscode", "", "", "", "", "", false, false,
+         a256, t, false);
+    case("iTerm2", "xterm-256color", "", "iTerm.app", "", "", "", "", "", false, false,
+         a256, t, false);
+    case("Apple Terminal", "xterm-256color", "", "Apple_Terminal", "", "", "", "", "", false, false,
+         a256, a256, true);
+    case("VTE 7600", "xterm-256color", "", "", "", "7600", "", "", "", false, false,
+         a256, t, false);
+    case("old VTE 3405", "xterm-256color", "", "", "", "3405", "", "", "", false, false,
+         a256, a256, true);
+    case("VTE garbage", "xterm-256color", "", "", "", "garbage", "", "", "", false, false,
+         a256, a256, true);
+    case("unknown TERM_PROGRAM", "xterm-256color", "", "Hyper", "", "", "", "", "", false, false,
+         a256, a256, true);
+    case("XTERM-256COLOR upper case + WT", "XTERM-256COLOR", "", "", "8f2b", "", "", "", "", false, false,
+         a16, t, false);
+    // COLORTERM keeps every v0.6.0 answer outside the Linux console.
+    case("xterm with COLORTERM exported", "xterm", "truecolor", "", "", "", "", "", "", false, false,
+         t, t, false);
+    case("PuTTY or mintty over ssh (TERM=xterm, SendEnv COLORTERM)", "xterm", "truecolor", "", "", "", "", "", "", false, false,
+         t, t, false);
+    case("xterm-16color + COLORTERM", "xterm-16color", "truecolor", "", "", "", "", "", "", false, false,
+         t, t, false);
+    case("rxvt-unicode-256color + COLORTERM", "rxvt-unicode-256color", "truecolor", "", "", "", "", "", "", false, false,
+         t, t, false);
+    case("vt220 + COLORTERM", "vt220", "truecolor", "", "", "", "", "", "", false, false,
+         t, t, false);
+    case("eterm-color + COLORTERM", "eterm-color", "truecolor", "", "", "", "", "", "", false, false,
+         t, t, false);
+    case("empty TERM + COLORTERM", "", "truecolor", "", "", "", "", "", "", false, false,
+         t, t, false);
+    case("COLORTERM in capitals", "xterm-256color", "TRUECOLOR", "", "", "", "", "", "", false, false,
+         a256, t, false);
+    // Plain xterm and other doubtful TERMs without COLORTERM: v0.6.0's answer, and the runtime check is asked.
+    case("TERM=xterm alone", "xterm", "", "", "", "", "", "", "", false, false,
+         a16, a16, true);
+    case("xterm launched from kitty", "xterm", "", "", "", "", "3", "", "", false, false,
+         a16, a16, true);
+    case("xterm-16color", "xterm-16color", "", "", "", "", "", "", "", false, false,
+         a16, a16, true);
+    case("xterm-color", "xterm-color", "", "", "", "", "", "", "", false, false,
+         a16, a16, true);
+    // Multiplexers: only their own TERM counts without COLORTERM; with an inherited COLORTERM they get TrueColor as in v0.6.0 (known limit for GNU screen 4).
+    case("tmux-256color + WT", "tmux-256color", "", "", "8f2b", "", "", "/tmp/tmux-1/default,1,0", "", false, false,
+         a256, a256, true);
+    case("tmux TERM only (sudo dropped TMUX) + VTE", "tmux-256color", "", "", "", "7600", "", "", "", false, false,
+         a256, a256, true);
+    case("tmux via TMUX + WT", "xterm-256color", "", "", "8f2b", "", "", "/tmp/tmux-1/default,1,0", "", false, false,
+         a256, a256, true);
+    case("tmux via TMUX + COLORTERM", "xterm-256color", "truecolor", "", "", "", "", "/tmp/tmux-1/default,1,0", "", false, false,
+         t, t, false);
+    case("tmux-256color + COLORTERM", "tmux-256color", "truecolor", "", "", "", "", "/tmp/tmux-1/default,1,0", "", false, false,
+         t, t, false);
+    case("screen-256color + kitty", "screen-256color", "", "", "", "", "1", "", "", false, false,
+         a256, a256, true);
+    case("screen.xterm-256color + WT (no STY, e.g. sudo)", "screen.xterm-256color", "", "", "8f2b", "", "", "", "", false, false,
+         a256, a256, true);
+    case("screen with TERM xterm-256color (STY) + WT", "xterm-256color", "", "", "8f2b", "", "", "", "1234.pts-0.host", false, false,
+         a256, a256, true);
+    case("screen with TERM xterm-256color (STY) + VTE", "xterm-256color", "", "", "", "7600", "", "", "1234.pts-0.host", false, false,
+         a256, a256, true);
+    case("screen 4 (STY) in GNOME Terminal, COLORTERM inherited", "screen", "truecolor", "", "", "7600", "", "", "1234.pts-0.host", false, false,
+         t, t, false);
+    case("screen (STY), TERM xterm-256color, COLORTERM inherited", "xterm-256color", "truecolor", "", "", "", "", "", "1234.pts-0.host", false, false,
+         t, t, false);
+    case("screen", "screen", "", "", "", "", "", "", "", false, false,
+         a16, a16, true);
+    // Limited TERMs are never raised by inherited variables and never asked.
+    case("urxvt from GNOME Terminal", "rxvt-unicode-256color", "", "", "", "7600", "", "", "", false, false,
+         a256, a256, false);
+    case("urxvt from Windows Terminal (WSLg)", "rxvt-unicode-256color", "", "", "8f2b", "", "", "", "", false, false,
+         a256, a256, false);
+    case("rxvt-unicode + WT", "rxvt-unicode", "", "", "8f2b", "", "", "", "", false, false,
+         a16, a16, false);
+    case("eterm-color alone", "eterm-color", "", "", "", "", "", "", "", false, false,
+         a16, a16, false);
+    case("eterm-color + VTE", "eterm-color", "", "", "", "7600", "", "", "", false, false,
+         a16, a16, false);
+    case("eterm-color + WT", "eterm-color", "", "", "8f2b", "", "", "", "", false, false,
+         a16, a16, false);
+    case("vt100 + WT", "vt100", "", "", "8f2b", "", "", "", "", false, false,
+         a16, a16, false);
+    case("vt220 + TERM_PROGRAM=vscode over ssh", "vt220", "", "vscode", "", "", "", "", "", false, false,
+         a16, a16, false);
+    case("ansi", "ansi", "", "", "", "", "", "", "", false, false,
+         a16, a16, false);
+    // The Linux console cannot show 24-bit colour: the one deliberate change for a set COLORTERM.
+    case("linux + WT", "linux", "", "", "8f2b", "", "", "", "", false, false,
+         a16, a16, false);
+    case("linux + KITTY_WINDOW_ID", "linux", "", "", "", "", "1", "", "", false, false,
+         a16, a16, false);
+    case("linux + VTE", "linux", "", "", "", "7600", "", "", "", false, false,
+         a16, a16, false);
+    case("linux + COLORTERM (changed)", "linux", "truecolor", "", "", "", "", "", "", false, false,
+         t, a16, false);
+    // An empty TERM (a CI job inside Windows Terminal): nothing to refine, nothing to ask.
+    case("empty TERM + WT", "", "", "", "8f2b", "", "", "", "", false, false,
+         a16, a16, false);
+    // NO_COLOR and TERM=dumb win over everything; a Windows console written through the console API shows 24-bit colour whatever TERM says.
+    case("NO_COLOR + everything", "xterm-kitty", "truecolor", "WezTerm", "8f2b", "7600", "1", "", "", true, false,
+         mono, mono, false);
+    case("dumb + WT", "dumb", "", "", "8f2b", "", "", "", "", false, false,
+         mono, mono, false);
+    case("dumb with TERM_PROGRAM=iTerm.app over ssh", "dumb", "", "iTerm.app", "", "", "", "", "", false, false,
+         mono, mono, false);
+    case("dumb + COLORTERM, console", "dumb", "truecolor", "iTerm.app", "8f2b", "", "", "", "", false, true,
+         mono, mono, false);
+    case("console, TERM=xterm", "xterm", "", "", "", "", "", "", "", false, true,
+         none, t, false);
+    case("console, NO_COLOR", "cygwin", "", "", "", "", "", "", "", true, true,
+         mono, mono, false);
+    for row in rows {
+        let now = loon::color_profile_from(row.environment);
+        if now != row.profile || loon::color_check_wanted(row.environment) != row.check {
+            print("colour profile row failed: ", row.label[..]);
+        }
+        assert(now == row.profile);
+        assert(loon::color_check_wanted(row.environment) == row.check);
+        if row.v060 >= 0 {
+            assert(row.v060 == profile_rank(v060_profile(row.environment)));
+            assert(profile_rank(now) >= row.v060 || find(row.environment.term[..], "linux") == 0);
+        }
+    }
+    assert(loon::color_profile_for("xterm-256color", "") == a256);
+    assert(loon_terminal::capabilities_for("", "xterm-256color", "8f2b", "", "").color == t);
+    let inside = loon_terminal::capabilities_for("", "linux", "", "", "1");
+    assert(inside.name[..] == "linux" && inside.color == a16 && !inside.color_check);
+    var sty = loon::TerminalEnvironment { .. };
+    sty.term.append("xterm-256color");
+    sty.screen.append("1234.pts-0.host");
+    var name: u8[>..] = [];
+    assert(loon::terminal_name(sty, name) && name == "screen");
+    print("Colour profile environment checks passed");
+}
+
+// The replies to the colour, win32-input-mode and kitty queries, and what the probe makes of them.
+fn probe_replies() {
+    var rest: u8[>..] = [];
+    var found = loon_terminal::Replies { .. };
+    loon_terminal::parse_replies("\x1b[?9001;2$y\x1bP1$r0;38:2::1:2:3m\x1b\\k", found, rest);
+    assert(found.win32_mode == 2 && found.true_color && rest == "k");
+    found = loon_terminal::Replies { .. };
+    rest.clear();
+    loon_terminal::parse_replies("\x1bP1$r38;5;16m\x1b\\\x1bP0+r\x1b\\\x1b[?9001;0$y", found, rest);
+    assert(found.win32_mode == 0 && !found.true_color && rest.len == 0);
+    found = loon_terminal::Replies { .. };
+    loon_terminal::parse_replies("\x1bP1+r524742=382F382F38\x1b\\", found, rest);
+    assert(found.true_color);
+    // Replies in forms not read are still taken out of the typed input, whole; an unfinished one stays.
+    found = loon_terminal::Replies { .. };
+    rest.clear();
+    loon_terminal::parse_replies("a\x1bP2$rweird\x1b\\\x1b]4;1;rgb:0/0/0\x07\x1b_Gi=1;OK\x1b\\b\x1bPx\x1bP1$r0", found, rest);
+    assert(rest == "ab\x1bPx\x1bP1$r0");
+
+    // A terminal without the kitty protocol that recognises win32-input-mode and keeps 24-bit colour: a session
+    // that asked for extended keys gets win32-input-mode, and its profile can be raised.
+    let fallback = loon_terminal::capabilities_for("", "xterm-256color", "", "", "");
+    assert(fallback.color == loon::ColorProfile.Ansi256 && !fallback.ctrl_enter);
+    var opening = options();
+    opening.profile = loon::ColorProfile.Ansi256;
+    opening.input = loon::InputModes { extended_keys: true, .. };
+    assert(loon_terminal::run<loon_test::Session>(opening) { session =>
+        var decoder = loon_terminal::EventDecoder { .. };
+        assert(loon_test::send(session, "\x1b[?9001;2$y\x1bP1$r0;38:2::1:2:3m\x1b\\\x1b[?62;22c"));
+        session.writes.clear();
+        let caps = loon_terminal::probe_capabilities(session, decoder, 500, fallback);
+        assert(caps.keyboard == loon_terminal::KeyboardProtocol.Win32 && caps.win32_input && caps.keys_established);
+        assert(caps.ctrl_enter && caps.ctrl_punctuation);
+        assert(caps.true_color_reply && caps.color == loon::ColorProfile.TrueColor);
+        assert(session.options.input.win32_keys && session.options.input.extended_keys);
+        assert(loon_terminal::upgrade_color(session, caps) && session.options.profile == loon::ColorProfile.TrueColor);
+        assert(!loon_terminal::upgrade_color(session, caps));
+        true
+    });
+    // An application's own profile is never raised, even with a reply; nor is anything without one.
+    assert(loon_terminal::run<loon_test::Session>(opening) { session =>
+        var decoder = loon_terminal::EventDecoder { .. };
+        assert(loon_test::send(session, "\x1bP1$r0;38:2::1:2:3m\x1b\\\x1b[?62;22c"));
+        let caps = loon_terminal::probe_capabilities(session, decoder, 500, fallback);
+        session.options.profile = loon::ColorProfile.Ansi16;
+        assert(caps.true_color_reply && !loon_terminal::upgrade_color(session, caps));
+        session.options.profile = loon::ColorProfile.Ansi256;
+        var guessed = caps;
+        guessed.true_color_reply = false;
+        assert(!loon_terminal::upgrade_color(session, guessed));
+        true
+    });
+    // DECRQM: 3 (permanently set) is on without asking for it; 4, 0 and unknown states are not available.
+    for state in ["3", "4", "0", "7"] {
+        assert(loon_terminal::run<loon_test::Session>(opening) { session =>
+            var decoder = loon_terminal::EventDecoder { .. };
+            var reply: u8[>..] = [];
+            reply.append("\x1b[?9001;");
+            reply.append(state);
+            reply.append("$y\x1b[?62;22c");
+            assert(loon_test::send(session, reply));
+            let caps = loon_terminal::probe_capabilities(session, decoder, 500, fallback);
+            let on = state == "3";
+            assert(caps.win32_input == on && (caps.keyboard == loon_terminal::KeyboardProtocol.Win32) == on);
+            assert(!session.options.input.win32_keys);
+            true
+        });
+    }
+    // A terminal that answers only the device attributes: Legacy keys, settled by the reply.
+    assert(loon_terminal::run<loon_test::Session>(options()) { session =>
+        var decoder = loon_terminal::EventDecoder { .. };
+        assert(loon_test::send(session, "\x1b[?1;2c"));
+        let caps = loon_terminal::probe_capabilities(session, decoder, 500, fallback);
+        assert(caps.keyboard == loon_terminal::KeyboardProtocol.Legacy && caps.keys_established && !caps.ctrl_enter);
+        assert(!caps.true_color_reply && caps.color == loon::ColorProfile.Ansi256 && !session.options.input.win32_keys);
+        true
+    });
+    // The colour check is not asked where the environment already promises 24-bit colour.
+    assert(loon_terminal::run<loon_test::Session>(options()) { session =>
+        var decoder = loon_terminal::EventDecoder { .. };
+        assert(loon_test::send(session, "\x1b[?1;2c"));
+        let caps = loon_terminal::probe_capabilities(session, decoder, 500, loon_terminal::capabilities_for("", "xterm-kitty", "", "", "1"));
+        assert(find(session.writes, "\x1bP$qm") < 0 && caps.color == loon::ColorProfile.TrueColor);
+        true
+    });
+    var bytes: u8[>..] = [];
+    loon::ansi_input_modes(loon::InputModes { extended_keys: true, win32_keys: true, .. }, true, bytes);
+    assert(bytes == "\x1b[>3u\x1b[?9001h");
+    bytes.clear();
+    loon::ansi_input_modes(loon::InputModes { extended_keys: true, win32_keys: true, .. }, false, bytes);
+    assert(bytes == "\x1b[<u\x1b[?9001l");
+    print("Probe reply checks passed");
+}
+
 fn main() {
+    color_profiles();
+    probe_replies();
     interrupts();
     nested_trap();
     keyboard_interrupt();

@@ -346,12 +346,151 @@ fn for_profile() {
     }
 }
 
+// The ramp from pale yellow through amber, orange, crimson and violet to near black, in 64 steps, at each profile.
+// Each line lists the entries in order with how many steps each covers, so a change in banding or hue shows in the
+// output and the expected runs below.
+fn ramp_colors(colors: u32[>..]&) {
+    let stops = [loon::GradientStop { 0.0, 0xfde68a }, loon::GradientStop { 0.2, 0xf8a21c }, loon::GradientStop { 0.4, 0xee5f2c },
+                 loon::GradientStop { 0.6, 0xc62a4a }, loon::GradientStop { 0.8, 0x5b21b6 }, loon::GradientStop { 1.0, 0x0b0b0c }];
+    for i in 64 {
+        match loon::gradient_color(stops[..], i / 63.0) {
+            Rgb v => { colors.push(((v.red as u32) << 16) | ((v.green as u32) << 8) | v.blue); },
+            _ => { assert(false); },
+        }
+    }
+}
+
+fn index_of(color: loon::Color) -> i32 {
+    match color { Indexed i => { return i.index; }, _ => { return -1; } }
+}
+
+// The distinct entries in order, and each one's run length; an entry may not come back after another.
+fn runs(indices: const i32[:], entries: i32[>..]&, lengths: i32[>..]&) {
+    for index in indices {
+        if entries.len > 0 && entries[entries.len - 1] == index { lengths[lengths.len - 1]++; continue; }
+        for seen in entries { assert(seen != index); }
+        entries.push(index);
+        lengths.push(1);
+    }
+}
+
+fn show(name: const u8[:], entries: const i32[:], lengths: const i32[:]) {
+    var line: u8[>..] = [];
+    line.append(name);
+    line.append(":");
+    for i in entries.len { line.append(" "); loon::detail_number(line, entries[i]); line.append("x"); loon::detail_number(line, lengths[i]); }
+    print(line);
+}
+
+fn ramp() {
+    var colors: u32[>..] = [];
+    ramp_colors(colors);
+    var out: loon::Color[>..] = [];
+    loon::palette_ramp(colors[..], loon::ColorProfile.TrueColor, out);
+    for i in 64 { assert(out[i] == loon::rgb(colors[i])); }
+
+    // 256 colours one by one: each the nearest entry, but lightness steps back at 125 to 126, and the hue swings
+    // (215 at 30 degrees, 214 at 41, 208 at 31; 55, 54, 53 drift to magenta while the ramp stays violet).
+    var single: i32[>..] = [];
+    for c in colors { single.push(loon::detail_ansi256(c)); }
+    var entries: i32[>..] = [];
+    var lengths: i32[>..] = [];
+    runs(single[..], entries, lengths);
+    show("256, one by one", entries[..], lengths[..]);
+    let single_runs: i32[] = [222, 221, 215, 214, 208, 202, 167, 161, 125, 126, 90, 55, 54, 53, 235, 234, 233, 232];
+    assert(entries[..] == single_runs[..]);
+
+    // 256 colours as a ramp: lightness only falls, hue only turns the ramp's way, and stays within 25 degrees.
+    loon::palette_ramp(colors[..], loon::ColorProfile.Ansi256, out);
+    var ramped: i32[>..] = [];
+    for c in out { ramped.push(index_of(c)); }
+    entries.clear();
+    lengths.clear();
+    runs(ramped[..], entries, lengths);
+    show("256, as a ramp", entries[..], lengths[..]);
+    let ramp_runs: i32[] = [222, 221, 214, 208, 202, 167, 131, 161, 125, 90, 55, 17, 233, 232];
+    assert(entries[..] == ramp_runs[..]);
+    for i in 1..entries.len {
+        assert(loon::PALETTE_LIGHTNESS[entries[i] - 16] <= loon::PALETTE_LIGHTNESS[entries[i - 1] - 16]);
+        let hue = loon::detail_hue(loon::detail_ansi_rgb(entries[i]));
+        let before = loon::detail_hue(loon::detail_ansi_rgb(entries[i - 1]));
+        // The ramp's hue falls from 48 through red to 263 degrees; a step back of up to 5 degrees is allowed.
+        if hue >= 0 && before >= 0 { assert(loon::detail_hue_turn(hue, before) <= 5); }
+    }
+    for i in 64 {
+        let hue = loon::detail_hue(colors[i]);
+        let shown = loon::detail_hue(loon::detail_ansi_rgb(ramped[i]));
+        if hue >= 0 && shown >= 0 { assert(abs(loon::detail_hue_turn(shown, hue)) <= 25); }
+    }
+
+    // Other gradients: the ramp is never worse than one colour at a time in lightness order, greys or hue turns,
+    // and never much coarser (two thirds of the bands) unless it is better in one of them.
+    let green = [loon::GradientStop { 0.0, 0x052e16 }, loon::GradientStop { 1.0, 0xdcfce7 }];
+    let viridis = [loon::GradientStop { 0.0, 0x440154 }, loon::GradientStop { 0.25, 0x3b528b }, loon::GradientStop { 0.5, 0x21918c },
+                   loon::GradientStop { 0.75, 0x5ec962 }, loon::GradientStop { 1.0, 0xfde725 }];
+    let magma = [loon::GradientStop { 0.0, 0x000004 }, loon::GradientStop { 0.25, 0x51127c }, loon::GradientStop { 0.5, 0xb73779 },
+                 loon::GradientStop { 0.75, 0xfc8961 }, loon::GradientStop { 1.0, 0xfcfdbf }];
+    let blue_red = [loon::GradientStop { 0.0, 0x0000ff }, loon::GradientStop { 1.0, 0xff0000 }];
+    let greys = [loon::GradientStop { 0.0, 0x000000 }, loon::GradientStop { 1.0, 0xffffff }];
+    let teal_orange = [loon::GradientStop { 0.0, 0x0f766e }, loon::GradientStop { 0.5, 0xf5f5f5 }, loon::GradientStop { 1.0, 0xc2410c }];
+    var index = 0;
+    for stops in [green[..], viridis[..], magma[..], blue_red[..], greys[..], teal_orange[..]] {
+        var sampled: u32[>..] = [];
+        for i in 64 {
+            match loon::gradient_color(stops, i / 63.0) {
+                Rgb v => { sampled.push(((v.red as u32) << 16) | ((v.green as u32) << 8) | v.blue); },
+                _ => { assert(false); },
+            }
+        }
+        var converted: loon::Color[>..] = [];
+        loon::palette_ramp(sampled[..], loon::ColorProfile.Ansi256, converted);
+        var mine:   i32[>..] = [];
+        var theirs: i32[>..] = [];
+        for c in converted { mine.push(index_of(c)); }
+        for c in sampled { theirs.push(loon::detail_ansi256(c)); }
+        let a = loon::ramp_faults(sampled[..], mine[..]);
+        let b = loon::ramp_faults(sampled[..], theirs[..]);
+        assert(a.reversals <= b.reversals && a.greyed <= b.greyed && a.turns <= b.turns);
+        let better = a.reversals < b.reversals || a.greyed < b.greyed || a.turns < b.turns;
+        assert(better || 3 * a.bands >= 2 * b.bands);
+        if index == 0 {
+            // Dark to light green: eight greens (one at a time gives 22 bands, 15 of them greys, and 7 greens).
+            assert(a.greyed == 0 && a.bands == 8 && a.hued == 8 && b.hued == 7 && b.greyed > 0);
+        }
+        if index == 5 {
+            // Teal to orange through near-white: no hue turn and no grey for a hued colour, at 15 bands to 24.
+            assert(a.turns == 0 && a.greyed == 0 && b.greyed == 3 && a.bands == 15);
+        }
+        index++;
+    }
+    let ours = loon::ramp_faults(colors[..], ramped[..]);
+    let alone = loon::ramp_faults(colors[..], single[..]);
+    assert(ours.reversals == 0 && alone.reversals == 1 && ours.greyed < alone.greyed);
+
+    // 16 colours: bright yellow, bright red, red, magenta, blue, black. Six hues leave nothing to choose.
+    loon::palette_ramp(colors[..], loon::ColorProfile.Ansi16, out);
+    var sixteen: i32[>..] = [];
+    for i in 64 {
+        sixteen.push(index_of(out[i]));
+        assert(sixteen[i] == loon::detail_ansi16(colors[i]));
+    }
+    entries.clear();
+    lengths.clear();
+    runs(sixteen[..], entries, lengths);
+    show("16", entries[..], lengths[..]);
+    let sixteen_runs: i32[] = [11, 9, 1, 5, 4, 0];
+    assert(entries[..] == sixteen_runs[..]);
+    loon::palette_ramp(colors[..], loon::ColorProfile.Monochrome, out);
+    for c in out { assert(c == loon::Color.Default); }
+}
+
 fn main() {
     expected_mappings();
     symmetric();
     pairs();
     surfaces();
     gradients();
+    ramp();
     for_profile();
     nearest_256();
     print("Colour conversion checks passed");

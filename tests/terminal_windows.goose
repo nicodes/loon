@@ -59,6 +59,18 @@ fn main() {
     send_key(stdin, 0xd83d);
     send_key(stdin, 0xde03);
     assert(loon_terminal::input(session, keys, 500) == loon::Input.Data && keys == "😃");
+    // Without extended keys, a key that is not plain text still arrives whole: Ctrl+Enter, and Shift+Tab.
+    var plain = loon_terminal::EventDecoder { .. };
+    send_record(stdin, loon_backend::ConsoleRecord { kind: 1, down: 1, repeat: 1, key: 0x0d, unit: 10, controls: 8, .. });
+    let plain_ctrl_enter: loon_terminal::Event = loon_terminal::Event.Key {
+        loon_terminal::Key { code: loon_terminal::KeyCode.Enter, modifiers: loon_terminal::Modifiers { control: true, .. }, .. },
+    };
+    assert(loon_terminal::read_event(session, plain, keys, 500) == plain_ctrl_enter);
+    send_record(stdin, loon_backend::ConsoleRecord { kind: 1, down: 1, repeat: 1, key: 0x09, unit: 9, controls: 16, .. });
+    let back_tab: loon_terminal::Event = loon_terminal::Event.Key {
+        loon_terminal::Key { code: loon_terminal::KeyCode.Tab, modifiers: loon_terminal::Modifiers { shift: true, .. }, .. },
+    };
+    assert(loon_terminal::read_event(session, plain, keys, 500) == back_tab);
     var frame = loon::Frame { .. };
     var display = loon::Frame { .. };
     assert(loon_terminal::draw(session, display, frame) { view =>
@@ -122,6 +134,17 @@ fn main() {
             loon_terminal::Key { code: loon_terminal::KeyCode.Function, number: 1, .. },
         };
         assert(loon_terminal::read_event(active, decoder, keys, 500) == expected_f1);
+        // Ctrl+Enter types a line feed but arrives as Enter with Ctrl; Ctrl+. types nothing but arrives as Ctrl+.
+        send_record(stdin, loon_backend::ConsoleRecord { kind: 1, down: 1, repeat: 1, key: 0x0d, unit: 10, controls: 8, .. });
+        let ctrl_enter: loon_terminal::Event = loon_terminal::Event.Key {
+            loon_terminal::Key { code: loon_terminal::KeyCode.Enter, modifiers: loon_terminal::Modifiers { control: true, .. }, .. },
+        };
+        assert(loon_terminal::read_event(active, decoder, keys, 500) == ctrl_enter);
+        send_record(stdin, loon_backend::ConsoleRecord { kind: 1, down: 1, repeat: 1, key: 0xbe, controls: 8, .. });
+        let ctrl_period: loon_terminal::Event = loon_terminal::Event.Key {
+            loon_terminal::Key { code: loon_terminal::KeyCode.Character, scalar: '.', modifiers: loon_terminal::Modifiers { control: true, .. }, .. },
+        };
+        assert(loon_terminal::read_event(active, decoder, keys, 500) == ctrl_period);
         assert(loon_backend::GetConsoleScreenBufferInfo(stdout, info) != 0);
         let position = ((info.window.top as i32) << 16) | info.window.left;
         send_record(stdin, loon_backend::ConsoleRecord { kind: 2, down: position, repeat: 1, scan: 16, .. });
