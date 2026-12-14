@@ -5,7 +5,7 @@
 # only the passes that can differ, asks you to press each key, and prints everything as one block to copy.
 # Run it in the terminal to test, outside tmux or screen:
 #
-#   bash <(curl -fsSL https://raw.githubusercontent.com/nicodes/loon/v0.7.0/tools/key-probe.sh)
+#   bash <(curl -fsSL https://raw.githubusercontent.com/nicodes/loon/v0.7.1/tools/key-probe.sh)
 #
 # Bytes are shown in od's character notation (033 is Escape). Press space to skip a key; "(nothing)" means no
 # key arrived within 5 seconds (the terminal kept it: Alt+Enter and F11 are Windows Terminal's own unless their

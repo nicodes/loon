@@ -293,55 +293,70 @@ fn detail_ansi256(rgb: u32) -> i32 {
     return best;
 }
 
-// The hue of an RGB colour in degrees, or -1 for a colour too grey to have one (channels within 24 levels).
-fn detail_hue(rgb: u32) -> i32 {
-    let r = ((rgb >> 16) & 255) as i32;
-    let g = ((rgb >> 8) & 255) as i32;
-    let b = (rgb & 255) as i32;
-    let high = max(r, max(g, b));
-    let chroma = high - min(r, min(g, b));
-    if chroma < 24 { return -1; }
-    if high == r { return (60 * (g - b) / chroma + 360) % 360; }
-    if high == g { return 120 + 60 * (b - r) / chroma; }
-    return 240 + 60 * (r - g) / chroma;
+// OKLab of an RGB colour, in thousandths: lightness 0 to 1000, and the a (green to red) and b (blue to yellow)
+// axes, about -320 to 320. Integer arithmetic, so every platform converts alike.
+fn detail_oklab(rgb: u32) -> i32, i32, i32 {
+    let r = LINEAR[((rgb >> 16) & 255) as i32] as i64;
+    let g = LINEAR[((rgb >> 8) & 255) as i32] as i64;
+    let b = LINEAR[(rgb & 255) as i32] as i64;
+    // LMS cone response (0..65535), then its cube root (0..1000).
+    let l = (4122214708 * r + 5363325363 * g + 514459929 * b) / 10000000000;
+    let m = (2119034982 * r + 6806995451 * g + 1073969566 * b) / 10000000000;
+    let s = (883024619 * r + 2817188376 * g + 6299787005 * b) / 10000000000;
+    let l3 = detail_cube_root(clamp(l, 0, 65535) * 1000000000 / 65535);
+    let m3 = detail_cube_root(clamp(m, 0, 65535) * 1000000000 / 65535);
+    let s3 = detail_cube_root(clamp(s, 0, 65535) * 1000000000 / 65535);
+    let lightness = (2104542553 * l3 + 7936177850 * m3 - 40720468 * s3) / 10000000000;
+    let a = (19779984951 * l3 - 24285922050 * m3 + 4505937099 * s3) / 10000000000;
+    let bb = (259040371 * l3 + 7827717662 * m3 - 8086757660 * s3) / 10000000000;
+    return lightness as i32, a as i32, bb as i32;
 }
 
-// The signed difference from hue `b` to hue `a`, -180 to 179 degrees.
-fn detail_hue_turn(a: i32, b: i32) -> i32 { return (a - b + 540) % 360 - 180; }
+// The integer square root of 0 or more.
+fn detail_square_root(value: i64) -> i64 {
+    if value <= 0 { return 0; }
+    var x = value;
+    var y = (x + 1) / 2;
+    while y < x {
+        x = y;
+        y = (x + value / x) / 2;
+    }
+    return x;
+}
 
 const RAMP_CANDIDATES = 8;
-// Costs of a candidate entry: the square of a hue error (weighed by chroma), and of the chroma gap for a grey shown
-// for a colour with a hue or the reverse.
+// Costs in the ramp's search: each tenth of lightness (L*) a step goes against the gradient, and the weight of the
+// squared OKLab distance between a colour and an entry.
+const RAMP_REVERSAL:        i64 = 4000;
+const RAMP_DISTANCE_WEIGHT: i64 = 4;
+// Costs of a candidate entry (see `detail_ramp_penalty`): the square of chroma lost below RAMP_FULL_CHROMA per cent
+// (or gained by an entry for a grey), and the hue miss, weighed by chroma.
 const RAMP_CHROMA_WEIGHT: i64 = 40;
-const RAMP_HUE_WEIGHT:    i64 = 40;
-// The gradient's hue turn is measured over this many colours; where it holds still, a step that turns hue costs
-// RAMP_STILL_TURN a degree (a step against its turn costs 500 a degree).
+const RAMP_HUE_WEIGHT:    i64 = 260;
+// The gradient's lightness and hue are followed over this many colours; where its hue holds still, a step that
+// turns hue costs RAMP_STILL_TURN a degree (a step against its turn costs 500 a degree).
 const RAMP_HUE_WINDOW = 8;
 const RAMP_STILL_TURN: i64 = 50;
 
-// The chroma of an RGB colour: its strongest channel minus its weakest.
-fn detail_chroma(rgb: u32) -> i32 {
-    let r = ((rgb >> 16) & 255) as i32;
-    let g = ((rgb >> 8) & 255) as i32;
-    let b = (rgb & 255) as i32;
-    return max(r, max(g, b)) - min(r, min(g, b));
-}
-
 // What can go wrong when a gradient is converted to palette entries `shown` (one per colour): steps between
-// entries whose lightness moves against the gradient's (`reversals`), colours with a hue shown as greys
-// (`greyed`), and steps whose hue turns against the gradient's (`turns`).
-// `bands` counts the runs of one entry, and `hued` those runs whose entry shows a hue where the gradient has one.
+// entries whose lightness moves against the gradient's (`reversals`), colours with a hue shown as greys (`greyed`;
+// a near-black colour may be a grey), and steps whose hue turns more than 5 degrees against the gradient's over the
+// last eight colours (`turns`). `bands` counts the runs of one entry, and `hued` those runs whose entry shows a hue
+// where the gradient has one. Hue and chroma are measured in OKLab, as `palette_ramp` measures them.
 struct RampFaults { reversals: i64 = 0, greyed: i64 = 0, turns: i64 = 0, bands: i64 = 0, hued: i64 = 0 }
 
 // The `RampFaults` of converting `colors` to the palette entries `shown`, one per colour.
 fn ramp_faults(colors: const u32[:], shown: const i32[:]) -> RampFaults {
     var faults = RampFaults { .. };
     for t in colors.len {
-        let entry = detail_ansi_rgb(shown[t]);
-        if detail_hue(colors[t]) >= 0 && detail_hue(entry) < 0 { faults.greyed++; }
+        let source = detail_ramp_lab(colors[t]);
+        let entry = detail_ramp_lab(detail_ansi_rgb(shown[t]));
+        let hued = source.chroma >= RAMP_GREY_CHROMA;
+        let shows_hue = entry.chroma >= RAMP_GREY_CHROMA;
+        if hued && !shows_hue && source.lightness >= RAMP_DARK { faults.greyed++; }
         if t > 0 && shown[t] == shown[t - 1] { continue; }
         faults.bands++;
-        if detail_hue(colors[t]) >= 0 && detail_hue(entry) >= 0 { faults.hued++; }
+        if hued && shows_hue { faults.hued++; }
         if t == 0 { continue; }
         let c = colors[t];
         let p = colors[t - 1];
@@ -349,29 +364,100 @@ fn ramp_faults(colors: const u32[:], shown: const i32[:]) -> RampFaults {
                    - detail_lightness(((p >> 16) & 255) as i32, ((p >> 8) & 255) as i32, (p & 255) as i32);
         let step = PALETTE_LIGHTNESS[shown[t] - 16] - PALETTE_LIGHTNESS[shown[t - 1] - 16];
         if (step > 0 && rise < 0) || (step < 0 && rise > 0) { faults.reversals++; }
-        let hue = detail_hue(c);
-        let before = detail_hue(p);
-        let now = detail_hue(entry);
-        let earlier = detail_hue(detail_ansi_rgb(shown[t - 1]));
-        if hue >= 0 && before >= 0 && now >= 0 && earlier >= 0 {
-            let wanted = detail_hue_turn(hue, before);
-            let turn = detail_hue_turn(now, earlier);
-            if turn * wanted < 0 && abs(turn) > 5 { faults.turns++; }
-        }
+        let wanted = detail_lab_turn(detail_ramp_lab(colors[max(0, t - RAMP_HUE_WINDOW)]), source);
+        let turn = detail_lab_turn(detail_ramp_lab(detail_ansi_rgb(shown[t - 1])), entry);
+        if turn * wanted < 0 && abs(turn) > 5 { faults.turns++; }
     }
     return faults;
 }
 
+// A colour in OKLab (thousandths) with its chroma, for the ramp's chroma and hue rules.
+struct detail_ramp_colour { lightness: i32 = 0, a: i32 = 0, b: i32 = 0, chroma: i32 = 0 }
+
+fn detail_ramp_lab(rgb: u32) -> detail_ramp_colour {
+    let l, a, b = detail_oklab(rgb);
+    return detail_ramp_colour { l, a, b, detail_square_root((a as i64) * a + (b as i64) * b) as i32 };
+}
+
+// How far apart two OKLab hues are: 1000 times one minus the cosine of the angle between them (0 for the same hue,
+// 94 at 25 degrees, 2000 for opposite hues). 0 when either has no chroma.
+fn detail_hue_miss(x: detail_ramp_colour, y: detail_ramp_colour) -> i64 {
+    if x.chroma == 0 || y.chroma == 0 { return 0; }
+    let dot = (x.a as i64) * y.a + (x.b as i64) * y.b;
+    return 1000 - 1000 * dot / ((x.chroma as i64) * y.chroma);
+}
+
+// The signed turn in degrees from hue `x` to hue `y` (positive counterclockwise in the a-b plane), 0 when either is
+// grey.
+fn detail_lab_turn(x: detail_ramp_colour, y: detail_ramp_colour) -> i64 {
+    if x.chroma < RAMP_GREY_CHROMA || y.chroma < RAMP_GREY_CHROMA { return 0; }
+    let degrees = detail_square_root(6567 * detail_hue_miss(x, y) / 1000);
+    let cross = (x.a as i64) * y.b - (x.b as i64) * y.a;
+    return if cross < 0 { -degrees } else { degrees };
+}
+
+// Below this OKLab chroma a colour reads as grey; below this lightness as near-black.
+const RAMP_GREY_CHROMA = 30;
+const RAMP_DARK = 250;
+// An entry shown for a colour with a hue keeps at least RAMP_KEEP_CHROMA per cent of its chroma and comes within
+// RAMP_HUE_MISS (25 degrees, see `detail_hue_miss`) of its hue, or it costs RAMP_OUT_OF_RANGE: it is taken only
+// where no entry near enough meets both. Below RAMP_FULL_CHROMA per cent the chroma it loses costs too.
+const RAMP_KEEP_CHROMA = 85;
+const RAMP_FULL_CHROMA = 90;
+const RAMP_HUE_MISS = 94;
+const RAMP_OUT_OF_RANGE: i64 = 1000000;
+
+// What a palette entry costs as the conversion of a colour, on top of their distance: lost chroma, hue error, and
+// colour where the colour is grey. A near-black colour may become a grey, or a dark entry of its own hue.
+fn detail_ramp_penalty(source: detail_ramp_colour, entry: detail_ramp_colour) -> i64 {
+    if source.chroma < RAMP_GREY_CHROMA {
+        let excess = (entry.chroma - source.chroma - RAMP_GREY_CHROMA) as i64;
+        return if excess > 0 { RAMP_CHROMA_WEIGHT * excess * excess } else { 0 };
+    }
+    var penalty: i64 = 0;
+    let dark = source.lightness < RAMP_DARK;
+    if entry.chroma < RAMP_GREY_CHROMA && dark { return 0; }
+    if 100 * entry.chroma < RAMP_KEEP_CHROMA * source.chroma { penalty += RAMP_OUT_OF_RANGE; }
+    let full = RAMP_FULL_CHROMA * source.chroma / 100;
+    if entry.chroma < full && !dark {
+        let lost = (full - entry.chroma) as i64;
+        penalty += RAMP_CHROMA_WEIGHT * lost * lost;
+    }
+    let miss = detail_hue_miss(source, entry);
+    if miss > RAMP_HUE_MISS { penalty += RAMP_OUT_OF_RANGE; }
+    penalty += RAMP_HUE_WEIGHT * miss * min(source.chroma, 200) / 200;
+    return penalty;
+}
+
+// How many of `colors` the entries `shown` fade (less than RAMP_KEEP_CHROMA per cent of a colour's chroma, a grey
+// for a near-black colour excepted) and how many they show off hue (more than RAMP_HUE_MISS away).
+fn detail_ramp_misses(colors: const u32[:], shown: const i32[:], palette: const detail_ramp_colour[:]) -> i64, i64 {
+    var faded: i64 = 0;
+    var off:   i64 = 0;
+    for t in colors.len {
+        let source = detail_ramp_lab(colors[t]);
+        let entry = palette[shown[t] - 16];
+        if source.chroma < RAMP_GREY_CHROMA { continue; }
+        let grey = entry.chroma < RAMP_GREY_CHROMA;
+        if grey && source.lightness < RAMP_DARK { continue; }
+        if 100 * entry.chroma < RAMP_KEEP_CHROMA * source.chroma { faded++; }
+        if !grey && detail_hue_miss(source, entry) > RAMP_HUE_MISS { off++; }
+    }
+    return faded, off;
+}
+
 // Converts the colours of a gradient, in order, for `profile` as a whole rather than one by one. Each colour's
-// nearest 256-colour entry alone can step back in lightness or swing hue to and fro where the gradient passes
-// between the palette's cube points (an orange-to-violet ramp gets 215, 214, 208 with hues 30, 41, 31). Here each
-// colour may take any of its eight nearest entries, and the entries chosen together are the nearest whose
-// lightness and hue move only the way the gradient's do, whose hue stays near the gradient's, and which are greys
-// only where the gradient is grey; hue errors count less in greyish colours. Where that is worse than converting
-// each colour on its own in lightness order, grey or hue turns (`ramp_faults`), or no better in any of them and
-// with fewer than two thirds of its bands, each colour is converted on its own instead. TrueColor
-// keeps the colours, Ansi16 converts each (its six hues leave no choice to make), and Monochrome gives
-// Color.Default. Paint a gradient at 256 colours from these, sampled once per cell or band.
+// nearest 256-colour entry alone can step back in lightness, swing hue to and fro where the gradient passes between
+// the palette's cube points (an orange-to-violet ramp gets 215, 214, 208 with hues 30, 41, 31), or fade a saturated
+// colour to a dusty one. Here each colour may take any of its eight nearest entries in OKLab, and the entries chosen
+// together are the nearest whose lightness and hue move only the way the gradient's do. An entry keeps at least
+// 85 per cent of its colour's chroma and comes within 25 degrees of its hue unless no entry near it does; a
+// near-black colour becomes a grey or a dark entry of its own hue; a grey colour stays grey. A colour may repeat
+// rather than step to a wrong one. Where that is worse than converting each colour on its own in lightness order,
+// greys, hue turns (`ramp_faults`), faded colours or hues off by more than 25 degrees, or no better in any of them
+// and with fewer than two thirds of its bands, each colour is converted on its own instead. TrueColor keeps the
+// colours, Ansi16 converts each (its six hues leave no choice to make), and Monochrome gives Color.Default. Paint a
+// gradient at 256 colours from these, sampled once per cell or band.
 fn palette_ramp(colors: const u32[:], profile: ColorProfile, out: Color[>..]&) {
     out.clear();
     if profile != ColorProfile.Ansi256 {
@@ -386,32 +472,27 @@ fn palette_ramp(colors: const u32[:], profile: ColorProfile, out: Color[>..]&) {
     }
     let n = colors.len;
     if n == 0 { return; }
+    var palette: detail_ramp_colour[>..] = [];
+    for i in 16..256 { palette.push(detail_ramp_lab(detail_ansi_rgb(i as i32))); }
     var candidates: i32[>..] = [];
     var cost:       i64[>..] = [];
     var from:       i32[>..] = [];
     for t in n {
         let c = colors[t];
+        let source = detail_ramp_lab(c);
         let r = ((c >> 16) & 255) as i32;
         let g = ((c >> 8) & 255) as i32;
         let b = (c & 255) as i32;
         let lightness = detail_lightness(r, g, b);
-        let hue = detail_hue(c);
-        // The nearest entries, kept sorted by their cost: distance plus the square of any hue error.
+        // The nearest entries, kept sorted by their cost: OKLab distance plus `detail_ramp_penalty`.
         var best:  i32[RAMP_CANDIDATES] = [0; RAMP_CANDIDATES];
         var score: i64[RAMP_CANDIDATES] = [9223372036854775807; RAMP_CANDIDATES];
         for i in 16..256 {
-            var d = detail_palette_distance(r, g, b, lightness, i as i32) as i64;
-            let entry = detail_ansi_rgb(i as i32);
-            let shown = detail_hue(entry);
-            if hue >= 0 && shown >= 0 {
-                let turn = detail_hue_turn(shown, hue) as i64;
-                // Weighed by the colour's chroma: a hue error shows less in a greyish colour.
-                d += RAMP_HUE_WEIGHT * turn * turn * min(detail_chroma(c), 128) / 128;
-            } else if (hue >= 0) != (shown >= 0) {
-                // A grey for a colour with a hue, or a colour for a grey: what the hue term cannot see.
-                let gap = (detail_chroma(c) - detail_chroma(entry)) as i64;
-                d += RAMP_CHROMA_WEIGHT * gap * gap;
-            }
+            let entry = palette[i - 16];
+            let dl = (source.lightness - entry.lightness) as i64;
+            let da = (source.a - entry.a) as i64;
+            let db = (source.b - entry.b) as i64;
+            let d = RAMP_DISTANCE_WEIGHT * (dl * dl + da * da + db * db) + detail_ramp_penalty(source, entry);
             if d >= score[RAMP_CANDIDATES - 1] { continue; }
             var at = RAMP_CANDIDATES - 1;
             while at > 0 && score[at - 1] > d {
@@ -429,13 +510,16 @@ fn palette_ramp(colors: const u32[:], profile: ColorProfile, out: Color[>..]&) {
             // for each tenth of lightness against the gradient's direction, and for each degree of hue
             // against its turn (or any turn where its hue holds still).
             let previous = colors[t - 1];
-            let rise = lightness - detail_lightness(((previous >> 16) & 255) as i32, ((previous >> 8) & 255) as i32,
-                                                    (previous & 255) as i32);
+            // The way the gradient's lightness goes, over the last RAMP_HUE_WINDOW colours (a dip of a step or two
+            // is not a turn).
+            let earlier_colour = colors[max(0, t - RAMP_HUE_WINDOW)];
+            let rise = lightness - detail_lightness(((earlier_colour >> 16) & 255) as i32, ((earlier_colour >> 8) & 255) as i32,
+                                                    (earlier_colour & 255) as i32);
             // The way the gradient's hue turns, over the last RAMP_HUE_WINDOW colours (one step can be too small
             // to show it).
-            let back = detail_hue(colors[max(0, t - RAMP_HUE_WINDOW)]);
-            let hues_known = hue >= 0 && detail_hue(previous) >= 0 && back >= 0;
-            let wanted_hue = if hues_known { detail_hue_turn(hue, back) } else { 0 };
+            let back = detail_ramp_lab(colors[max(0, t - RAMP_HUE_WINDOW)]);
+            let hues_known = source.chroma >= RAMP_GREY_CHROMA && back.chroma >= RAMP_GREY_CHROMA;
+            let wanted_hue = if hues_known { detail_lab_turn(back, source) } else { 0 };
             var cheapest: i64 = 9223372036854775807;
             var via:      i32 = 0;
             for p in RAMP_CANDIDATES {
@@ -444,11 +528,11 @@ fn palette_ramp(colors: const u32[:], profile: ColorProfile, out: Color[>..]&) {
                 let entry = candidates[before];
                 if entry != best[k] {
                     let step = (PALETTE_LIGHTNESS[best[k] - 16] - PALETTE_LIGHTNESS[entry - 16]) as i64;
-                    if (step > 0 && rise < 0) || (step < 0 && rise > 0) { total += 400 * abs(step); }
-                    let shown = detail_hue(detail_ansi_rgb(best[k]));
-                    let earlier = detail_hue(detail_ansi_rgb(entry));
-                    if hues_known && shown >= 0 && earlier >= 0 {
-                        let turn = detail_hue_turn(shown, earlier) as i64;
+                    if (step > 0 && rise < 0) || (step < 0 && rise > 0) { total += RAMP_REVERSAL * abs(step); }
+                    let shown = palette[best[k] - 16];
+                    let earlier = palette[entry - 16];
+                    if hues_known && shown.chroma >= RAMP_GREY_CHROMA && earlier.chroma >= RAMP_GREY_CHROMA {
+                        let turn = detail_lab_turn(earlier, shown);
                         if turn * wanted_hue < 0 { total += 500 * abs(turn); }
                         else if abs(wanted_hue) < 2 && turn != 0 { total += RAMP_STILL_TURN * abs(turn); }
                     }
@@ -478,9 +562,13 @@ fn palette_ramp(colors: const u32[:], profile: ColorProfile, out: Color[>..]&) {
     for c in colors { single.push(detail_ansi256(c)); }
     let mine = ramp_faults(colors, ramped[..]);
     let theirs = ramp_faults(colors, single[..]);
+    let mine_faded, mine_off = detail_ramp_misses(colors, ramped[..], palette[..]);
+    let their_faded, their_off = detail_ramp_misses(colors, single[..], palette[..]);
     // A ramp no better in any respect must also not be much coarser: at least two thirds of the bands.
-    let worse = mine.reversals > theirs.reversals || mine.greyed > theirs.greyed || mine.turns > theirs.turns;
-    let better = mine.reversals < theirs.reversals || mine.greyed < theirs.greyed || mine.turns < theirs.turns;
+    let worse = mine.reversals > theirs.reversals || mine.greyed > theirs.greyed || mine.turns > theirs.turns
+                || mine_faded > their_faded || mine_off > their_off;
+    let better = mine.reversals < theirs.reversals || mine.greyed < theirs.greyed || mine.turns < theirs.turns
+                 || mine_faded < their_faded || mine_off < their_off;
     let keep = !worse && (better || 3 * mine.bands >= 2 * theirs.bands);
     for index in if keep { ramped[..] } else { single[..] } { out.push(Color.Indexed { index as u8 }); }
 }

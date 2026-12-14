@@ -1,4 +1,4 @@
-import loon from "nicodes/loon@v0.7.0";
+import loon from "nicodes/loon@v0.7.1";
 import os;
 
 fn main() {
