@@ -1,0 +1,54 @@
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      <a href="#install">Install Goose</a>
+      <a href="#draw">Draw a frame</a>
+      <a href="#session">Run in a terminal</a>
+      <a href="#test">Test it headlessly</a>
+      <a href="#examples">Try the examples</a>
+    </nav>
+  </aside>
+  <article class="article">
+    <h1 class="visually-hidden">Quickstart</h1>
+    <section id="install">
+      <h2>Install Goose</h2>
+      [[include:install-goose]]
+      [[include:import-loon]]
+    </section>
+    <section id="draw">
+      <h2>Draw a frame</h2>
+      <p>Save the following as <code>hello.goose</code>. <code>begin</code> sets the frame size in columns and rows. <code>panel</code> draws the border and returns the rectangle inside it. This program uses only <code>loon::</code>, so it needs nothing but Goose.</p>
+      [[code:hello.goose]]
+      [[output:hello.goose]]
+      <p><code>snapshot</code> emits plain text and preserves spaces inside the frame. Use <code>ansi_snapshot</code> to include color and style escapes.</p>
+    </section>
+    <section id="session">
+      <h2>Run in a terminal</h2>
+      <p>Use <code>loon_terminal::run</code> to open a terminal session and restore its modes when your callback returns. <code>run_loop</code> calls <code>paint</code> on the first frame and whenever <code>update</code> returns <code>Draw</code>. The program needs the <a href="#platform"><code>platform/loon.goose</code> file</a> and the <code>loon.terminal</code> import from the setup above. Save <a href="../code/counter.goose" download>counter.goose</a>, then run it from a terminal. Press <kbd>Space</kbd> to count, <kbd>q</kbd> or <kbd>Esc</kbd> to quit. <kbd>Ctrl</kbd>+<kbd>C</kbd> also quits cleanly.</p>
+      [[shell]]
+goose run counter.goose
+[[/shell]]
+      [[code:counter.goose]]
+    </section>
+    <section id="test">
+      <h2>Test it headlessly</h2>
+      <p>The same update and paint functions run against <code>loon_test::Session</code>, which feeds input bytes from memory and keeps the frame it would have shown. Save <a href="../code/headless.goose" download>headless.goose</a> and run it with <code>goose run --debug</code>. A passing run prints nothing. A failed assertion stops with a message.</p>
+      [[shell]]
+goose run --debug headless.goose
+[[/shell]]
+    </section>
+    <section id="examples">
+      <h2>Try the examples</h2>
+      <p>Clone the repository and install the locked toolchain with <a href="https://mise.jdx.dev/getting-started.html">mise</a> to run the full-screen examples.</p>
+      [[shell]]
+git clone https://github.com/nicodes/loon.git
+cd loon
+mise trust
+mise install --locked
+mise run example:dashboard
+[[/shell]]
+      <p>The <a href="../docs/#examples">Docs page</a> lists every example and its controls.</p>
+    </section>
+    <div class="next-page"><a class="button primary" href="@ROOT@guides/">Read the guides</a><a href="@ROOT@api/">Browse the API reference</a></div>
+  </article>
+</div>

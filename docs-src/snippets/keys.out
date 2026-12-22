@@ -1,0 +1,4 @@
+after press:   down=true pressed=true
+after repeat:  down=true events=1
+after release: down=false released=true
+real releases: true

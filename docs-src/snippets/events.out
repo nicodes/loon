@@ -1,0 +1,6 @@
+key    KeyCode.Character scalar=113 ctrl=false
+key    KeyCode.Right scalar=0 ctrl=true
+mouse  MouseAction.Press MouseButton.Left at 11,3
+mouse  MouseAction.Scroll MouseButton.WheelUp at 11,3
+focus  false
+paste  "hi there"

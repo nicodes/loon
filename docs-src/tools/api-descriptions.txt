@@ -1,0 +1,316 @@
+# One line per item: `namespace::name: description`. Used when the source has no doc comment.
+# Source doc comments always win. Overloads of a name share the line.
+loon::MAX_COORDINATE: Largest coordinate or size Loon uses in layout arithmetic (the maximum `i32`).
+loon::Rect: A rectangle in cells: top-left `x`, `y` and `width`, `height`. Coordinates start at 0.
+loon::Axis: Direction to lay out along: `Horizontal` (columns) or `Vertical` (rows).
+loon::Track: One track for `split`: a fixed size, or a flexible weight. Build with `fixed` or `flex`.
+loon::fixed: A track that takes exactly `cells` cells.
+loon::flex: A track that shares the remaining space by `weight`.
+loon::contains: True when the cell at (`x`, `y`) lies inside `area`.
+loon::intersect: The overlap of two rectangles, or an empty rectangle if they do not overlap.
+loon::inset: Shrink a rectangle by `horizontal` cells on the left and right and `vertical` rows on the top and bottom, never below zero size.
+loon::Insets: Per-side padding or margin in cells: `left`, `top`, `right`, `bottom`.
+loon::inner: Shrink a rectangle by per-side `Insets`, never below zero size.
+loon::union: The smallest rectangle that contains both rectangles.
+loon::Constraint: One size rule for `arrange`: `Min`, `Max`, `Length` (exact cells), `Percentage`, `Ratio`, or `Fill` (a weight for leftover cells).
+loon::Justify: Where leftover space goes when constraints do not fill the area: `Start`, `End`, `Center`, `Legacy`, `SpaceBetween`, `SpaceAround` or `SpaceEvenly`.
+loon::Layout: Options for `arrange`: outer `margin`, `spacing` between tracks, and `justify`.
+loon::layout_spacers: Fill `out` with the gaps before, between and after the given rectangles along an axis.
+loon::Cursor: Cursor position and visibility stored in a frame.
+loon::Cell: One grid cell: its `Style`, `width` (0 marks the continuation of a wide glyph) and the glyph's byte range in the frame's text buffer.
+loon::Frame: A grid of cells plus a cursor and the glyph text they refer to. Every drawing function writes into a `Frame`.
+loon::Point: A cell coordinate, used for changed-cell lists.
+loon::Damage: What changed between two frames: `full` when the size differs, `cursor_changed` when only the cursor moved.
+loon::begin: Start a blank frame of `width` by `height` cells filled with `style`. Returns `false`, leaving the frame untouched, for negative sizes, more than 4096 on a side or more than 1,048,576 cells.
+loon::set_cursor: Place and show the cursor. A position outside the frame hides it.
+loon::hide_cursor: Hide the cursor.
+loon::cell_at: The cell at a coordinate and whether the coordinate is inside the frame.
+loon::glyph_at: The UTF-8 text drawn in a cell. Empty for blank cells and wide-glyph continuations.
+loon::fill: Set every cell in `area` to `style` and clear its text (style fill), or repeat a glyph across `area` (glyph fill).
+loon::text: Draw one row of text at (`x`, `y`), clipped to `clip` and the frame, never splitting a grapheme cluster.
+loon::snapshot: Append the frame (or an area of it) as plain text, one line per row, to `out`. Trailing spaces are kept and wide-glyph continuations are omitted.
+loon::diff: List the cells that differ between two frames, row by row, into `changed`, and report the damage.
+loon::clear: Reset every cell in `area` to the default style and no text.
+loon::style_area: Apply a `StylePatch` to every cell in `area` without changing its text.
+loon::resize: Change the frame size, keeping the visible content that still fits. Returns `false` for an invalid size.
+loon::draw: Begin a blank `width` by `height` frame, run `Paint` on it, present it to the in-memory `display` and return the damage. The second result is `false` for an invalid size.
+loon::HistoryRow: Where one scrolled-off row starts in a `Scrollback` and how wide it was.
+loon::Scrollback: Rows that `scroll_up` moved out of a frame, kept so tests can inspect them.
+loon::clear_scrollback: Remove every row from a scrollback.
+loon::history_cell: The cell at column `x` of scrollback row `y`, and whether it exists.
+loon::snapshot_scrollback: Append the scrollback rows as plain text, one line per row.
+loon::scroll_up: Move the top `count` rows of the frame into `history` and shift the rest up, blanking the bottom.
+loon::scroll_region: Scroll the half-open rows `start..end` of a frame by `rows` (positive scrolls up). Returns `false` for an invalid range.
+loon::join_frames: Compose `first` and `second` into `out` along an axis with an optional `gap` and cross-axis alignment. Returns `false` when the result would be too large.
+loon::Color: A color: the terminal default, a palette index `0` to `255`, or truecolor `Rgb`.
+loon::Style: Foreground, background, underline color and the text attributes (bold, dim, italic, underline, reverse, blink, hidden, crossed out). A cell stores one `Style`.
+loon::ColorChange: Keep a color or set a new one, for `StylePatch`.
+loon::Toggle: Keep an attribute, turn it on or turn it off, for `StylePatch`.
+loon::StylePatch: A partial style. Only the fields set to something other than `Keep` change when it is applied.
+loon::patch_style: Apply a `StylePatch` to a `Style` and return the result.
+loon::rgb: A truecolor value from `0xRRGGBB`.
+loon::parse_color: Parse `#rrggbb`, a name such as `red` or `lightblue`, `default`, or a palette index `0` to `255`. The second result is `false` when the text is not a color.
+loon::Palette: The built-in palette families: `Material` and `Tailwind`.
+loon::PaletteRow: One named color and its fifteen shades in a palette table.
+loon::palette_color: Look up a named palette color at a shade (default 500, or the accent shade when `accent` is true). The second result is `false` for an unknown name or shade.
+loon::Rune: One decoded UTF-8 scalar with its end offset and whether it was valid.
+loon::Grapheme: One grapheme cluster: its end offset, display width in cells and whether it is drawn as a replacement.
+loon::text_width: The display width in cells of UTF-8 text, using the same width rules as drawing. Controls and malformed UTF-8 count as replacements.
+loon::Align: Horizontal alignment: `Inherit` (from the paragraph), `Left`, `Center` or `Right`.
+loon::Wrap: How a paragraph wraps long lines: `None`, `Word`, `WordTrim` or `Character`.
+loon::Span: A run of text with a `StylePatch`.
+loon::Line: A row built from spans, with its own style patch and alignment.
+loon::Paragraph: Options for `paragraph`: base `style`, `align`, `wrap` and scroll offsets.
+loon::TextRun: A measured piece of a span produced while laying out a paragraph: source offsets, width and whether it is a space or a replacement.
+loon::line_width: The display width in cells of a line, summed over its spans.
+loon::paragraph: Draw styled lines, or one string, into `area` with alignment, wrapping and scrolling.
+loon::masked_text: Draw one string as repeated `mask` glyphs, one per grapheme, for password fields.
+loon::BorderKind: Border glyph set: `Plain`, `Rounded`, `Double`, `Heavy`, `Ascii`, `QuadrantInside`, `QuadrantOutside` or `Empty`.
+loon::Edges: Which sides of a block have a border.
+loon::BorderGlyphs: Custom one-cell glyphs for the sides and corners of a border.
+loon::BorderJoin: Whether a border replaces what is underneath or merges line junctions with it.
+loon::Border: Border `style`, drawn `edges`, glyph `kind` and `join` behavior.
+loon::Title: A block title: `text`, `align`, whether it sits on the bottom edge and its `style`.
+loon::Block: A bordered area: base `style`, `border` and inner `padding`.
+loon::draw_border: Draw only the border of an area, optionally with custom `BorderGlyphs`.
+loon::draw_block: Fill an area, draw its border and titles and return the inner rectangle after padding.
+loon::shadow: Dim the cells just right of and below an area, offset by `offset`, as a drop shadow.
+loon::border: Draw a plain border around an area.
+loon::panel: Draw a plain border with an optional title and return the rectangle inside it.
+loon::GradientStop: A gradient position (0.0 to 1.0) and its `0xRRGGBB` color.
+loon::Gauge: Options for `gauge`: styles, `label`, fractional block edges and gradient stops.
+loon::gradient_color: Interpolate a color from gradient stops at a fraction, or return `fallback` with no stops.
+loon::gauge: Draw a filled bar for a fraction from 0.0 to 1.0, optionally with a label and gradient.
+loon::LineGauge: Options for `line_gauge`: filled and unfilled styles and glyphs and a `label`.
+loon::line_gauge: Draw a one-row progress line for a fraction from 0.0 to 1.0.
+loon::ScrollbarSide: Which edge a scrollbar is drawn on.
+loon::Scrollbar: Scrollbar glyphs, `side` and styles.
+loon::ScrollbarState: The content length, scroll position and viewport length a scrollbar reflects.
+loon::scrollbar: Draw a scrollbar for a scroll state along one edge of an area.
+loon::SparkBar: One sparkline value, whether it is available and an optional style patch.
+loon::Sparkline: Options for `sparkline`: `style`, `maximum` (0 scales to the data), `reverse` and the glyph for missing values.
+loon::sparkline: Draw values as a row of eighth-block bars, from plain numbers or from `SparkBar` values.
+loon::Bar: One bar of a bar chart: `value`, `label`, displayed text and a style patch.
+loon::BarGroup: A labeled group of bars.
+loon::BarChart: Options for `bar_chart`: direction, bar width and gaps, `maximum`, whether to show values, and styles.
+loon::bar_chart: Draw grouped or ungrouped bars, vertical or horizontal, scaled to the largest value or `maximum`.
+loon::ListState: Selection and scroll offset for `list`. `selected` of `-1` means nothing is selected.
+loon::list_move: Move the selection by `delta` within `count` items, clamping at the ends.
+loon::list: Draw a scrolling list of strings or `ListItem` values and keep the selection visible by updating the state's offset.
+loon::ListDirection: Whether items run top to bottom (`Down`) or bottom to top (`Up`).
+loon::ListItem: A list row from `text` or styled `lines`, with a style patch.
+loon::ListOptions: Options for the `ListItem` list: styles, selection marker, direction and scroll padding.
+loon::MarkerSpacing: When the selection marker column is reserved in a table: `Never`, `WhenSelected` or `Always`.
+loon::TableCell: One cell of a table row: text or lines, a style patch and alignment.
+loon::TableRow: A row of cells with its `height`, margins and style patch. Also used for the header and footer.
+loon::TableState: Selected row and column and the first visible row offset.
+loon::Table: Options for `table`: header and footer rows, column constraints and spacing, selection marker, and row, column and cell highlights.
+loon::table: Draw rows under an optional header and above an optional footer, scroll to keep the selection visible and highlight it.
+loon::Tabs: Options for `tabs`: styles, divider and padding glyphs and the selected highlight.
+loon::tabs: Draw a row of tab labels with the selected one highlighted.
+loon::Date: A calendar date (year, month 1 to 12, day).
+loon::CalendarEvent: A date to highlight in a calendar with a style patch.
+loon::Weekday: Day of the week, Sunday first.
+loon::Calendar: Options for `calendar`: styles, `first_weekday`, and whether to show the month header, weekday names and surrounding days.
+loon::days_in_month: Number of days in a month, honoring leap years.
+loon::calendar: Draw one month with optional highlighted event dates.
+loon::PlotPoint: A point in a canvas or chart coordinate system.
+loon::PlotBounds: The data range a canvas maps onto its cells.
+loon::Marker: How points are drawn: `Dot`, `Block`, `Bar`, `HalfBlock` or `Braille`.
+loon::RasterCell: One canvas cell with its dot mask and two styles.
+loon::Canvas: A dot canvas that maps `PlotBounds` onto a cell area at the resolution of its marker.
+loon::canvas_begin: Start a canvas of `width` by `height` cells for data `bounds`. Returns `false` for an invalid size.
+loon::canvas_clear: Remove every point from the canvas.
+loon::canvas_point: Plot one point.
+loon::canvas_points: Plot many points with one style.
+loon::canvas_line: Draw a line between two points.
+loon::canvas_rectangle: Draw a rectangle outline between two corner points.
+loon::canvas_circle: Draw a circle outline.
+loon::MapDetail: Coastline resolution: `Low` or `High`.
+loon::canvas_map: Draw the world coastlines (longitude and latitude bounds) at a detail level.
+loon::render_canvas: Draw a canvas into an area of a frame.
+loon::canvas_label: Write a text label at a data point of a rendered canvas.
+loon::canvas_layer: Render the canvas into the frame and clear it, so the next layer can be drawn on top.
+loon::GraphType: How a dataset is drawn: `Scatter`, `Line`, `Bar` or `Area`.
+loon::Legend: Where a chart's legend sits, or `None`.
+loon::AxisTick: A labeled tick at a data value.
+loon::ChartAxis: Axis range, title, ticks and style for a chart.
+loon::Dataset: Points to plot with `label`, `marker`, graph type, `style` and area `baseline`.
+loon::Chart: Options for `chart`: axes, legend position and size, and styles.
+loon::chart: Draw datasets with axes and a legend as a line, scatter, bar or area chart.
+loon::pixel_rgba: A pixel from `0xRRGGBB` and an explicit alpha.
+loon::pixel_color: The truecolor `Color` of a pixel, ignoring alpha.
+loon::surface_clear: Set every pixel to one value (transparent by default).
+loon::surface_get: The pixel at a coordinate and whether it is inside the surface.
+loon::Surface: A grid of RGBA pixels that `render_surface` turns into terminal cells.
+loon::SurfaceMode: How many pixels one cell shows (see the doc on the type). The enum is `FullBlock`, `HalfBlock`, `Quadrant`, `Sextant`, `Octant` or `Braille`.
+loon::MAX_SURFACE_DIMENSION: Largest width or height of a surface in pixels.
+loon::MAX_SURFACE_PIXELS: Largest total pixel count of a surface.
+loon::MAX_IMAGE_DIMENSION: Largest width or height of an image in pixels.
+loon::IMAGE_CLEAR: The palette index that means transparent in an `Image`.
+loon::Image: A small palette-indexed bitmap. Index 255 is transparent.
+loon::image_pixel: The pixel at a coordinate, transparent when outside the image.
+loon::loon_logo: Draw the Loon wordmark.
+loon::loon_mascot: Draw the Loon bird art.
+loon::fuzzy_score: Score how well `query` matches `value` as an in-order, ASCII case-folded subsequence. Returns `-1` for no match; higher scores are better.
+loon::FuzzyMatch: An item index and its fuzzy score.
+loon::fuzzy_filter: Fill `out` with the items that match `query`, best first.
+loon::ScrollView: Scroll offset of a `scroll_view`.
+loon::view_scroll: Scroll by `dx`, `dy`, clamped so the viewport stays inside the content rectangle.
+loon::scroll_view: Draw a window onto a larger content frame at the state's offset, optionally with scrollbars.
+loon::TreeNode: One node in a flattened tree: `depth`, `label` and whether it is expanded.
+loon::tree_visible: List the indexes of the nodes that are visible given which ancestors are expanded.
+loon::tree_handle: Handle Up, Down, Left, Right and similar keys for a tree. Returns `true` when the key was used.
+loon::tree: Draw the visible nodes of a tree with indentation and a selection.
+loon::FileEntry: A name range in the picker's name buffer and whether it is a directory.
+loon::FilePicker: Directory browsing state: current path, entries and selection.
+loon::PickerResult: What `picker_handle` did: `None`, `OpenedDirectory`, `SelectedFile` or `Error`.
+loon::picker_open: List a directory into the picker, optionally keeping only files with a `suffix`. Returns `false` if it cannot be read.
+loon::picker_handle: Handle a key: Up and Down move, Enter opens the selected directory or selects the file, whose path is written to `selected`.
+loon::file_picker: Draw the picker's current directory as a list.
+loon::Binding: A key binding for key help: matching keys, a `label`, a `description` and whether it is enabled.
+loon::key_matches: True when a non-release key event matches one of an enabled binding's keys.
+loon::key_help: Draw a single-line or expanded list of key bindings.
+loon::Paginator: Current page and page size.
+loon::page_count: Number of pages for `count` items at a page size.
+loon::page_move: Move by `delta` pages, clamped.
+loon::page_bounds: The start and end item indexes of the current page.
+loon::paginator: Draw page indicators as text or dots.
+loon::SPINNER_DOTS: The default ten-frame braille spinner.
+loon::spinner: Draw one frame of a spinner chosen from the elapsed time.
+loon::Stopwatch: A stopwatch that keeps time you pass in, so it is easy to test.
+loon::stopwatch_elapsed: Milliseconds the stopwatch has run at `now_ms`.
+loon::stopwatch_start: Start or resume the stopwatch.
+loon::stopwatch_stop: Pause the stopwatch, keeping the elapsed time.
+loon::countdown: Milliseconds left of `duration_ms`, never below zero.
+loon::clock_display: Draw milliseconds as a clock such as `01:05`.
+loon::virtual_cursor: Show a caret by patching the style of one cell, with an optional blink.
+loon::Editor: The text and caret of a single-line or multiline editor.
+loon::EditorOptions: Options for the editor functions: multiline, byte limit, placeholder, masking, focus and styles.
+loon::editor_insert: Insert text at the caret, dropping control characters and, unless the editor is multiline, newlines. Returns `false` when nothing was inserted or the byte limit is reached.
+loon::editor_set: Replace the editor's text and move the caret to the end.
+loon::editor_handle: Apply a key or paste event: caret movement, Backspace, Delete, Enter (multiline only) and typed characters. Returns `true` when the event was used.
+loon::EditorGlyph: A glyph's byte range and cell position, used when laying out an editor.
+loon::editor_draw: Draw the editor, its placeholder and caret into an area.
+loon::TerminalSize: Terminal size in columns and rows.
+loon::ViewportMode: Where an application draws: `Fullscreen` (alternate screen), `Fixed` (a rectangle) or `Inline` (reserved rows in the normal screen).
+loon::ColorProfile: How many colors the terminal can show: `Monochrome`, `Ansi16`, `Ansi256` or `TrueColor`. Styles degrade to the profile when written.
+loon::Input: Result of reading raw input: `Data`, `Timeout`, `Resized`, `Closed` or `Error`.
+loon::MouseMode: Mouse reporting: `Off`, `Buttons`, `Drag` or `Motion`.
+loon::InputModes: Which input modes a session turns on: mouse, focus events, bracketed paste, extended keys and all keys.
+loon::Viewport: A viewport mode and its rectangle.
+loon::TerminalOptions: Session options: viewport, fallback size, color profile, input modes and interrupt behavior.
+loon::Presentation: What a session remembers about what it last wrote, so the next frame can be a diff.
+loon::fixed_viewport: A viewport that draws into a fixed rectangle of the screen.
+loon::inline_viewport: A viewport that reserves `height` rows in the normal screen.
+loon::valid_terminal_size: True for sizes from 1 by 1 up to the frame limits.
+loon::viewport_area: The rectangle a viewport occupies on a terminal of a given size.
+loon::ansi_begin: Write the escape sequences that enter a viewport (alternate screen, hidden cursor, reserved rows).
+loon::ansi_end: Write the escape sequences that leave a viewport and restore the cursor and attributes.
+loon::ansi_input_modes: Write the sequences that enable or disable mouse, focus, paste and keyboard modes.
+loon::color_profile_for: Choose a color profile from `TERM`, `COLORTERM` and `NO_COLOR` values.
+loon::detect_color_profile: Choose a color profile from the environment, or `fallback` when it says nothing.
+loon::ansi_text: Append styled text with escape sequences for a color profile.
+loon::ansi_hyperlink: Append an OSC 8 hyperlink around a label. Returns `false` if the URL contains control characters.
+loon::ansi_snapshot: Append a frame as text with style escape sequences for a color profile.
+loon::stage_frame: Encode the output for presenting a frame in a session without changing the remembered display.
+loon::commit_frame: Record a staged frame as shown after the whole write succeeded.
+loon::ansi_insert_before: Encode printing a log frame above an inline viewport and repainting below it.
+loon::ansi_scroll_region: Encode scrolling a range of rows in a fullscreen viewport.
+loon::SizeReport: A parsed terminal size report with the byte range it occupied.
+loon::PASTE_BEGIN: The bracketed paste start sequence.
+loon::PASTE_END: The bracketed paste end sequence.
+loon_terminal::open: Enter terminal mode for a session: raw input, the viewport, input modes and interruption handling. Returns `false` on failure.
+loon_terminal::close: Leave terminal mode and restore everything `open` changed. Returns `true` if the session was already closed.
+loon_terminal::area: The rectangle the session's viewport occupies.
+loon_terminal::refresh_size: Re-read the terminal size. Returns `true` if the size changed.
+loon_terminal::input: Read raw input bytes into `out`, waiting up to `timeout_ms`, and say whether data, a timeout, a resize or a close arrived.
+loon_terminal::read_event: Read and decode one event, waiting up to `timeout_ms`. Keep the `decoder` between calls. Paste text is written to `text`.
+loon_terminal::show: Present a frame, writing only what differs from `display`.
+loon_terminal::run: Open a session (the platform backend's when no session type is given), run the block and always close it. Returns the block's result, or `false` if the session could not open.
+loon_terminal::draw: Begin a blank frame at the viewport size, run `Paint` on it and present it with `show`.
+loon_terminal::try_draw: Like `draw`, but `Paint` returns `false` to skip presenting.
+loon_terminal::options: Default `TerminalOptions` for the platform backend, with the color profile detected from the environment.
+loon_terminal::KeyCode: Which key: a character, Escape, Enter, Tab, Backspace, an arrow or navigation key, or a function key.
+loon_terminal::KeyAction: Whether the key was pressed, auto-repeated or released.
+loon_terminal::Modifiers: Shift, Alt, Control and Super flags.
+loon_terminal::Key: A key event: code, the Unicode `scalar` for characters, the function key `number`, modifiers and action.
+loon_terminal::MouseAction: Press, release, move or scroll.
+loon_terminal::MouseButton: Which button or wheel direction.
+loon_terminal::Mouse: A mouse event with zero-based cell position, action, button and modifiers.
+loon_terminal::Interruption: Why the process was interrupted: `Interrupt` (Ctrl+C or SIGINT), `Terminate`, `Hangup` or `Break`, or `None`.
+loon_terminal::Event: One decoded input event or loop event, such as a key, mouse, focus, paste, resize, timer tick or posted message.
+loon_terminal::EventDecoder: Decoder state that keeps partial UTF-8 and escape sequences between reads.
+loon_terminal::MAX_EVENT_BYTES: Limit on bytes the decoder buffers.
+loon_terminal::MAX_SEQUENCE: Longest escape sequence the decoder accepts.
+loon_terminal::feed_events: Add raw bytes to the decoder. Returns `false` if its buffer limit would be exceeded.
+loon_terminal::next_event: Decode the next buffered event, or `Idle` when none is complete. With `flush`, a lone Escape is delivered.
+loon_terminal::key_id: The identity of a non-character key such as an arrow.
+loon_terminal::char_id: The identity of a character key, independent of case and modifiers.
+loon_terminal::function_id: The identity of function key `number`.
+loon_terminal::HeldKey: One key the tracker considers held, with its last event time.
+loon_terminal::KeyTracker: Turns key events into held keys and per-frame pressed and released edges.
+loon_terminal::tracker_release_all: Release every held key, for example when the application loses focus.
+loon_terminal::key_down: True while the key is held.
+loon_terminal::key_pressed: True when the key went down since the last `tracker_end_frame`.
+loon_terminal::key_released: True when the key went up since the last `tracker_end_frame`.
+loon_terminal::LoopAction: What an update callback tells the loop: `Wait`, `Draw`, `Quit` or `Fail`.
+loon_terminal::LoopTimer: A scheduled tick with its deadline and repeat interval.
+loon_terminal::LoopMessage: A queued message and where its payload is stored.
+loon_terminal::EventLoop: Timers, queued messages and payloads for `run_loop`.
+loon_terminal::post: Queue a message with an `id` and optional payload for the update callback.
+loon_terminal::cancel_timer: Cancel a timer by id. Returns `false` if there was none.
+loon_terminal::set_timer: Schedule a tick event after `delay_ms`, optionally repeating, replacing a timer with the same id.
+loon_terminal::pending_event: Take the next due timer tick or queued message, or `Idle`.
+loon_terminal::run_loop: Run the event loop: read events, call `Update`, redraw with `Paint` on `Draw`, and stop on `Quit`, `Fail`, a closed terminal or an interruption.
+loon_terminal::EffectCompletion: Whether an effect has finished: `Pending` or `Ready` with a value.
+loon_terminal::AppEvent: What an effect update receives: a terminal event or an effect result.
+loon_terminal::native_trap: Plumbing: start the platform interruption trap and return its result code.
+loon_terminal::native_release: Plumbing: release the platform interruption trap.
+loon_terminal::native_pending: Plumbing: the pending interruption code, or 0.
+loon_terminal::native_take: Plumbing: take and clear the pending interruption code.
+loon_terminal::native_clear: Plumbing: clear the pending interruption.
+loon_terminal::native_request: Plumbing: record an interruption by code.
+loon_terminal::kind_of: Convert an interruption code to an `Interruption`.
+loon_terminal::interrupted: True when an interruption is pending.
+loon_terminal::interrupt_clear: Forget the recorded interruption so a later one is treated as the first.
+loon_terminal::detect_capabilities: Guess capabilities from this process's environment variables.
+loon_terminal::TerminalCapabilities: What a terminal reports: whether it was probed, its key-release protocol, kitty flags, name, version, device attributes and whether a multiplexer is in the way.
+loon_terminal::KeyboardProtocol: How key releases are reported: `Legacy` (not at all), `Kitty` or `Console`.
+loon_terminal::Replies: What `parse_replies` found in a stretch of input.
+loon_test::WindowSize: A cell size plus optional pixel size for a test window.
+loon_test::Session: An in-memory terminal. Feed input with `send`, read what was written from `writes`, and run the same code you run in a real session.
+loon_test::open: Open the test session. Returns `false` if it is already open or the viewport is empty.
+loon_test::close: Close the test session.
+loon_test::set_input: Change the input modes of the test session.
+loon_test::window_size: The test window's current size.
+loon_test::resize: Resize the test window. Returns `false` if the session is closed or the size is invalid.
+loon_test::refresh_size: Report `true` once after a `resize`, then `false`.
+loon_test::send: Queue input bytes as if the terminal had sent them.
+loon_test::input: Return queued bytes at once: `Resized` after a resize, `Data` for queued input, `Timeout` otherwise.
+loon_test::assert_frame_lines: Assert that a frame's rows equal the expected strings exactly.
+loon_test::assert_frame: Assert that two frames match in size, text, cell styles and cursor.
+loon_test::assert_scrollback_lines: Assert that the scrollback rows equal the expected strings.
+loon_test::assert_cursor: Assert the cursor position and visibility.
+loon::MAX_FRAME_CELLS: Largest number of cells in a frame (1,048,576).
+loon::MAX_FRAME_DIMENSION: Largest frame width or height in cells (4096).
+loon_terminal::run_effects: Run the event loop like `run_loop`, additionally polling for finished background work and delivering each result to `Update` as `AppEvent.Effect`.
+loon_backend::Session: The terminal session of the platform backend the application's `platform/loon.goose` imports: a real tty (POSIX) or console (Windows). `posix.goose` and `windows.goose` define the same names.
+loon_backend::options: Default `TerminalOptions` with the color profile detected from the environment (`Ansi16` fallback on POSIX, `TrueColor` on Windows).
+loon_backend::open: Open the terminal. Returns `false` if already open or on failure.
+loon_backend::close: Leave terminal mode and restore it.
+loon_backend::refresh_size: Re-read the terminal size. Returns `true` if it changed.
+loon_backend::input: Read raw bytes with a timeout.
+loon_backend::set_input: Change the enabled input modes during the session.
+loon_backend::area: The rectangle the session's viewport occupies.
+loon_backend::show: Present a frame, writing only the changed cells.
+loon_backend::draw: Run `Paint` on a blank frame and present it.
+loon_backend::run: Open a session, run the block and always close it.
+loon_backend::process: Run a program attached to this process's terminal and return its exit status.
+loon_backend::interrupt_trap: Start trapping interruptions for the process. Calls nest.
+loon_backend::interrupt_release: Undo one `interrupt_trap`.
+loon_backend::interrupt_pending: The pending interruption code, or 0.
+loon_backend::interrupt_take: Take the pending interruption code once, so a loop reports it a single time.
+loon_backend::interrupt_clear: Clear the pending interruption.
+loon_backend::interrupt_request: Record an interruption as if the system had delivered it.
+loon_backend::interrupt_depth: How many traps are active.

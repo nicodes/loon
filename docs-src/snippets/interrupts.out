@@ -1,0 +1,3 @@
+ticks=3 reported=Interruption.Terminate
+interrupted=true kind=Interruption.Terminate
+after clear: interrupted=false

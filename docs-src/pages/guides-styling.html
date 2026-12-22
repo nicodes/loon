@@ -1,0 +1,94 @@
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      [[guide-nav]]
+<details open>
+        <summary>On this page</summary>
+        <div class="on-page-subsections" role="group" aria-label="Page topics">
+          <a href="#style">Styles and colors</a>
+          <a href="#patches">Patches, spans and lines</a>
+          <a href="#profiles">Color profiles</a>
+          <a href="#detection">Profile detection</a>
+          <a href="#confirm">Confirming 24-bit colour</a>
+          <a href="#gradients">Gradients at 256 colours</a>
+          <a href="#links">Links and output</a>
+          <a href="#unicode">Width and Unicode</a>
+        </div>
+      </details>
+    </nav>
+  </aside>
+  <article class="article rich">
+    <h1 class="visually-hidden">Styling and color profiles</h1>
+    <section id="style">
+      <h2>Styles and colors</h2>
+      <p>A <code>Style</code> is a plain value: <code>fg</code>, <code>bg</code> and <code>underline_color</code> are a <code>Color</code> (<code>Default</code>, <code>Indexed { index }</code> for a 0 to 255 palette entry, or <code>Rgb</code>), and the flags are <code>bold</code>, <code>dim</code>, <code>italic</code>, <code>underline</code>, <code>reverse</code>, <code>slow_blink</code>, <code>rapid_blink</code>, <code>hidden</code> and <code>crossed_out</code>. Every cell in a frame stores one style.</p>
+      <p>Build colors with <code>rgb(0xRRGGBB)</code>, <code>parse_color</code> (accepts <code>#rrggbb</code>, a name such as <code>red</code>, <code>darkgray</code> or <code>lightblue</code>, <code>default</code>, or a number 0 to 255; the second return value says whether it parsed), or <code>palette_color</code>. <code>palette_color(Palette.Tailwind, "teal", 500)</code> returns the shade you ask for from the Tailwind or Material palette families. Valid shades are 50, 100 to 900 and 950, plus the Material accents 100, 200, 400 and 700 with <code>accent: true</code>. The second return value is <code>false</code> for unknown names.</p>
+
+    </section>
+    <section id="patches">
+      <h2>Patches, spans and lines</h2>
+      <p>A <code>StylePatch</code> changes only the fields it names. Colors use <code>ColorChange.Set { color }</code> and attributes use <code>Toggle.On</code> or <code>Toggle.Off</code>; the default is to keep the current value. <code>patch_style(style, patch)</code> applies one. <code>style_area</code> applies a patch to every cell of an area without touching its text, which is how selections, hover and focus rings are drawn.</p>
+      <p>Rich text is a <code>Line</code> of <code>Span</code> values. Each span has text and a patch, and each line has its own patch and optional alignment. <code>paragraph</code> draws lines with alignment and wrapping, and fills the area with its base <code>Style</code>. The same patch type styles list items, table cells and rows, bars, calendar events and tabs.</p>
+
+    </section>
+    <section id="profiles">
+      <h2>Color profiles</h2>
+      <p>Styles are written in truecolor and degrade when they are encoded. A <code>ColorProfile</code> says what the terminal can show: <code>Monochrome</code> (attributes only), <code>Ansi16</code>, <code>Ansi256</code> or <code>TrueColor</code>. <code>ansi_snapshot</code> and the live session encoder both accept one. Colors that are already palette indexes stay as indexes, except that an index above 15 becomes one of the 16 system colors under <code>Ansi16</code>.</p>
+      <ul>
+        <li><strong>256 colors.</strong> An RGB color becomes the nearest entry of the 6×6×6 color cube (16 to 231) or the grey ramp (232 to 255). The 16 system colors are never chosen, because every terminal theme sets its own. Nearness is a weighted distance that counts lightness as well as hue, so a gradient that brightens stays in order. The entry is computed from the cube levels around the color, not searched for.</li>
+        <li><strong>16 colors.</strong> The system colors have no fixed RGB, so a color is placed by what holds in every theme. A color light enough (lightness 35 or more) or saturated enough to read as a hue takes red, yellow, green, cyan, blue or magenta, bright when its strongest channel is high; pastels keep their hue. Every other color, including dark tinted panels, becomes black, dark grey, light grey or white by lightness. A color converts the same as a foreground and as a background.</li>
+        <li><strong>Monochrome.</strong> Colors are dropped and attributes kept.</li>
+        <li><strong>Pairs.</strong> When a cell's foreground and background land on the same entry but differ clearly in RGB (a contrast ratio of 1.5 or more), one moves to the nearest entry on its side in lightness, so text stays readable: in 16 colors one step along black, dark grey, light grey, white, or from a normal hue to black or its bright form. The foreground moves unless it is one of the 16 system colors, which are written as given. Closer colors stay equal, so a near-uniform texture stays one color.</li>
+      </ul>
+      <p>The encoder writes only what changes between consecutive cells: a new foreground, a new background, or one attribute turned on or off. Where a reset and the whole style is shorter, or an attribute has no portable off code (underline color), it writes that instead. Each frame starts with a reset, so anything else written to the terminal between frames, such as a title or a clipboard sequence, never leaves a wrong style behind. No sequence carries more than 16 parameters, the most the Linux console keeps; the rare longer style is written as two sequences.</p>
+      <p>Underline color (<code>58</code>) is not portable. Terminals that do not know it, such as xterm, the Windows console and the Linux console, read its parameters as other attributes, so a style with <code>underline_color</code> can show as blinking or dim text there. Loon writes it only in 256 colors and true color, and has no capability check for it yet.</p>
+      <p>A live session detects its profile when it opens, and keeps it in <code>session.options.profile</code>; a <code>loon_test::Session</code> uses the profile in its options, and headless code chooses one. Painters that adapt to the terminal, for example to pick a glyph shape that stays readable without color, take the profile as an argument. <code>color_for_profile(color, profile)</code> returns what one color is sent as: the same color in true color, a palette index in 256 or 16 colors (the same for a foreground and a background), <code>Default</code> in monochrome. <code>colors_for_profile(fg, bg, profile)</code> returns what a cell's foreground and background are sent as, with the pair step above; it matches the encoder byte for byte.</p>
+      <p>This program writes one frame with <code>Indexed</code> and <code>Rgb</code> colors, then prints it as plain text and, for each profile, what the accent color is sent as and the escape sequences. <code>\e</code> marks the escape character in the output.</p>
+      [[code:styling.goose]]
+      [[output:styling.goose]]
+      <h3 id="detection">Which environment gives which profile</h3>
+      <p><code>loon_terminal::options()</code> detects the profile when the session opens, from <code>terminal_environment()</code>: the variables below, read once into a <code>TerminalEnvironment</code>. <code>color_profile_from(environment)</code> applies these rules in order, and <code>detect_capabilities</code> uses the same environment, so the profile and the capabilities never disagree. Assign <code>options.profile</code> to override it; an override always wins.</p>
+      <p>Two kinds of variable count differently. <code>COLORTERM</code> is an explicit statement, so it keeps every answer it gave in v0.6.0 except in the Linux console, which cannot show 24-bit colour whatever it says. <code>WT_SESSION</code>, <code>VTE_VERSION</code>, <code>KITTY_WINDOW_ID</code> and <code>TERM_PROGRAM</code> are inherited by everything started from a terminal, including other terminals: urxvt or xterm opened from GNOME Terminal, Emacs' terminal, a console reached with <code>su</code>. So they only refine a <code>TERM</code> that names no terminal of its own, and <code>TERM</code> is the gate for them.</p>
+      <div class="table-wrap"><table><thead><tr><th scope="col">Environment</th><th scope="col">Profile</th><th scope="col">Asked at run time</th></tr></thead><tbody>
+<tr><td><code>NO_COLOR</code> set, or <code>TERM=dumb</code></td><td><code>Monochrome</code>, whatever else is set</td><td>No</td></tr>
+<tr><td>A native Windows console (the Windows backend)</td><td><code>TrueColor</code>: the console API shows 24-bit colour whatever <code>TERM</code> says</td><td>No</td></tr>
+<tr><td>The Linux console: <code>TERM</code> starting with <code>linux</code></td><td><code>Ansi256</code> when it says <code>256color</code>, else <code>Ansi16</code>, whatever else is set. <strong>Changed in v0.7.0:</strong> <code>COLORTERM=truecolor</code> no longer raises it (the console maps 24-bit colour to its 16)</td><td>No: it may show the query strings</td></tr>
+<tr><td><code>COLORTERM</code> is <code>truecolor</code> or <code>24bit</code> (any case), or <code>TERM</code> ends in <code>-direct</code></td><td><code>TrueColor</code>, for every other <code>TERM</code>: <code>xterm</code>, <code>rxvt*</code>, <code>vt*</code>, <code>eterm*</code>, an empty <code>TERM</code> and multiplexers included, as in v0.6.0</td><td>No</td></tr>
+<tr><td>A multiplexer: <code>TMUX</code> or <code>STY</code> set, or <code>TERM</code> starting with <code>tmux</code> or <code>screen</code></td><td>Its own <code>TERM</code> only: <code>Ansi256</code> for a <code>256color</code> <code>TERM</code>, else <code>Ansi16</code>. The outer terminal's inherited variables are ignored</td><td>Yes</td></tr>
+<tr><td>Another limited <code>TERM</code>: <code>vt*</code>, <code>ansi</code>, <code>cons*</code>, <code>eterm*</code>, <code>rxvt*</code></td><td><code>Ansi256</code> when it says <code>256color</code>, else <code>Ansi16</code>; inherited variables never raise it</td><td>No: these may show the query strings</td></tr>
+<tr><td><code>TERM</code> names a terminal with 24-bit colour: <code>xterm-kitty</code>, <code>alacritty</code>, <code>foot*</code>, <code>wezterm</code>, <code>contour</code>, <code>xterm-ghostty</code></td><td><code>TrueColor</code></td><td>No</td></tr>
+<tr><td><code>TERM</code> with <code>256color</code> that names no terminal (<code>xterm-256color</code> and the like) and an inherited sign of a 24-bit terminal: <code>WT_SESSION</code> (Windows Terminal, also under WSL), <code>KITTY_WINDOW_ID</code>, <code>VTE_VERSION</code> 3600 or later, or <code>TERM_PROGRAM</code> <code>vscode</code>, <code>iTerm.app</code>, <code>WezTerm</code> or <code>ghostty</code></td><td><code>TrueColor</code></td><td>No</td></tr>
+<tr><td>Such a <code>TERM</code> without one</td><td><code>Ansi256</code></td><td>Yes</td></tr>
+<tr><td>Any other <code>TERM</code>: plain <code>xterm</code>, <code>xterm-16color</code>, <code>xterm-color</code> and the like</td><td><code>Ansi16</code>; inherited variables never raise it</td><td>Yes, unless <code>TERM</code> is empty</td></tr>
+<tr><td>None of these variables set</td><td>The fallback: <code>Ansi16</code> on Linux and macOS, <code>TrueColor</code> on Windows</td><td>No</td></tr>
+</tbody></table></div>
+      <p>A known limit: inside GNU screen 4, which shows 256 colours, an inherited <code>COLORTERM=truecolor</code> still gives <code>TrueColor</code>, as it did in v0.6.0. Screen does not pass the colour queries on, so the run-time check cannot correct it; set <code>options.profile</code> or unset <code>COLORTERM</code> there. Screen 5 with <code>truecolor on</code> and tmux with its <code>Tc</code>/<code>RGB</code> feature show 24-bit colour.</p>
+      <p>Apple Terminal (<code>TERM_PROGRAM=Apple_Terminal</code>) is not on the list: 24-bit colour arrived only with macOS 26, and reports of which Terminal builds have it disagree, so it is confirmed by asking instead. <code>color_check_wanted(environment)</code> says whether the run-time check is asked, <code>term_kind(environment)</code> how <code>TERM</code> is classed, and <code>color_profile_for(term, colorterm, no_color)</code> is the older pure function over three of these values.</p>
+      <h3 id="confirm">Confirming 24-bit colour</h3>
+      <p>Where the table says so, <a href="@ROOT@guides/capabilities/">probe_capabilities</a> asks the terminal: it sets the colour 1, 2, 3 and requests the current rendition back (DECRQSS for SGR), and asks for the <code>RGB</code> capability (XTGETTCAP). A terminal that reports the colour back unchanged or has the capability gets <code>capabilities.color = TrueColor</code> and <code>true_color_reply</code>. The replies, and any that arrive after the wait, are control strings that the event decoder never reads as keys (see <a href="@ROOT@guides/input/#replies">terminal replies</a>). Then <code>upgrade_color(session, capabilities)</code> raises <code>session.options.profile</code> to true colour; the next frame repaints in it. It acts only on a terminal reply, and only when the session's profile is still the one the environment gave (<code>capabilities.environment_color</code>): a profile the application chose is never raised, nor is anything lowered or <code>Monochrome</code> touched. To keep a profile whatever the terminal says, do not call it.</p>
+      <h3 id="gradients">Gradients at 256 colours</h3>
+      <p>Each colour on its own goes to its nearest palette entry, but a gradient passes between the cube's points, so neighbouring samples can step back in lightness, swing hue to and fro, or lose their hue to the grey ramp. On the ramp <code>#fde68a</code>, <code>#f8a21c</code>, <code>#ee5f2c</code>, <code>#c62a4a</code>, <code>#5b21b6</code>, <code>#0b0b0c</code> in 64 steps, colour by colour gives entries 215, 214, 208 with hues 30, 41 and 31 degrees, 125 then the lighter 126, and a violet tail that drifts to magenta (55, 54, 53) and then greys. <code>palette_ramp(colors, profile, out)</code> converts the whole run together: each colour may take any of its eight nearest entries in OKLab, and the chosen entries only fall in lightness and only turn hue the way the gradient does. Lightness is not bought with colour: an entry keeps at least 85 per cent of its colour's OKLab chroma and comes within 25 degrees of its hue unless no entry near it does, a near-black colour becomes a grey or a dark entry of its own hue (never another hue), and a grey colour stays grey. Where the palette has no faithful next step, a band repeats rather than taking a wrong one. Where that is worse than colour by colour in lightness order, greys or hue turns (<code>ramp_faults</code>, measured in OKLab since v0.7.1), in faded or off-hue colours, or no better in any of them and with fewer than two thirds of the bands, it converts colour by colour instead. The same ramp becomes 222 221 214 208 202 166 196 160 125 90 55 54 234 233 232: each band darker than the one before and true to its colour's chroma and hue. A signal scale (<code>#1b1030</code> through deep purple, crimson and orange to <code>#fde68a</code>, 32 steps) becomes 234 53 89 125 160 166 202 208 214 221; v0.7.0 began it at navy 17 and passed through the dusty pinks 131 and 167. Deep blue to near-white keeps blues while the gradient has chroma (colour by colour starts in greys), green to red keeps its chroma through the olive midpoint with no step back in lightness, a dark-to-light green gets eight greens (colour by colour gives 22 bands, 15 of them greys), teal to orange through near-white loses its greyed samples at 18 bands to 24, and viridis, magma and blue-to-red are never worse than colour by colour.</p>
+      <p>For a gradient in an application:</p>
+      <ul>
+        <li>Build a <code>ColorScale</code> with <code>color_scale(scale, stops, session.options.profile, steps)</code> when the profile is known, and look colours up with <code>scale_color(scale, value, low, high)</code>. Rebuild it after <code>upgrade_color</code>.</li>
+        <li>At 256 colours expect between five (one hue that only changes lightness) and about 20 distinct bands across a full-range ramp. Use at most as many steps as there are bands worth showing, and let one band cover several cells rather than sampling each cell on its own.</li>
+        <li>Prefer stops at the light and dark ends that are close to palette entries, and avoid ramps through dark saturated colours: below lightness 25 the cube has only a few colours, and the ramp ends in the grey steps.</li>
+        <li>At 16 colours a gradient becomes at most six hues and four greys. Show values with bar length, glyph shading (the heat map does this in monochrome) or a legend, not colour alone.</li>
+      </ul>
+      <p><code>tests/colors.goose</code> prints the ramp at each profile: the entries in order and how many steps each covers.</p>
+
+    </section>
+    <section id="links">
+      <h2>Links and standalone output</h2>
+      <p><code>ansi_text</code> and <code>ansi_hyperlink</code> append styled text and OSC 8 hyperlinks to any byte buffer, which is useful for CLI output that never opens a session. <code>ansi_hyperlink</code> returns <code>false</code> when the URL is empty or contains control characters or invalid UTF-8.</p>
+
+    </section>
+    <section id="unicode">
+      <h2>Width and Unicode</h2>
+      <p>Text is drawn by grapheme cluster using Unicode 17.0.0 segmentation data. East Asian ambiguous characters count as one cell. Controls and malformed UTF-8 become replacement characters. Emoji widths can differ between terminal emulators, so test the glyphs your application shows on the terminals your users run. <code>text_width</code> measures a string with the rules drawing uses.</p>
+
+    </section>
+
+    <div class="next-page"><a class="button primary" href="@ROOT@guides/pixels/">Next: pixels and images</a><a href="@ROOT@api/">Browse the API reference</a></div>
+  </article>
+</div>

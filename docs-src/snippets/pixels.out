@@ -1,0 +1,12 @@
+SurfaceMode.HalfBlock -> surface 18x10 pixels
+     ▄▄▄          
+  ▄  ▀▀   ▄▄ ▄    
+ ▀             ▄  
+   ▀▀   ▀▀▀▀ ▀▀ ▄ 
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+SurfaceMode.Braille -> surface 36x20 pixels
+ ⣠⣴⣶⣤⣀⢀⣤          
+⠈⠻⢿⣿⠿⠿⠻⢷⡀         
+                  
+                  
+⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀

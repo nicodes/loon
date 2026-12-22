@@ -1,0 +1,48 @@
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      [[guide-nav]]
+<details open>
+        <summary>On this page</summary>
+        <div class="on-page-subsections" role="group" aria-label="Page topics">
+          <a href="#run">run_process</a>
+          <a href="#test">Testing without a child</a>
+          <a href="#manual">suspend, resume, run_attached</a>
+        </div>
+      </details>
+    </nav>
+  </aside>
+  <article class="article rich">
+    <h1 class="visually-hidden">Child processes</h1>
+    <section id="run">
+      <h2>run_process</h2>
+      <p><code>run_process(session, program, args)</code> runs a child program in the same terminal, like an editor shelling out. It suspends the session first, which leaves the alternate screen or inline region and restores the cooked terminal modes, runs the program with an interruption forwarded to it, cleans up if a failing child left raw mode, mouse reporting or the alternate screen on, resumes the session, and invalidates what the terminal shows so the next frame is a full repaint.</p>
+      <ul>
+        <li>The program is looked up on the path. The arguments never pass through a shell. To use shell syntax, run <code>sh</code> with <code>-c</code> and the command string, as the example below does.</li>
+        <li>It returns the exit status, <code>128</code> plus the signal that killed the child on POSIX, <code>127</code> if the program did not start or an argument contains a NUL byte, and <code>-1</code> if the session could not be suspended or resumed.</li>
+        <li>Interrupting your process (Ctrl+C or a signal) ends the child. The Goose standard library has no way to start a program, and a terminal child needs the session's mode handling, so Loon owns it.</li>
+      </ul>
+      <p>This live program draws a menu. Press <kbd>s</kbd> to run a shell command in the terminal, then it comes back with the status. It was run in a pseudo-terminal while verifying these pages: the alternate screen was left, the child's output appeared, the UI came back and showed status 0.</p>
+      [[code:shellout.goose]]
+      [[shell]]
+goose run shellout.goose
+[[/shell]]
+
+    </section>
+    <section id="test">
+      <h2>Testing without a real child</h2>
+      <p><code>loon_test::Session</code> records the call instead of starting a program, and returns the status you set in <code>session.process_status</code>. Use it to test that your UI reacts to the exit code and repaints.</p>
+      [[code:process.goose]]
+      [[output:process.goose]]
+
+    </section>
+    <section id="manual">
+      <h2>suspend, resume and run_attached</h2>
+      <p>If you start the program through another API, call <code>suspend(session)</code> to give the terminal back and <code>resume(session, suspended)</code> to enter the session again as it was. The <code>Suspended</code> value remembers the options. <code>resume</code> returns <code>false</code> when the terminal cannot be re-entered.</p>
+      <p><code>loon_terminal::run_attached(program, args, recover)</code> runs a program with this process's terminal without any session, for command-line tools that launch an editor before or after a UI. With <code>recover: true</code> a child that fails and leaves the terminal's modes changed is cleaned up. It returns the same statuses as <code>run_process</code>.</p>
+
+    </section>
+
+    <div class="next-page"><a class="button primary" href="@ROOT@guides/capabilities/">Next: capabilities</a><a href="@ROOT@api/">Browse the API reference</a></div>
+  </article>
+</div>
