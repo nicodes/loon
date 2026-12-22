@@ -1,0 +1,5 @@
+kitty   : name=kitty keyboard=KeyboardProtocol.Kitty multiplexer=false probed=false
+wezterm : name=wezterm keyboard=KeyboardProtocol.Kitty multiplexer=false probed=false
+windows : name=windows-terminal keyboard=KeyboardProtocol.Legacy multiplexer=false probed=false
+in tmux : name=tmux keyboard=KeyboardProtocol.Legacy multiplexer=true probed=false
+probed  : name=ghostty keyboard=KeyboardProtocol.Kitty multiplexer=false probed=true

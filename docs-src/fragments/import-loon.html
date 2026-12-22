@@ -1,0 +1,19 @@
+<p>Import Loon with <code>import loon from "nicodes/loon@v0.7.1";</code>. Goose fetches the package the first time you run the file. <a href="https://github.com/nicodes/loon/releases/tag/v0.7.1">Loon v0.7.1</a> is the latest release and includes everything these pages use, from the pixel surface and held keys to interrupts, child processes and capability probing; read the <a href="https://github.com/nicodes/loon/releases/tag/v0.7.1">release notes</a> for the full list. Replace the tag with a newer release, with a full commit SHA to pin a revision, or with a relative path such as <code>"../loon"</code> to develop against a local checkout.</p>
+<h3 id="platform">Select the platform backend</h3>
+<p>Loon reaches the terminal through one module per operating system: <code>loon.terminal.posix</code> for Linux and macOS and <code>loon.terminal.windows</code> for Windows. Goose binds only the system calls of a module you import, so the Windows module never loads on Linux. Your application imports the right one through a generated file, <code>platform/loon.goose</code>, next to its main file. Each library writes only its own file in <code>platform/</code>, so several libraries can select their modules in one program. Only programs that open a live terminal need the file and the separate <code>import loon.terminal;</code>: drawing frames, rendering headless and testing with <code>loon_test::Session</code> import <code>loon</code> alone.</p>
+[[shell]]
+goose run tools/gen_platform.goose -- . loon loon.terminal
+[[/shell]]
+<p>The arguments are the program's directory, the library name and its module prefix. The command writes <code>platform/loon.goose</code> with <code>import loon.terminal.posix;</code> on Linux and macOS and <code>import loon.terminal.windows;</code> on Windows. Copy <a href="../code/gen_platform.goose" download>gen_platform.goose</a> into your project as <code>tools/gen_platform.goose</code> (a Loon checkout has it too), run it as your project's setup step, and add <code>/platform/</code> to <code>.gitignore</code>. Import the file in your main file:</p>
+[[shell]]
+import platform.loon;
+import loon from "nicodes/loon@v0.7.1";
+import loon.terminal;
+[[/shell]]
+<p>Without the file, Goose stops at compile time:</p>
+[[shell]]
+main.goose:1: error: cannot find the module platform.loon, looked for
+    /path/to/project/platform/loon.goose
+    /path/to/goose/stdlib/platform/loon.goose
+[[/shell]]
+<p>Run the generator and compile again. No C compiler or CMake is needed: the program runs with <code>goose run</code> and builds like any other Goose program. Loon code runs as one program with the rest of your application. Keep every Loon call on the thread that first used Loon.</p>

@@ -1,0 +1,56 @@
+<section class="hero wrap">
+  <div class="hero-copy">
+    <h1>Build for the <em>terminal.</em></h1>
+    <p class="lede">A terminal UI library for Goose. Lay out panels, draw styled text, widgets and pixels, read keys and the mouse, and test every frame without a terminal.</p>
+    <div class="actions">
+      <a class="button primary" href="@ROOT@start/">Get started</a>
+      <a class="button secondary" href="@ROOT@guides/">Read the guides</a>
+      <a class="button secondary" href="@ROOT@api/">API reference</a>
+    </div>
+  </div>
+  <div role="group" aria-label="Loon example previews">
+    <div class="showcase">
+      <figure id="show-dashboard" class="showcase-panel">
+        <img src="@ROOT@assets/dashboard.webp" width="900" height="468" alt="Loon’s operations dashboard showing service status, live metrics, and a cyan request-rate chart">
+      </figure>
+      <figure id="show-search" class="showcase-panel" hidden>
+        <img src="@ROOT@assets/search.webp" width="900" height="468" alt="Incident search with severity-colored results, status filters, and details for the selected incident" loading="lazy">
+      </figure>
+      <figure id="show-map" class="showcase-panel" hidden>
+        <img src="@ROOT@assets/map.webp" width="900" height="468" alt="The widget tour’s world map showing linked probes in New York, London, and Singapore alongside latency bars" loading="lazy">
+      </figure>
+    </div>
+    <div class="showcase-controls" role="group" aria-label="Select an example" aria-describedby="showcase-playback" hidden>
+      <button type="button" aria-label="Dashboard" title="Dashboard" aria-pressed="true" aria-controls="show-dashboard"></button>
+      <button type="button" aria-label="Incident search" title="Incident search" aria-pressed="false" aria-controls="show-search"></button>
+      <button type="button" aria-label="Probe map" title="Probe map" aria-pressed="false" aria-controls="show-map"></button>
+    </div>
+    <p class="visually-hidden" id="showcase-playback">Selecting an example stops automatic rotation.</p>
+  </div>
+</section>
+<section class="home-section wrap">
+  <h2>What is in Loon</h2>
+  <p>One Goose package, the same code on Linux, macOS and Windows. Everything below is documented in the guides and listed in the API reference.</p>
+  <ul class="feature-grid">
+    <li><strong>Layout</strong>Fixed, flexible, percentage, ratio, min and max constraints with margins, spacing and justification.</li>
+    <li><strong>Styled text</strong>Grapheme-aware drawing, spans, paragraphs with wrapping, and colors that degrade from truecolor to monochrome.</li>
+    <li><strong>Widgets</strong>Blocks, tables, lists, tabs, calendars, gauges, sparklines, bar charts, line and area charts, canvases with world maps, trees, file pickers, text fields and a code editor for large files.</li>
+    <li><strong>Pixels and images</strong>An RGBA <code>Surface</code> rendered as full blocks, half blocks, quadrants, sextants, octants or braille, with palette <code>Image</code> sprites.</li>
+    <li><strong>Input</strong>Keys, mouse, paste and focus events, kitty keyboard and CSI u decoding, and a <code>KeyTracker</code> for held keys even when the terminal never reports releases.</li>
+    <li><strong>Sessions</strong>Fullscreen, inline and fixed viewports, an event loop with timers and messages, background effects, and size and color detection.</li>
+    <li><strong>Interrupts</strong>Ctrl+C, SIGINT, SIGTERM and SIGHUP become one clean-shutdown path that restores the terminal.</li>
+    <li><strong>Child processes</strong><code>run_process</code> hands the terminal to an editor or shell and repaints when it returns.</li>
+    <li><strong>Capabilities</strong>Probe for kitty keyboard flags, the terminal name and version, and multiplexers, with an environment fallback.</li>
+    <li><strong>Headless testing</strong>Run the same update and paint code against an in-memory session and assert frames, styles, cursors and scrollback.</li>
+  </ul>
+</section>
+<section class="home-section wrap">
+  <h2>Start here</h2>
+  <div class="guide-cards">
+    <a href="@ROOT@start/"><strong>Quickstart</strong><span>Install Goose, import Loon and draw a frame.</span></a>
+    <a href="@ROOT@guides/"><strong>Guides</strong><span>Nine task-oriented guides with runnable examples.</span></a>
+    <a href="@ROOT@api/"><strong>API reference</strong><span>Every public function and type with its signature, generated from source.</span></a>
+    <a href="@ROOT@docs/"><strong>Docs</strong><span>Rendering, events, session backends and the example apps.</span></a>
+    <a href="@ROOT@contribute/"><strong>Contributing</strong><span>Mise tasks to build, test and publish.</span></a>
+  </div>
+</section>

@@ -1,0 +1,28 @@
+Accent                        
+Disk 92%                      
+parsed  teal-500              
+                              
+
+ColorProfile.Monochrome: accent sent as Color.Default
+\e[0m\e[1mAccent\e[0m                        
+Disk \e[1m92%\e[0m                      
+parsed  teal-500              
+                              
+
+ColorProfile.Ansi16: accent sent as Indexed { 14 }
+\e[0m\e[1;96mAccent\e[0m                        
+Disk \e[1;93m92%\e[0m                      
+\e[93mparsed\e[0m  \e[36mteal-500\e[0m              
+                              
+
+ColorProfile.Ansi256: accent sent as Indexed { 80 }
+\e[0m\e[1;38;5;80mAccent\e[0m                        
+Disk \e[1;38;5;214m92%\e[0m                      
+\e[38;5;208mparsed\e[0m  \e[38;5;37mteal-500\e[0m              
+                              
+
+ColorProfile.TrueColor: accent sent as Rgb { 77, 208, 225 }
+\e[0m\e[1;38;2;77;208;225mAccent\e[0m                        
+Disk \e[1;38;2;255;179;0m92%\e[0m                      
+\e[38;2;255;136;0mparsed\e[0m  \e[38;2;20;184;166mteal-500\e[0m              
+                              

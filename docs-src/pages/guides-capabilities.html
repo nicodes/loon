@@ -1,0 +1,45 @@
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      [[guide-nav]]
+<details open>
+        <summary>On this page</summary>
+        <div class="on-page-subsections" role="group" aria-label="Page topics">
+          <a href="#why">Why probe</a>
+          <a href="#probe">probe_capabilities</a>
+          <a href="#env">Environment detection</a>
+          <a href="#replies">Parsing replies</a>
+        </div>
+      </details>
+    </nav>
+  </aside>
+  <article class="article rich">
+    <h1 class="visually-hidden">Capabilities</h1>
+    <section id="why">
+      <h2>Why probe</h2>
+      <p>Terminals differ in what they report. Whether key releases exist, which terminal and version you are on, and whether a multiplexer such as tmux sits in the way all change what is safe to enable. Loon can ask the terminal, and falls back to guessing from the environment.</p>
+
+    </section>
+    <section id="probe">
+      <h2>probe_capabilities</h2>
+      <p><code>probe_capabilities(session, decoder, timeout_ms, fallback)</code> asks for the kitty keyboard flags, whether win32-input-mode exists (DECRQM 9001), the terminal's name and version (XTVERSION), where the environment leaves 24-bit colour in doubt and <code>TERM</code> is one that parses the query (<code>fallback.color_check</code>) the colour check (DECRQSS for SGR after setting a 24-bit colour, and XTGETTCAP <code>RGB</code>), and its primary device attributes, last. Every terminal answers the last query, so a live terminal ends the wait immediately. Without an answer the full timeout (default 200 ms) elapses and the result comes from <code>fallback</code>, which defaults to <code>detect_capabilities()</code>. Call it right after the session opens, before the first frame. Replies are taken out of the input; keys typed during the probe reach the <code>decoder</code> in order. When the device attributes reply does not come in time, the probe sets the decoder to expect the late replies until it does, for at most 10 seconds, so they do not become keys (see <a href="@ROOT@guides/input/#replies">terminal replies</a>). On a Windows console the answer is <code>Console</code> without asking. When the terminal has win32-input-mode and no kitty protocol, and the session asked for <code>extended_keys</code>, the probe turns that mode on. Call <code>upgrade_color(session, capabilities)</code> afterwards to use a confirmed 24-bit colour; it never raises a profile the application set itself.</p>
+      <div class="table-wrap"><table><thead><tr><th scope="col">TerminalCapabilities field</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>probed</code></td><td><code>true</code> when the terminal answered, <code>false</code> when the fields are guesses from the environment.</td></tr><tr><td><code>keyboard</code></td><td><code>KeyboardProtocol.Legacy</code> (no releases), <code>Kitty</code> (the kitty keyboard protocol), <code>Console</code> (native Windows console events) or <code>Win32</code> (Windows Terminal's win32-input-mode).</td></tr><tr><td><code>kitty_flags</code></td><td>The kitty keyboard flags active when asked, zero if it did not answer.</td></tr><tr><td><code>name</code>, <code>version</code></td><td>Lowercase terminal name such as <code>kitty</code>, <code>wezterm</code>, <code>ghostty</code>, <code>foot</code>, <code>iterm2</code>, <code>alacritty</code>, <code>contour</code>, <code>vte</code>, <code>vscode</code>, <code>apple-terminal</code>, <code>xterm</code>, <code>linux</code>, <code>windows-terminal</code>, <code>tmux</code> or <code>screen</code>, and its version. Empty if unknown.</td></tr><tr><td><code>attributes</code></td><td>The numbers from the primary device attributes reply.</td></tr><tr><td><code>multiplexer</code></td><td><code>true</code> when tmux, screen or another multiplexer is between the application and the terminal.</td></tr><tr><td><code>clipboard</code></td><td><code>true</code> when the terminal takes clipboard writes (OSC 52): it lists attribute 52, or it is a terminal known to accept them, and no multiplexer is in the way. To decide yourself, set it on the value <code>detect_capabilities</code> or <code>probe_capabilities</code> returns; a <code>true</code> in the <code>fallback</code> passed to <code>probe_capabilities</code> is kept. <code>copy_to_clipboard(session, capabilities, text)</code> uses it (see <a href="@ROOT@guides/editor/#clipboard">clipboard</a>).</td></tr><tr><td><code>color</code>, <code>true_color_reply</code></td><td>The colour profile from the environment (see <a href="@ROOT@guides/styling/#detection">profile detection</a>), raised to <code>TrueColor</code> when the terminal reported back a 24-bit colour or the <code>RGB</code> capability (<code>true_color_reply</code>).</td></tr><tr><td><code>environment_color</code>, <code>color_check</code></td><td>The profile the environment alone gives, which <code>upgrade_color</code> compares with the session's to tell an application's own choice, and whether the probe asks about 24-bit colour (<code>color_check_wanted</code>).</td></tr><tr><td><code>win32_input</code></td><td>The terminal recognises win32-input-mode: its DECRQM status is 1 or 2 (it can be switched on) or 3 (it is on permanently).</td></tr><tr><td><code>ctrl_enter</code>, <code>ctrl_punctuation</code>, <code>keys_established</code></td><td>Whether Ctrl+Enter arrives apart from Enter and Ctrl+J, and Ctrl with punctuation (Ctrl+., Ctrl+/) arrives at all, once the session asks for <code>extended_keys</code>; <code>keys_established</code> when the terminal's replies settled it rather than the environment (see <a href="@ROOT@guides/input/#protocols">keyboard protocols</a>).</td></tr></tbody></table></div>
+      <p>Use the result to decide what to enable and to configure held-key tracking: <code>tracker_configure(tracker, capabilities, input)</code> (see <a href="@ROOT@guides/input/#held">held keys</a>). <code>loon_terminal::set_input(session, modes)</code> changes input modes after the probe.</p>
+      [[code:capabilities.goose]]
+      [[output:capabilities.goose]]
+
+    </section>
+    <section id="env">
+      <h2>detect_capabilities and capabilities_for</h2>
+      <p><code>detect_capabilities()</code> guesses from the environment that also gives the colour profile: <code>capabilities_from(terminal_environment())</code>. <code>capabilities_from(environment)</code> is a pure function over a <code>TerminalEnvironment</code>, and <code>capabilities_for(term_program, term, windows_session, vte_version, kitty_window, tmux)</code> the same over six of its values, so you can test your own handling of a terminal. The example above shows kitty and WezTerm guessed as <code>Kitty</code>, Windows Terminal as <code>Legacy</code>, and tmux flagged as a multiplexer with <code>Legacy</code> keyboard.</p>
+
+    </section>
+    <section id="replies">
+      <h2>Parsing replies yourself</h2>
+      <p>If you run your own input loop, <code>parse_replies(bytes, replies, rest)</code> takes the answers to the probe's queries out of a byte range, appending everything else (typed input) to <code>rest</code>. An unfinished reply at the end stays in <code>rest</code> for the next read. Keystrokes in kitty's CSI u form are not replies and are left alone. <code>Replies</code> holds what was found, including <code>win32_mode</code> (the DECRQM state of mode 9001) and <code>true_color</code>.</p>
+
+    </section>
+
+    <div class="next-page"><a class="button primary" href="@ROOT@guides/testing/">Next: headless testing</a><a href="@ROOT@api/">Browse the API reference</a></div>
+  </article>
+</div>

@@ -1,0 +1,49 @@
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      [[guide-nav]]
+<details open>
+        <summary>On this page</summary>
+        <div class="on-page-subsections" role="group" aria-label="Page topics">
+          <a href="#surface">The pixel Surface</a>
+          <a href="#images">Images and sprites</a>
+          <a href="#animate">Animation and held keys</a>
+        </div>
+      </details>
+    </nav>
+  </aside>
+  <article class="article rich">
+    <h1 class="visually-hidden">Pixels and images</h1>
+    <section id="surface">
+      <h2>The pixel Surface</h2>
+      <p>A <code>Surface</code> holds one RGBA <code>Pixel</code> per position. Transparent pixels (alpha 0) leave the frame's background as it is. <code>surface_fit(surface, area, mode)</code> sizes a surface to cover a cell area exactly in a <code>SurfaceMode</code>; <code>surface_cell_size</code> and <code>surface_size_for</code> give the numbers. A surface can be at most 16384 pixels on a side and 8,388,608 pixels in total, and invalid sizes leave it unchanged.</p>
+      <div class="table-wrap"><table><thead><tr><th scope="col">SurfaceMode</th><th scope="col">Pixels per cell</th><th scope="col">Colors per cell</th><th scope="col">Notes</th></tr></thead><tbody><tr><td><code>FullBlock</code></td><td>1 by 1</td><td>1</td><td>Exact color, lowest resolution.</td></tr><tr><td><code>HalfBlock</code></td><td>1 by 2</td><td>2</td><td>Square pixels in most fonts.</td></tr><tr><td><code>Quadrant</code></td><td>2 by 2</td><td>2</td><td></td></tr><tr><td><code>Sextant</code></td><td>2 by 3</td><td>2</td><td>Needs the Unicode 13 sextant glyphs.</td></tr><tr><td><code>Octant</code></td><td>2 by 4</td><td>2</td><td>Needs a font with the Unicode 16 block octants.</td></tr><tr><td><code>Braille</code></td><td>2 by 4</td><td>1</td><td>Highest resolution, one color per cell.</td></tr></tbody></table></div>
+      <p>Draw with <code>surface_draw</code> (blends over the existing pixel: transparent skips, opaque replaces, translucent blends), <code>surface_set</code> (replaces, including with transparency), <code>surface_fill_rect</code> and <code>surface_line</code>, all clipped. <code>pixel(0xRRGGBB)</code>, <code>pixel_rgba(hex, alpha)</code> and <code>pixel_of(color)</code> build pixels. Colors degrade through <code>ColorProfile</code> like any other style. <code>pixel_of</code> turns a palette index into its standard RGB (the xterm values, and for the 16 system colors the values the 16-color conversion assumes), so palette pixels blend and degrade like the rest but do not follow a terminal theme that redefines them. <code>Color.Default</code> has no color and stays transparent.</p>
+      <p><code>render_surface(frame, area, surface, mode)</code> draws the surface with its top-left pixel at the area's top-left cell. Cells with no opaque pixel keep what the frame already shows, so surfaces compose with text and widgets.</p>
+      <p>A cell whose pixels are all one color is drawn as a space with that background. Pass <code>true</code> as a fifth argument, <code>blocks</code>, to draw it as a full block (<code>█</code>) with foreground and background both set instead. A block stays visible where only the foreground shows: in <code>Monochrome</code>, and in terminals that override background colors. Use it for surfaces whose opaque pixels are ink, such as large digits on a transparent surface; a surface with an opaque background would turn into a field of blocks. Other cells are drawn the same either way.</p>
+
+    </section>
+    <section id="images">
+      <h2>Images and sprites</h2>
+      <p>An <code>Image</code> is a small palette-indexed bitmap. <code>image_parse(image, art, keys, palette)</code> builds one from rows of text: each character in <code>keys</code> names the palette entry at the same position, and <code>.</code> is always transparent. A leading and trailing newline are ignored. <code>draw_image(surface, image, x, y, flip_x, flip_y)</code> draws it, optionally mirrored, skipping transparent pixels. Images are at most 4096 pixels on a side. <code>image_pixel</code> reads one pixel.</p>
+      <p>The program below parses a seven-row fish, fits a surface to an 18 by 5 cell area in two modes, draws a translucent band, a line and the fish, and prints the frames. Braille shows four times the vertical detail of full blocks but only one color per cell.</p>
+      [[code:pixels.goose]]
+      [[output:pixels.goose]]
+
+    </section>
+    <section id="animate">
+      <h2>Animation and held keys</h2>
+      <p>Pair a surface with <code>run_loop</code> and a repeating timer. On each tick, clear the surface, draw the scene, and let <code>paint</code> call <code>surface_fit</code> and <code>render_surface</code> for the frame area. Use <code>KeyTracker</code> to move things while a key is held; see <a href="@ROOT@guides/input/#held">held keys</a>.</p>
+      <p>The repository's pixel example does exactly that. Arrow keys or WASD move the image while held, <kbd>Tab</kbd> cycles all six modes, and the status line shows held keys and whether the terminal reports releases.</p>
+      [[shell]]
+mise run example:pixels
+goose run tools/examples/preview.goose -- pixels braille    # print a preview instead of opening a session
+goose run tools/examples/preview.goose -- pixels full --ansi
+[[/shell]]
+      <p>The preview argument is one of <code>full</code>, <code>half</code>, <code>quadrant</code>, <code>sextant</code>, <code>octant</code> or <code>braille</code>.</p>
+
+    </section>
+
+    <div class="next-page"><a class="button primary" href="@ROOT@guides/input/">Next: input, keys and mouse</a><a href="@ROOT@api/">Browse the API reference</a></div>
+  </article>
+</div>

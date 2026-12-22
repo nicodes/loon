@@ -1,0 +1,11 @@
+   1 # let a = 1              
+   2 let b = [a, 2            
+   3 # pasted]                
+   4                          
+!  5 let c = "日本"           
+   6                          
+caret 3:9, revision 8, block 1-3
+# let a = 1
+let b = [a, 2
+# pasted]
+line endings kept: true

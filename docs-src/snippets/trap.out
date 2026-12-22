@@ -1,0 +1,4 @@
+after the session: interrupted=false
+recorded: Interruption.Hangup
+still readable after release: Interruption.Hangup
+cleared: interrupted=false

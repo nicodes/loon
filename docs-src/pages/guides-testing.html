@@ -1,0 +1,67 @@
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      [[guide-nav]]
+<details open>
+        <summary>On this page</summary>
+        <div class="on-page-subsections" role="group" aria-label="Page topics">
+          <a href="#session">In-memory session</a>
+          <a href="#assert">Assertions</a>
+          <a href="#inspect">Inspect and compare</a>
+          <a href="#patterns">Patterns</a>
+        </div>
+      </details>
+    </nav>
+  </aside>
+  <article class="article rich">
+    <h1 class="visually-hidden">Headless testing</h1>
+    <section id="session">
+      <h2>The in-memory session</h2>
+      <p><code>loon_test::Session</code> is a terminal that lives in memory. It satisfies the same session interface as the platform backend's, and needs no platform file, so the code you run in <code>loon_terminal::run()</code> runs unchanged with <code>loon_terminal::run&lt;loon_test::Session&gt;(options) { session =&gt; ... }</code>. Choose the size with <code>TerminalOptions.size</code>, the viewport and color profile as usual.</p>
+      <ul>
+        <li><code>loon_test::send(session, bytes)</code> queues input as if the terminal sent it. Feed text, escape sequences, mouse reports and kitty keys.</li>
+        <li><code>loon_test::resize(session, WindowSize)</code> simulates a window size change. The next input read reports <code>Resized</code>.</li>
+        <li><code>session.writes</code> holds the bytes written to the terminal. <code>session.process_status</code> sets what <code>run_process</code> returns.</li>
+        <li>Interrupts work too: use <code>interrupt_request</code> or send <code>"\x03"</code> to test Ctrl+C handling.</li>
+      </ul>
+      [[code:headless.goose]]
+      <figure class="output">
+        <figcaption>Frame checked by the test</figcaption>
+        <img src="@ROOT@assets/headless-preview.webp" width="121" height="62" alt="A down arrow followed by Worker, with the cursor outlined over the W." loading="lazy">
+      </figure>
+      <p>Run it with <code>goose run --debug headless.goose</code>. A successful run exits without output.</p>
+
+    </section>
+    <section id="assert">
+      <h2>Assertions</h2>
+      <p>Compare what was displayed with what you expect:</p>
+      <ul>
+        <li><code>assert_frame_lines(frame, rows)</code> checks every row of text, including trailing spaces.</li>
+        <li><code>assert_frame(frame, expected)</code> compares size, text, cell styles and the cursor between two frames.</li>
+        <li><code>assert_cursor(frame, Cursor { x, y, visible })</code> checks the cursor.</li>
+        <li><code>assert_scrollback_lines(history, rows)</code> checks rows that <code>scroll_up</code> moved out of a frame into a <code>Scrollback</code>.</li>
+      </ul>
+      <p>A failed assertion stops the program with a message, so run test programs with <code>goose run --debug</code>.</p>
+
+    </section>
+    <section id="inspect">
+      <h2>Inspect and compare frames</h2>
+      <p>You do not need a session to test drawing code. Draw into a <code>Frame</code> and inspect it: <code>snapshot</code> gives plain text, <code>ansi_snapshot</code> adds styles, <code>cell_at</code> and <code>glyph_at</code> read a cell, and <code>diff</code> lists changed cells between two frames. <code>present</code> updates a second frame that acts as the in-memory display. <code>resize</code> keeps visible content, <code>blit</code> copies rectangles, <code>join_frames</code> stacks frames, and <code>scroll_up</code> moves old rows into a <code>Scrollback</code>.</p>
+      [[code:compare.goose]]
+      [[output:compare.goose]]
+
+    </section>
+    <section id="patterns">
+      <h2>Patterns</h2>
+      <ul>
+        <li>Keep a model, an <code>update</code> and a <code>paint</code> function. Test <code>update</code> directly with synthetic <code>Event</code> values, and <code>paint</code> against a frame with <code>assert_frame_lines</code>.</li>
+        <li>Test the whole loop by sending input and a final <kbd>q</kbd>, then run <code>run_loop</code> in a <code>loon_test::Session</code>.</li>
+        <li>Test keys held over time by feeding <code>tracker_event</code> and <code>tracker_tick</code> explicit timestamps. They take the current time as an argument.</li>
+        <li>The same style of tests runs Loon's own suite: <code>mise run test</code>. See <a href="@ROOT@contribute/">contributing</a>.</li>
+      </ul>
+
+    </section>
+
+    <div class="next-page"><a class="button primary" href="@ROOT@api/">API reference</a><a href="@ROOT@api/">Browse the API reference</a></div>
+  </article>
+</div>

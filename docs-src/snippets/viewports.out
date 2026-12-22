@@ -1,0 +1,4 @@
+fullscreen loon::Rect { 0, 0, 80, 24 }
+inline     loon::Rect { 0, 0, 80, 6 }
+fixed      loon::Rect { 10, 4, 40, 10 }
+session area loon::Rect { 0, 0, 16, 2 }

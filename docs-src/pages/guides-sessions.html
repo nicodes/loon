@@ -1,0 +1,60 @@
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      [[guide-nav]]
+<details open>
+        <summary>On this page</summary>
+        <div class="on-page-subsections" role="group" aria-label="Page topics">
+          <a href="#run">Open a session</a>
+          <a href="#loop">The event loop</a>
+          <a href="#effects">Background work</a>
+          <a href="#viewports">Viewports</a>
+          <a href="#size">Size and color</a>
+        </div>
+      </details>
+    </nav>
+  </aside>
+  <article class="article rich">
+    <h1 class="visually-hidden">Sessions and viewports</h1>
+    <section id="run">
+      <h2>Open a session</h2>
+      <p><code>loon_terminal::run() { session =&gt; ... }</code> opens the terminal session of the platform backend (import <code>loon.terminal</code> after <code>platform.loon</code>), runs your block and always restores the terminal, even if the block returns early. It needs a real terminal on standard input and output. It returns the block's result, or <code>false</code> if the session could not open. Start from <code>loon_terminal::options()</code> to get <code>TerminalOptions</code> with the color profile already detected, change fields, and pass it in: <code>run(options) { ... }</code>.</p>
+      <div class="table-wrap"><table><thead><tr><th scope="col">TerminalOptions field</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>viewport</code></td><td>Fullscreen (default, alternate screen), <code>inline_viewport(height)</code> or <code>fixed_viewport(rect)</code>.</td></tr><tr><td><code>size</code></td><td>Fallback terminal size (default 80 by 24). Used only when neither the console or tty nor a size report supplies one.</td></tr><tr><td><code>profile</code></td><td>The <a href="@ROOT@guides/styling/#profiles"><code>ColorProfile</code></a> used when frames are written.</td></tr><tr><td><code>input</code></td><td><a href="@ROOT@guides/input/#modes"><code>InputModes</code></a>: mouse, focus, paste, extended keys, all keys.</td></tr><tr><td><code>interrupts</code></td><td><code>Quit</code> (default), <code>Report</code> or <code>Off</code>. See <a href="@ROOT@guides/interrupts/">interrupts</a>.</td></tr></tbody></table></div>
+      <p>For custom loops, the pieces are <code>open</code>, <code>show</code> (present a frame, writing only what differs from the display frame), <code>draw</code> and <code>try_draw</code> (size a frame to the viewport, paint it and show it), <code>input</code> and <code>read_event</code>, <code>refresh_size</code> and <code>close</code>. Loon checks the console or tty size first, then asks the terminal for a size report, then uses <code>TerminalOptions.size</code>.</p>
+
+    </section>
+    <section id="loop">
+      <h2>The event loop</h2>
+      <p><code>run_loop(session, model, context, update, paint)</code> owns the loop: it draws the first frame, reads events, calls your <code>update</code> and redraws when it returns <code>LoopAction.Draw</code>. Return <code>Wait</code> to do nothing, <code>Quit</code> to stop successfully or <code>Fail</code> to stop with <code>false</code>. A closed terminal or read error ends the loop with <code>false</code>. A resize triggers a redraw so the next paint sees the new frame size, and the loop re-reads the size every 500 ms by default for terminals that do not report it.</p>
+      <p><code>update(model, context, event, payload)</code> receives key, mouse, paste, focus and resize events plus the loop's own: <code>set_timer(context, id, delay_ms, repeat)</code> schedules <code>Tick { id }</code> events, <code>cancel_timer</code> stops one, and <code>post(context, id, payload)</code> queues a <code>Message { id }</code> with a payload. Setting a timer with an existing id replaces it. <code>paint(model, frame)</code> draws the model into a blank frame of the viewport size.</p>
+      [[code:counter.goose]]
+      <p>Pass a long-lived <code>EventDecoder</code> and display <code>Frame</code> to the longer <code>run_loop</code> overload when you need to share them with code outside the loop. <a href="@ROOT@guides/capabilities/">Probing</a> before the loop does that, as the held-keys example does.</p>
+
+    </section>
+    <section id="effects">
+      <h2>Background work: effects</h2>
+      <p>Do not block <code>update</code>. Start work on a Goose thread and use <code>run_effects&lt;Result&gt;(session, model, context, poll, update, paint)</code> instead of <code>run_loop</code>. <code>poll</code> is called each turn and must return at once with <code>EffectCompletion.Pending</code> or <code>Ready { value }</code>. Your <code>update</code> receives an <code>AppEvent&lt;Result&gt;</code>: <code>Terminal { event }</code> for terminal and loop events, or <code>Effect { value }</code> when work finished. Build programs that use threads with <code>goose build</code>.</p>
+      <p>The file picker example reads a directory on a worker with <code>thread_spawn</code> and <code>qput</code>, polls with <code>qpoll</code>, and keeps the interface responsive while it loads:</p>
+      [[shell]]
+mise run example:picker
+[[/shell]]
+      <p><a href="https://github.com/nicodes/loon/blob/v0.7.1/examples/picker/main.goose">Read its source</a> for the complete pattern.</p>
+
+    </section>
+    <section id="viewports">
+      <h2>Viewports</h2>
+      <p>The default viewport opens the alternate screen and fills the terminal. <code>inline_viewport(height)</code> reserves rows in the normal screen, so output above stays visible and the UI sits at the bottom. <code>fixed_viewport(rect)</code> draws into a fixed rectangle. <code>viewport_area</code> computes the rectangle for a viewport and terminal size, and <code>loon_terminal::area(session)</code> returns it for a live session. This program prints the three areas for an 80 by 24 terminal and draws into an inline session.</p>
+      [[code:viewports.goose]]
+      [[output:viewports.goose]]
+      <p>With an inline viewport, <code>insert_before(session, display, height)</code> with a drawing block prints styled rows above the UI and repaints the last frame below them, which is how progress logs scroll above a status area. <code>scroll_region(session, start, end, rows)</code> scrolls a half-open range of rows in a fullscreen session; positive counts scroll up. <code>loon::scroll_region</code> does the same for an in-memory frame.</p>
+
+    </section>
+    <section id="size">
+      <h2>Size, color and resize</h2>
+      <p>Colors: <code>options()</code> detects the profile (see <a href="@ROOT@guides/styling/#profiles">color profiles</a>). Size: the viewport size follows the terminal and is delivered as <code>Resize</code> events. Run an example with fallback dimensions by passing them to the task, for example <code>mise run example:dashboard 100 30</code>.</p>
+
+    </section>
+
+    <div class="next-page"><a class="button primary" href="@ROOT@guides/interrupts/">Next: interrupts</a><a href="@ROOT@api/">Browse the API reference</a></div>
+  </article>
+</div>
